@@ -30,9 +30,22 @@ const waiting = new Map<number, { resolve(result: unknown): void; reject(error: 
 let asked = 0;
 
 /** Runs one of the actions in app.mjs. View 0 is the app's own. */
-function ask(action: string, ...values: unknown[]): Promise<any> {
+function ask(action: string, ...values: unknown[]) {
+  return request(8000, action, ...values);
+}
+
+/** Only repeatable observations may time out early. A replaced page can lose a reply. */
+function probe(action: string, ...values: unknown[]) {
+  return request(1500, action, ...values);
+}
+
+function request(timeout: number, action: string, ...values: unknown[]): Promise<any> {
   return new Promise((resolve, reject) => {
-    const id = ++asked, timer = setTimeout(() => reject(new Error(`No answer to ${action} ${values.join(" ").slice(0, 200)}`)), 8000);
+    const id = ++asked;
+    const timer = setTimeout(() => {
+      waiting.delete(id);
+      reject(new Error(`No answer to ${action} ${values.join(" ").slice(0, 200)}`));
+    }, timeout);
     waiting.set(id, { resolve(result) { clearTimeout(timer); resolve(result); }, reject(error) { clearTimeout(timer); reject(error); } });
     app.send([id, action, ...values]);
   });
@@ -49,9 +62,10 @@ async function start(...options: string[]) {
     if (address) opened.push(address);
     if (text) copied.push(text);
     if (fault) faults.push(fault);
-    if (id) error ? waiting.get(id)!.reject(new Error(error)) : waiting.get(id)!.resolve(result);
+    if (id) error ? waiting.get(id)?.reject(new Error(error)) : waiting.get(id)?.resolve(result);
+    if (id) waiting.delete(id);
   });
-  await eventually(() => ask("ready").catch(() => false), true, 45_000);
+  await eventually(() => probe("ready").catch(() => false), true, 45_000);
 }
 async function stop() {
   if (!app || app.exitCode !== null || app.signalCode !== null) return;
@@ -79,7 +93,7 @@ async function press(text: string) {
   await eventually(() => ask("run", 0, `!!(${find})`), true);
   await ask("run", 0, `void ${find}.click()`);
 }
-const reading = (view: number) => ask("run", view, "document.body.innerText").catch(() => "");
+const reading = (view: number) => probe("run", view, "document.body.innerText").catch(() => "");
 const showsPage = (view: number, text: string) => eventually(async () => (await reading(view)).includes(text), true);
 /** Who the interface is signed in as. */
 const personIn = (view: number) => ask("run", view, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user?.email ?? null)`);
@@ -94,7 +108,10 @@ async function enterAddress(address = server.address) {
 }
 /** Waits until the app has opened the browser once more than `count` times. */
 async function browserOpens(count = 0, title = "Finish signing in with your browser") {
-  await eventually(() => opened.length, count + 1).catch(async () => { throw Error(`The browser did not open. The app shows: ${await shows()}`); });
+  await eventually(() => opened.length, count + 1).catch(async () => {
+    const calls = ofApp("/api/v1/instance").map(({ at, status }) => `${Date.now() - at}ms ago: ${status ?? "no response headers"}`);
+    throw Error(`The browser did not open. The app shows: ${await shows()}. Instance requests: ${calls.join(", ") || "none"}`);
+  });
   await eventually(() => shows("h1"), title);
   return opened.at(-1)!;
 }
@@ -146,6 +163,8 @@ after(async () => {
   rmSync(profiles, { recursive: true, force: true });
 });
 
+let signedIn = false;
+
 it("signs in through the browser, shows the library, and is still signed in after a restart", async () => {
   await startFresh();
   await ask("plantCookie", server.address);
@@ -168,9 +187,18 @@ it("signs in through the browser, shows the library, and is still signed in afte
   assert.equal(opened.length, 1);
   assert.equal(ofApp("/api/v1/auth/app-session").length, sessions, "The session of the first start still counts");
   assert.deepEqual(server.strays, []);
+  signedIn = true;
 });
 
-it("sends no Origin and no cookie with the sign-in, and keeps the session cookie with the page", async () => {
+/** Only these tests reuse the profile and server calls of the first sign-in. */
+function withSession(name: string, check: () => Promise<void>) {
+  it(name, async t => {
+    if (!signedIn) return t.skip("The initial sign-in did not finish");
+    await check();
+  });
+}
+
+withSession("sends no Origin and no cookie with the sign-in, and keeps the session cookie with the page", async () => {
   for (const path of ["/oauth/token", "/api/v1/auth/app-session"]) {
     const sent = ofApp(path);
     assert.ok(sent.length > 0, path);
@@ -181,7 +209,7 @@ it("sends no Origin and no cookie with the sign-in, and keeps the session cookie
   assert.deepEqual(await ask("jar", 1).then(jar => jar.map((line: string) => line.replace(/^\S+/, "session"))), ["session http-only kept"]);
 });
 
-it("opens a new session when the old one is lost, without the browser and without loading the page again", async () => {
+withSession("opens a new session when the old one is lost, without the browser and without loading the page again", async () => {
   // The page gets the keyboard a moment after it shows, and then asks by itself who is signed in. If the session went away between the app's check
   // and that question, the answer would be nobody, and the interface would rightly load the page again.
   await eventually(() => ask("hasKeyboard", 1), true);
@@ -198,14 +226,14 @@ it("opens a new session when the old one is lost, without the browser and withou
   // A page that shows nobody and asks for the login has nothing to lose.
   await ask("loseCookies", 1);
   await ask("run", 1, `void location.assign("/api/auth/login?return_to=/")`);
-  await eventually(() => ask("run", 1, "!window.doing").catch(() => null), true);
+  await eventually(() => probe("run", 1, "!window.doing").catch(() => null), true);
   await eventually(() => personIn(1).catch(() => null), "owner@team.example.test");
   await showsPage(1, "Owned 13");
   assert.equal(await shows("h1"), null);
   assert.equal(opened.length, 1);
 });
 
-it("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
+withSession("waits for a slow server while a new session opens, also longer than the web app does in a browser", async () => {
   try {
     await checked();
     // The page itself waits 5 s in a browser.
@@ -243,7 +271,7 @@ async function chooseFile() {
   await showsPage(1, "Upload this file?");
 }
 
-it("keeps the page and its open dialog when a request in the background finds the session ended", async () => {
+withSession("keeps the page and its open dialog when a request in the background finds the session ended", async () => {
   await chooseFile();
   await endSession();
   const sessions = ofApp("/api/v1/auth/app-session").length;
@@ -255,7 +283,7 @@ it("keeps the page and its open dialog when a request in the background finds th
   assert.equal(await shows("h1"), null);
 });
 
-it("keeps the page when the person comes back to the window just after the session ended", async () => {
+withSession("keeps the page when the person comes back to the window just after the session ended", async () => {
   await quiet();
   await endSession();
   await ask("run", 1, `void (window.kept = window.dispatchEvent(new Event("focus")))`);
@@ -264,7 +292,7 @@ it("keeps the page when the person comes back to the window just after the sessi
   assert.match(await reading(1), /Upload this file\?[^]*kept\.html/);
 });
 
-it("keeps the library when its own question for news finds the session ended", async () => {
+withSession("keeps the library when its own question for news finds the session ended", async () => {
   // The question waits while the dialog is open, so it is closed for this.
   await ask("run", 1, `void [...document.querySelectorAll("[role=dialog] button")].find(button => button.innerText === "Cancel").click()`);
   await eventually(async () => (await reading(1)).includes("Upload this file?"), false);
@@ -284,7 +312,7 @@ it("keeps the library when its own question for news finds the session ended", a
   await chooseFile();
 });
 
-it("says that an upload failed when the session ended just before it, and takes the next one", async () => {
+withSession("says that an upload failed when the session ended just before it, and takes the next one", async () => {
   // The library asks for news as soon as the dialog closes. The app would then find the ended session first, and the upload would succeed.
   await ask("run", 1, `{ window.menu = document.createElement("div"); window.menu.role = "menu"; document.body.append(window.menu); }`);
   await endSession();
@@ -299,7 +327,7 @@ it("says that an upload failed when the session ended just before it, and takes 
   await ask("run", 1, "window.menu.remove()");
 });
 
-it("names the account in what the interface asks for, so that nothing is published for nobody", async () => {
+withSession("names the account in what the interface asks for, so that nothing is published for nobody", async () => {
   const { user: { id } } = await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json())`);
   const before = server.calls.length;
   const upload = (credentials: string) => `fetch("/api/v1/uploads", { method: "POST", credentials: "${credentials}", headers: { "content-type": "application/json" }, body: "{}" }).then(async answer => [answer.status, (await answer.json()).code])`;
@@ -312,7 +340,7 @@ it("names the account in what the interface asks for, so that nothing is publish
   for (const path of ["/api/v1/auth/me", "/api/v1/auth/app-session"]) assert.ok(named.some(call => call.path === path), path);
 });
 
-it("sends a large upload once and only for its own account, also after the session has ended or belongs to somebody else", async () => {
+withSession("sends a large upload once and only for its own account, also after the session has ended or belongs to somebody else", async () => {
   const { user: { id } } = await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json())`);
   const other = server.browser("collaborator"), path = "/api/v1/uploads/large", size = 30_000_000, sent: unknown[] = [];
   await other.signIn();
@@ -338,7 +366,7 @@ it("sends a large upload once and only for its own account, also after the sessi
   assert.equal(await ask("run", 1, "window.doing"), true);
 });
 
-it("keeps what a page copies away from the clipboard of this computer", async () => {
+withSession("keeps what a page copies away from the clipboard of this computer", async () => {
   await ask("run", 1, `navigator.clipboard.writeText("by the interface")`);
   await ask("run", 1, `{
     const text = document.body.appendChild(document.createElement("p"));
@@ -350,7 +378,7 @@ it("keeps what a page copies away from the clipboard of this computer", async ()
   await eventually(() => copied, ["by the interface", "by a selection"]);
 });
 
-it("does not take a request of an uploaded page for one of the interface", async () => {
+withSession("does not take a request of an uploaded page for one of the interface", async () => {
   const before = server.calls.length, of = (path: string) => server.calls.slice(before).filter(call => call.path === path && call.headers.origin === "null");
   server.answerInstead((path, response) => {
     const page = path === "/api/preview/hostile/";
@@ -370,7 +398,7 @@ it("does not take a request of an uploaded page for one of the interface", async
   assert.ok(!server.calls.slice(before).some(({ path }) => path === "/oauth/revoke"));
 });
 
-it("goes to a server that is in the list and still signed in, without the browser", async () => {
+withSession("goes to a server that is in the list and still signed in, without the browser", async () => {
   const before = opened.length, owner = server.browser("owner");
   await owner.signIn();
   const connections = (await owner.connections()).map(({ id }) => id);
@@ -381,7 +409,7 @@ it("goes to a server that is in the list and still signed in, without the browse
   assert.deepEqual([opened.length, listed().length, (await owner.connections()).map(({ id }) => id)], [before, 1, connections]);
 });
 
-it("ends a sign-out that is still going on before the app itself ends", async () => {
+withSession("ends a sign-out that is still going on before the app itself ends", async () => {
   const before = opened.length, owner = server.browser("owner");
   await owner.signIn();
   server.delay("/oauth/revoke", 1500);
@@ -405,7 +433,7 @@ it("ends a sign-out that is still going on before the app itself ends", async ()
   await showsPage(1, "Owned 13");
 });
 
-it("stays signed out after the person signs out in the interface", async () => {
+withSession("stays signed out after the person signs out in the interface", async () => {
   const before = opened.length, owner = server.browser("owner");
   await owner.signIn();
   assert.equal((await owner.connections()).length, 1);
@@ -429,7 +457,7 @@ it("stays signed out after the person signs out in the interface", async () => {
   assert.deepEqual([listed().length, leftToDo()], [1, false]);
 });
 
-it("asks to sign in again after the server ended the connection", async () => {
+withSession("asks to sign in again after the server ended the connection", async () => {
   const owner = server.browser("owner");
   await owner.signIn();
   for (const { id } of await owner.connections()) await owner.disconnect(id);
@@ -464,7 +492,7 @@ it("asks to sign in again after the server ended the connection", async () => {
   assert.equal(listed().length, 1);
 });
 
-it("ends the sign-in on the server and leaves nothing behind when a server is removed", async () => {
+withSession("ends the sign-in on the server and leaves nothing behind when a server is removed", async () => {
   const [{ id }] = listed(), secret = join(profile, "sign-ins", id), owner = server.browser("owner");
   await owner.signIn();
   assert.equal((await owner.connections()).length, 1);
