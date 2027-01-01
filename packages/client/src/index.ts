@@ -12,17 +12,8 @@ export { instanceLook, readLooks, updateLook, type InstanceLook } from "./looks"
 import { instanceLook } from "./looks";
 import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
 
-export class ArtifactApiError extends Error {
-  readonly status: number;
-  readonly code?: string;
-
-  constructor(status: number, message: string, code?: string) {
-    super(message);
-    this.name = "ArtifactApiError";
-    this.status = status;
-    this.code = code;
-  }
-}
+import { ArtifactApiError } from "./error";
+export { ArtifactApiError };
 
 type BrowserSession = { cookie: string; protocol: "http" | "https" };
 

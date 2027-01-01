@@ -256,7 +256,8 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 @media (prefers-reduced-motion: reduce) { :is(.spin, .wait i) { animation: none; } }
 
 .away { position: fixed; inset: 0; -webkit-app-region: no-drag; }
-.menu { position: fixed; z-index: var(--layer-raised); top: 42px; left: 6px; width: max-content; min-width: 288px; max-width: min(440px, 100% - 12px); max-height: calc(100% - 52px); overflow-y: auto; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--glass-strong); backdrop-filter: var(--blur); box-shadow: var(--shadow-overlay); }
+/* Not see-through: the page lies in a view of its own, which nothing here can blur, so its words would stand sharp behind these. */
+.menu { position: fixed; z-index: var(--layer-raised); top: 42px; left: 6px; width: max-content; min-width: 288px; max-width: min(440px, 100% - 12px); max-height: calc(100% - 52px); overflow-y: auto; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-overlay); }
 [data-mac] .menu { left: 80px; max-width: min(440px, 100% - 86px); }
 .menu hr { height: 1px; margin: var(--space-1) 0; border: 0; background: var(--border); }
 .menu button { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 30px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: none; font: var(--window-body); text-align: left; }
@@ -267,6 +268,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .menu kbd { font: var(--window-small); }
 .menu .conn { align-items: flex-start; padding: var(--space-1-5) var(--space-2); }
 .menu .conn svg { margin-top: var(--space-0-5); }
+.menu .conn kbd { line-height: var(--window-line); }
 .menu .on { color: var(--foreground); }
 .menu .off { visibility: hidden; }
 .menu .server { display: flex; align-items: baseline; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-2) var(--space-0-5) var(--space-8); }
