@@ -3,6 +3,7 @@ import { iconCache } from "./instance-icons";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import type { IncomingHttpHeaders } from "node:http";
 import { readFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { ARTIFACT_READER_HEADERS, CLIENT_ADDRESS_HEADERS, createArtifactClient, SHARE_READER_HEADERS } from "@reslope/client";
@@ -103,7 +104,12 @@ export function createWebHandler({
   function remember({ displayName, color, theme, mark }: PublicInstance) {
     return lastBrand = { displayName, color, theme, mark };
   }
-  const readBrand = () => apiClient.instance(AbortSignal.timeout(5000)).then(remember).catch(() => lastBrand);
+  let reading: Promise<PublicInstance | undefined> | undefined;
+  /** Requests at the same time share one question. Once the look is known, a slow API holds nothing up. */
+  function readBrand() {
+    reading ??= apiClient.instance(AbortSignal.timeout(5000)).then(remember).catch(() => lastBrand).finally(() => { reading = undefined; });
+    return lastBrand ? Promise.race([reading, setTimeout(300).then(() => lastBrand)]) : reading;
+  }
   const indexingEnabled = process.env.RESLOPE_INDEXING?.trim().toLowerCase() !== "off";
   const configuredHsts = process.env.RESLOPE_HSTS?.trim();
   const hsts = configuredHsts?.toLowerCase() === "off" ? null : configuredHsts || "max-age=31536000";
@@ -251,10 +257,10 @@ export function createWebHandler({
       if (cookie) responseHeaders.set("Set-Cookie", cookie);
       const page = context.loaderData[pageId] as ShellPage;
       if (page.instance) remember(page.instance);
-      else if (page.page === "launch" || page.page === "not-found") page.instance = await readBrand();
-      else if (page.page === "unavailable" || "instance" in page) {
-        page.instance = lastBrand ?? await readBrand();
-      } else {
+      else if (page.page === "launch" || routeId === "not-found") page.instance = await readBrand();
+      // The API has just failed to answer this page, so do not wait for it again.
+      else if (page.page === "unavailable" || "instance" in page) page.instance = lastBrand;
+      else {
         page.instance = await apiClient.instance(AbortSignal.any([signal, AbortSignal.timeout(5000)])).catch(() => lastBrand);
         if (page.instance) remember(page.instance);
       }

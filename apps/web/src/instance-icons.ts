@@ -14,12 +14,12 @@ async function render(path: string, instance: PublicInstance & { mark: string })
     case "/apple-icon.png": return png(icons.square(180));
     case "/launch/icons/reslope-192.png": return png(icons.square(192));
     case "/launch/icons/reslope-512.png": return png(icons.square(512));
-    case "/brand/social.png": return png(icons.social);
-    case "/brand/og-badge.png": return png(icons.badge);
   }
 }
 
-// The paths are the fixed list in platform-assets and the default shortcut.
+/** What shows the mark. The other files are the same for every installation. */
+export const markedIcons = new Set(["/icon.svg", "/favicon.ico", "/icon.png", "/apple-icon.png", "/launch/icons/reslope-192.png", "/launch/icons/reslope-512.png"]);
+
 // Keep at most one rasterization per size for the current installation.
 export function iconCache() {
   const files = new Map<string, Promise<Buffer | undefined>>();

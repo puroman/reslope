@@ -10,11 +10,12 @@ export const BRAND_CARD_PATH = "/brand/social.png";
 export const BRAND_CARD_SIZE = { width: 1200, height: 630 } as const;
 export const CARD_IMAGE_SEGMENT = "og-image.png";
 
-export function instanceBrand(displayName = SITE_NAME) {
-  const bundled = displayName === SITE_NAME;
+/** Only our own name and mark are in the large card. */
+export function instanceBrand(displayName = SITE_NAME, mark?: string) {
+  const named = displayName === SITE_NAME, bundled = named && !mark;
   return {
     displayName,
-    shortName: bundled ? identity.shortName : displayName,
+    shortName: named ? identity.shortName : displayName,
     socialImage: bundled ? BRAND_CARD_PATH : "/icon.png",
     socialSize: bundled ? BRAND_CARD_SIZE : { width: 256, height: 256 },
   };
