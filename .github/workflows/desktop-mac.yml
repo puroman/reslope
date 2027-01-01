@@ -2,11 +2,15 @@ name: Desktop app on macOS
 # GitHub can take longer than half an hour to find a Mac, so only pull requests that change the packaging wait for one.
 on:
   pull_request:
+    branches: [main]
     paths:
       - apps/desktop/package/**
       - .github/workflows/desktop-*.yml
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
     uses: ./.github/workflows/desktop-postgres.yml
