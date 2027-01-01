@@ -6945,7 +6945,7 @@
     "/api/v1/me/pins": {
       "get": {
         "operationId": "readPins",
-        "x-agent": {"exempt": {"reason": "CLI `reslope pins list` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_pins", "cli": "pins list"},
         "summary": "Read your pinned artifacts",
         "security": [
           {
@@ -7011,7 +7011,7 @@
       },
       "post": {
         "operationId": "createPins",
-        "x-agent": {"exempt": {"reason": "CLI `reslope pins add` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_pin", "cli": "pins add"},
         "summary": "Pin several artifacts",
         "security": [
           {
@@ -7110,7 +7110,7 @@
     "/api/v1/me/pins/{slug}": {
       "put": {
         "operationId": "setPin",
-        "x-agent": {"exempt": {"reason": "CLI `reslope pins add` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_pin", "cli": "pins add"},
         "summary": "Pin an artifact, or move its pin to the front",
         "security": [
           {
@@ -7207,7 +7207,7 @@
       },
       "delete": {
         "operationId": "deletePin",
-        "x-agent": {"exempt": {"reason": "CLI `reslope pins remove` covers this operation. No equivalent MCP tool.", "issue": 1243, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_unpin", "cli": "pins remove"},
         "summary": "Unpin an artifact",
         "security": [
           {
