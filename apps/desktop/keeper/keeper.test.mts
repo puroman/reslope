@@ -201,7 +201,15 @@ it("keeps its lock when the app has closed its standard output", async () => {
 it("leaves another program alone whose number is in the files of a killed database", async () => {
   const run = await start();
   await intact();
-  kill("SIGKILL", run.pid, ...running().map(({ pid }) => pid).filter(pid => pid !== run.pid));
+  const processes = running();
+  kill("SIGKILL", run.pid);
+  // A child can exit when its parent dies, before its turn in the snapshot.
+  for (const { pid } of processes) {
+    if (pid === run.pid) continue;
+    try { kill("SIGKILL", pid); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
   await nothingLeft();
   const other = takeNumber();
   others.push(other);
