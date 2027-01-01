@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@reslope/ui/design";
+import { cn } from "@reslope/ui/cn";
+import { Button, overlaySurface } from "@reslope/ui/design";
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
 import { useUi } from "@reslope/ui/runtime";
 
@@ -16,7 +17,7 @@ export function KeepApp({ identity, pinned, pending, pin, shortcut, create }: {
     writeLocal(key, "1");
   }
   if (dismissed) return null;
-  return <aside aria-label={t("Keep this app handy")} className="fixed inset-x-3 bottom-[calc(var(--reader-bottom,0px)+max(1rem,env(safe-area-inset-bottom)))] z-(--layer-toast) mx-auto grid max-w-sm gap-2 rounded-xl border border-border bg-card p-3 text-foreground shadow-(--shadow-md) [:root:has(.version-toast)_&]:hidden">
+  return <aside aria-label={t("Keep this app handy")} className={cn(overlaySurface, "fixed inset-x-3 bottom-[calc(var(--reader-bottom,--spacing(0))+max(--spacing(4),env(safe-area-inset-bottom)))] z-(--layer-toast) mx-auto grid max-w-sm gap-2 p-3 [:root:has(.version-toast)_&]:hidden")}>
     <div className="flex items-center justify-between gap-2">
       <strong role="status" className="text-sm font-medium">{t("Keep this app handy")}</strong>
       <Button variant="ghost" iconOnly aria-label={t("Dismiss")} onClick={dismiss}><X /></Button>

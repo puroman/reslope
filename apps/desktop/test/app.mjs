@@ -8,8 +8,17 @@ import { app, autoUpdater, BaseWindow, clipboard, dialog, Menu, nativeImage, nat
 
 // macOS then never brings this app in front of what the person at this computer does, also when Electron itself asks for it with a new window. Only mac/window.mts wants that.
 if (!process.argv.includes("--in-front")) app.setActivationPolicy?.("prohibited");
-// Not the theme of the computer, so that colours are the same everywhere.
-nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
+// On macOS the app sets themeSource even for "system". Keep the simulated system
+// appearance separate so a change also takes effect when the app returns to it.
+let systemTheme = process.argv.includes("--dark") ? "dark" : "light";
+let appTheme = "system";
+const setTheme = Object.getOwnPropertyDescriptor(nativeTheme, "themeSource").set;
+const applyTheme = () => setTheme.call(nativeTheme, appTheme === "system" ? systemTheme : appTheme);
+Object.defineProperty(nativeTheme, "themeSource", {
+  get: () => appTheme,
+  set(source) { appTheme = source; applyTheme(); },
+});
+applyTheme();
 
 shell.openExternal = async address => { process.send({ opened: address }); };
 shell.showItemInFolder = path => { process.send({ shown: path }); };
@@ -315,7 +324,7 @@ const actions = {
   focusWindow: () => { BaseWindow.getAllWindows()[0].emit("focus"); },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
-  theme: source => { nativeTheme.themeSource = source; },
+  theme: source => { systemTheme = source; applyTheme(); },
   background: () => BaseWindow.getAllWindows()[0].getBackgroundColor(),
   colour: view => colours.get(BaseWindow.getAllWindows()[0].contentView.children.find(child => child.webContents === views[view])),
   key: (view, keyCode, modifiers) => views[view].sendInputEvent({ type: "keyDown", keyCode, modifiers }),
