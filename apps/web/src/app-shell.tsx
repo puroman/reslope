@@ -124,7 +124,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, sea
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth, notifications }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth"> & { notifications: InboxBadge }) {
   const { t } = useUi(), { unread } = notifications;
-  return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-2 pointer-coarse:[&_.app-inbox]:mx-2">
+  return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-(--space-2) pointer-coarse:[&_.app-inbox]:mx-(--space-2)">
     {/* The inbox arrives with the account: hold its place so the head never shifts. */}
     <span className="inline-flex data-reserved:min-w-7 pointer-coarse:data-reserved:min-w-11" data-reserved={account.loading || undefined}>
       {notifications.signedIn && <Tooltip label={t("Inbox")}><ButtonLink component={RouterLink} href="/inbox" variant="ghost" size="sm" iconOnly className="app-inbox relative" aria-label={t(unread ? "Inbox, some unread" : "Inbox")}>
@@ -137,7 +137,7 @@ export function AccountCluster({ account, hasSessionHint, refreshAuth, notificat
 }
 
 /** Under a finger the buttons after the title stand 44px apart, so that none takes a press meant for the next. */
-const apart = "pointer-coarse:[&>.ds-button]:mx-1 pointer-coarse:sm:[&>.ds-button]:mx-2";
+const apart = "pointer-coarse:[&>.ds-button]:mx-(--space-1) pointer-coarse:sm:[&>.ds-button]:mx-(--space-2)";
 
 export function AppHead({ title, count, menu, actions }: { title: ReactNode; count?: ReactNode; menu?: ReactNode; actions?: ReactNode }) {
   const { rail, ...account } = useShell(), { user, loading } = account.account;
@@ -150,7 +150,7 @@ export function AppHead({ title, count, menu, actions }: { title: ReactNode; cou
       {count}
       {menu && <span className={cn("contents", apart)}>{menu}</span>}
     </div>
-    <div className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-1", apart)}>
+    <div className={cn("ms-auto flex max-w-full flex-wrap items-center justify-end gap-(--space-1)", apart)}>
       {actions}
       {!covered && <AccountCluster {...account} />}
     </div>

@@ -224,6 +224,8 @@ html[data-canvas-tone="dark"] [data-on-canvas] { --muted-foreground: oklch(93.0%
 
   /* Size: control heights and icon sizes. */
   --control-xs: 24px; --control-sm: 28px; --control-md: 32px; --control-lg: 40px;
+  /* Beside the words of a button, and the width of one under a finger. They stay when the text grows, so that a row of buttons still fits. */
+  --control-pad-xs: 7px; --control-pad-sm: 9px; --control-pad-md: 11px; --control-pad-lg: 13px; --control-touch: 44px;
   --icon-sm: 14px; --icon-md: 16px; --icon-lg: 20px;
 
   /* Shape: controls take --radius, larger surfaces the steps above it. */
