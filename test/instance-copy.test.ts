@@ -15,7 +15,7 @@ it("serves each instance's name across agent surfaces and invalidates installed 
   const version = getSkillVersion();
   vi.stubEnv("RESLOPE_INSTANCE_DISPLAY_NAME", "  Sample Library  ");
   for (const text of [getAgentGuide(base), getSkillForBase(base), agentsSnippet(base), cursorRule(base),
-    serverInstructions(), WORKFLOWS.publish.title, workflowText("publish", { what: "report" })]) {
+    serverInstructions(base), WORKFLOWS.publish.title, workflowText("publish", { what: "report" })]) {
     expect(text).toContain("Sample Library");
     expect(text).not.toMatch(/Reslope|work\.example/);
   }
