@@ -32,6 +32,8 @@ A server can have its own colors and icon, in the browser, on the desktop and on
 - **The desktop app checks for links inside database copies.** It explains when a link prevents a safe copy or restore and leaves the original files in place.
 - **The desktop app shows the current server error.** A background check can no longer supply the error number for a different failure.
 - **Signing in again keeps an unfinished title.** When a desktop session expires, the same account can continue editing the open page.
+- **Desktop reader controls stay within reach.** Back asks before leaving a sharing change in progress. Shift+Tab returns to the strip, Comments takes keyboard focus, and small windows keep the comment field and navigation visible.
+- **The desktop app checks again before reloading a page when a session ends.** If a comment did not go through, you can send the draft again.
 - **The desktop menu closes smoothly when you open Versions.** A late resize no longer brings the top of the menu back for a frame.
 - **Stopping the development stack cleans up after itself.** Ctrl-C in `bun run dev` removes the temporary PostgreSQL and upload data even when the interrupt arrives twice. ([quickstart](CONTRIBUTING.md#quickstart-for-contributors))
 

@@ -990,6 +990,73 @@ it("has the reader's buttons in the strip, with the mouse and the keyboard", asy
 /** The view that has the keyboard. */
 const keyboardIn = async () => (await Promise.all([0, acme.view].map(async view => await app.ask("hasKeyboard", view) ? view : -1))).find(view => view >= 0);
 
+it("keeps the comment field in view and brings the keyboard into Comments", async () => {
+  const { slug, versionId } = await publish(acme, "Short window");
+  await comment(acme, slug, versionId, "One comment");
+  await go(acme, "/s/" + slug);
+  await strips(...all);
+  await app.ask("size", 480, 360);
+  await app.ask("focus", 0);
+  await run(0, 'document.querySelector("#comments").focus()');
+  await app.ask("enter", 0);
+  await sees(acme, ".comment-panel");
+  await pause(600);
+  assert.equal(await run(acme.view, '!!document.activeElement.closest(".activity-panel")'), true);
+  assert.equal(await run(acme.view, `${field}.getBoundingClientRect().bottom <= innerHeight`), true);
+});
+
+it("returns from the start of the page to the strip on Shift+Tab", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Keyboard")).slug);
+  await strips(...all);
+  await app.ask("focus", acme.view);
+  await run(acme.view, "document.activeElement.blur()");
+  // A background macOS test window can have no system keyboard. The strip
+  // still receives the focus request, and an active window must act on it.
+  const active = await keyboardIn() === acme.view;
+  const home = () => run<number>(0, "reslope.state().then(state => state.reader.said.home)");
+  const before = await home();
+  await app.ask("key", acme.view, "Tab", ["shift"]);
+  await until(async () => await home() > before, "The page did not return the keyboard");
+  if (active) await until(async () => await keyboardIn() === 0, "The keyboard stayed on the page");
+});
+
+it("keeps Back in reach above a wide menu", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Zoom")).slug);
+  await strips(...all);
+  await app.ask("size", 480, 360);
+  await app.ask("zoomTo", acme.view, 2);
+  await inStrip("more");
+  await sees(acme, pageMenu);
+  await pause(500);
+  // Hit testing should also count the opaque tab that normally lets clicks pass through.
+  await run(0, 'void (document.querySelector(".tab").style.pointerEvents = "auto")');
+  assert.equal(await run(0, `[...document.querySelectorAll("#back, #account")].filter(b => b.checkVisibility()).every(b => {
+    const r = b.getBoundingClientRect();
+    return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  })`), true);
+});
+
+it("asks before Back leaves a pending change to sharing", async () => {
+  await go(acme, "/s/" + (await publish(acme, "Sharing")).slug);
+  await strips(...all);
+  await inStrip("share");
+  await run(acme.view, `{
+    const send = window.fetch;
+    window.fetch = async (...args) => {
+      if (args[1]?.method === "PUT" && String(args[0]).endsWith("/main-sharing")) await new Promise(resolve => { window.releaseShare = resolve; });
+      return send(...args);
+    };
+  }`);
+  for (const selector of [".unified-share [data-ask=audience]", "[role=menuitemradio][aria-checked=false]", ".unified-share .ds-dialog-foot button:last-child"]) {
+    await click(acme.view, `document.querySelector("${selector}")`);
+  }
+  await until(() => run(acme.view, "!!window.releaseShare"), "No change to save");
+  await inStrip("back");
+  await says("Leave this page?");
+  await run(acme.view, "window.releaseShare()");
+});
+
+
 it("gives the keyboard to the question about a new version, and switches the strip off meanwhile", async () => {
   const { slug } = await publish(acme, "Price list");
   await go(acme, "/s/" + slug);
@@ -1388,6 +1455,42 @@ async function openField(at: Place) {
 async function write(at: Place, text: string) {
   await until(() => run(at.view, `{ const field = ${field}; field.focus(); field.select(); document.execCommand("insertText", false, ${JSON.stringify(text)}); field.value === ${JSON.stringify(text)}; }`), "The comment is not typed");
 }
+it("checks a nameless desktop answer again before replacing the page", async () => {
+  const { slug } = await publish(acme, "Same reader");
+  for (const path of ["/", "/s/" + slug]) {
+    await go(acme, path);
+    await pause(500);
+    await run(acme.view, `{
+      const original = window.fetch;
+      window.identityChecks = 0;
+      window.fetch = async (...args) => {
+        if (String(args[0]?.url ?? args[0]).includes("/api/v1/auth/me") && ++window.identityChecks === 1) return Response.json({ user: null });
+        return original(...args);
+      };
+      void dispatchEvent(new Event("focus"));
+    }`);
+    // Read from the current document. A promise in the original one would vanish on reload.
+    await pause(1500);
+    const count = await run(acme.view, "window.identityChecks");
+    assert.ok(Number(count) >= 2, path + ": " + count);
+  }
+});
+
+it("invites another send after a desktop comment is refused", async () => {
+  const { slug } = await publish(acme, "Same reader");
+  await go(acme, "/s/" + slug);
+  await openField(acme);
+  await write(acme, thought);
+  acme.server.answerInstead((path, response, request) => request.method === "POST" && path.endsWith("/comments") &&
+    !!response.writeHead(401, { "content-type": "application/json" }).end("{}"));
+  try {
+    await click(acme.view, 'document.querySelector(".comment-composer button[type=submit]")');
+    await sees(acme, ".comment-error");
+    assert.match(await run<string>(acme.view, 'document.querySelector(".comment-error").innerText'), /not sent.*Try again/);
+    assert.equal(await run(acme.view, field + ".value"), thought);
+  } finally { acme.server.answerInstead(null); }
+});
+
 const stored = (at: Place) => run<string[]>(at.view, "Object.keys(localStorage).sort()");
 const drafts = async (at: Place) => (await stored(at)).filter(key => key.startsWith("artifact:comment-drafts:"));
 
