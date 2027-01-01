@@ -16,6 +16,9 @@ test("a mounted installation uses its look in errors, offline pages and install 
   const error = await (await read("/missing")).text();
   assert.ok(error.includes(styles));
   assert.ok(error.includes("Sample Workspace"));
+  api.setLook({});
+  assert.ok(!(await (await read("/missing")).text()).includes(styles));
+  api.setLook(look);
   const offline = await (await read("/launch/offline.js")).text();
   assert.ok(offline.includes(encodeURIComponent(look.mark)) && offline.includes("Sample Workspace"));
   const manifest = await (await read("/manifest.webmanifest")).json();

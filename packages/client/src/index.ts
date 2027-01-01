@@ -7,7 +7,8 @@ import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
 import { serverVersion, type ServerFeature } from "@reslope/contracts/features";
 export { generate, markColor, type InstanceTheme } from "@reslope/contracts/look";
-import { browserAnalytics, isInstanceColor, isInstanceMark, isInstanceTheme, type PublicInstance } from "@reslope/contracts/instance";
+import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
+import { isInstanceColor, isInstanceMark, isInstanceTheme } from "@reslope/contracts/instance-look";
 
 export class ArtifactApiError extends Error {
   readonly status: number;

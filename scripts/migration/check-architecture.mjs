@@ -32,7 +32,6 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/data/actions.ts": ["@reslope/contracts/artifact-actions", "@reslope/contracts/artifact-data", "node:util"],
   "src/lib/template-library": ["@reslope/contracts/templates", "@reslope/contracts/capabilities", "src/lib/errors.ts", "zod"],
   "packages/ui/templates/model.ts": ["react", "@reslope/contracts/templates"],
-  "src/lib/instance-look.ts": ["@reslope/contracts/instance", "@reslope/contracts/look", "@reslope/contracts/brand-card", "src/lib/server-tokens.generated.json"],
   "src/lib/editing": ["src/lib/errors.ts"],
   "src/lib/reading": ["src/lib/errors.ts", "src/lib/retrieval/read.ts", "@reslope/contracts/retrieval", "@reslope/contracts/package-contract"],
   "src/lib/retrieval/read.ts": ["node:crypto"], "src/lib/retrieval/tokens.ts": ["src/lib/metadata-model.ts"],
@@ -42,6 +41,7 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
   "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections", "@reslope/contracts/launch"],
+  "packages/contracts/src/instance-look.ts": ["./instance", "./look.mjs", "./brand-card", "./portable/mark"],
   "packages/contracts/src/icons.mjs": ["packages/contracts/src/identity.json", "./look.mjs"],
   "packages/contracts/src/look.mjs": ["packages/contracts/src/identity.json", "packages/contracts/src/browser-colors.json"],
   "packages/contracts/src/launch.ts": [],
@@ -237,7 +237,7 @@ function violations(file, source) {
 }
 
 for (const [file, source] of [
-  ["src/lib/instance-look.ts", 'import "./config"'],
+  ["packages/contracts/src/instance-look.ts", 'import "zod"'],
   ["src/lib/standalone-page.ts", 'import "../../packages/ui/runtime"'],
   ["src/lib/preview.ts", 'import "@reslope/ui/reader"'],
   ["src/lib/publication-service.ts", 'import("../../test/publication-fixtures")'],

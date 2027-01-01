@@ -251,8 +251,8 @@ export function createWebHandler({
       if (cookie) responseHeaders.set("Set-Cookie", cookie);
       const page = context.loaderData[pageId] as ShellPage;
       if (page.instance) remember(page.instance);
-      else if (page.page === "launch") page.instance = await readBrand();
-      else if (page.page === "not-found" || page.page === "unavailable" || "instance" in page) {
+      else if (page.page === "launch" || page.page === "not-found") page.instance = await readBrand();
+      else if (page.page === "unavailable" || "instance" in page) {
         page.instance = lastBrand ?? await readBrand();
       } else {
         page.instance = await apiClient.instance(AbortSignal.any([signal, AbortSignal.timeout(5000)])).catch(() => lastBrand);
