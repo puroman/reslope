@@ -64,7 +64,7 @@ async function listen(listener: RequestListener) {
 }
 
 function catalog(prompts: boolean) {
-  const source = new McpServer({ name: "catalog", version: "2" }, { instructions: "remote instructions" });
+  const source = new McpServer({ name: "catalog", title: "Harbor Library", websiteUrl: base, version: "2" }, { instructions: "remote instructions" });
   source.registerTool("reslope_echo", {
     title: "Echo", description: "Echo", annotations: { readOnlyHint: true }, inputSchema: { text: z.string() },
   }, async ({ text }) => reply("echo:" + text));
@@ -173,6 +173,7 @@ it("passes through a deployment's tools, prompt completions and resources under 
   const { url, seen, tenants } = await deployment();
   const { client, complete } = await local({ baseUrl: url, token: key, tenantId: "tenant_design" });
   expect(client.getInstructions()).toBe("remote instructions");
+  expect(client.getServerVersion()).toMatchObject({ name: "reslope", version: "fixture", title: "Harbor Library", websiteUrl: base });
   const { tools } = await client.listTools();
   expect(tools.map(t => t.name)).toEqual(["reslope_echo", "reslope_fail"]);
   expect(tools[0]).toMatchObject({
@@ -235,6 +236,7 @@ it("reports a refused connection without losing the offline catalog", async () =
   await endpoint.close();
   const { client } = await local({ baseUrl: endpoint.url, token: key });
   expect(client.getInstructions()).toContain("reslope login");
+  expect(client.getInstructions()).toContain("These tools are for " + endpoint.url + " only.");
   expect((await client.listTools()).tools).toEqual(bundledManifest().tools);
   const result = await client.callTool(query);
   expect(result.isError).toBe(true);

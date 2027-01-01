@@ -2,6 +2,8 @@
 
 Full reference at `https://reslope.example.com/for-agents.md`. Short guide via `reslope_guide` or `reslope://guide`.
 
+Other libraries can be connected with the same tools. Use the one the user named, then the one in the link, then the one their rules choose. If it is missing or fails, say so and stop.
+
 ## The loop
 
 1. **Find first.** Try `reslope_template_search` by task, even in an empty account. Search existing work with `reslope_find` by query or tags.
