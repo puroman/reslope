@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import type { Page } from "puppeteer-core";
 import { writePreviews } from "../../website/app/shared/previews.ts";
 import { each, launch, THEMES, wait } from "../../website/checks/browser.mts";
+import { setGalleryMedia, stillStyle } from "./capture.mts";
 import { compare } from "./compare.mts";
 
 const WIDE = [1280, 800] as const, PHONE = [393, 812] as const;
@@ -52,8 +53,7 @@ test("whole pages of the apps match their pictures in light and dark", async t =
     const page = await browser.newPage({ type: "window" }), id = `${app}-${name}-${theme}`;
     page.on("pageerror", error => errors.push(`${id}: ${error}`));
     await page.setViewport({ width, height });
-    await page.emulateTimezone("UTC");
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }]);
+    await setGalleryMedia(page, theme);
     await page.evaluateOnNewDocument(noon => {
       const Real = Date;
       // For the page it is always the same moment.
@@ -62,7 +62,7 @@ test("whole pages of the apps match their pictures in light and dark", async t =
     const address = new URL(app.replace("-phone", "") + ".html", pathToFileURL(apps + "/"));
     address.search = String(new URLSearchParams({ theme, ...query }));
     await page.goto(address.href);
-    await page.addStyleTag({ content: ":root{--font-mono:InterVariable!important}" });
+    await page.addStyleTag({ content: stillStyle + ":root{--font-mono:InterVariable!important}" });
     await page.evaluate(() => document.fonts.ready);
     await wait(1500);
     if (show) await page.evaluate(show => postMessage({ type: "site:desktop-show", show }, "*"), show);
