@@ -9,7 +9,6 @@ coverage/
 .DS_Store
 tsconfig.tsbuildinfo
 
-/public/vendor/
 
 # Local deployment state: it holds user data, so keep it out of git.
 /data/

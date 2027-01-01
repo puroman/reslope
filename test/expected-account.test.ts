@@ -244,7 +244,7 @@ const byTicket = ["POST /api/v1/device/start", "POST /api/v1/device/poll", "PUT 
 /** They do not check the header. Every other address does, and a new one outside /api/v1 needs its reason here. */
 const outside: [RegExp, string][] = [
   [/^\/(?:healthz|readyz)$/, "the same for everybody"],
-  [/^\/(?:for-agents|AGENTS\.md|llms\.txt|vendor\/pdfjs|\.well-known)/, "the same for everybody"],
+  [/^\/(?:for-agents|AGENTS\.md|llms\.txt|\.well-known)/, "the same for everybody"],
   [/^\/oauth\/|^\/api\/auth\/|^\/v1\/access\/auth\//, "opens or ends a sign-in"],
   [/^\/mcp$/, "agents, which have no window and no account to show"],
   [/^\/api\/slack\/|\/og-image\.png$/, "called by other services, never as a person"],

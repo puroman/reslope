@@ -53,7 +53,7 @@ FROM standalone-deps AS api-deps
 RUN if [ -n "$NPM_REGISTRY" ]; then export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"; fi \
     && bun install --frozen-lockfile --production --filter @reslope/api
 
-RUN rm -f node_modules/pdfjs-dist/wasm/quickjs-eval.* && bun /tmp/runtime-notices.mjs api
+RUN bun /tmp/runtime-notices.mjs api
 
 FROM standalone-deps AS web-deps
 RUN if [ -n "$NPM_REGISTRY" ]; then export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"; fi \
@@ -71,7 +71,6 @@ WORKDIR /app
 ENV NODE_ENV=production RESLOPE_API_HOST=0.0.0.0 RESLOPE_API_PORT=4301 RESLOPE_DATA_DIR=/data
 COPY --from=api-deps /app/ ./
 COPY --from=api-build /app/apps/api/dist ./apps/api/dist
-COPY --from=api-build /app/public/vendor/pdfjs ./public/vendor/pdfjs
 COPY public/brand/og-badge.png ./public/brand/og-badge.png
 COPY public/icon.png ./public/icon.png
 COPY src/content/ ./src/content/

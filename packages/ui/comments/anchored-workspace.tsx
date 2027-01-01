@@ -83,7 +83,7 @@ function VersionWorkspace(props: AnchoredWorkspaceProps & Pick<CommentWorkspaceP
   }, [olderId, onPreviewVersionChange]);
   const markersChanged = useCallback<NonNullable<CommentWorkspaceProps["onMarkersChange"]>>((markers, visible) =>
     // A comment on another version shows on the current one when its words are still there.
-    setMarkers(markers.filter(({ versionId, anchor }) => !versionId || versionId === shown || (olderId === null && carries(anchor)))
+    setMarkers(markers.filter(({ versionId, anchor }) => anchor.kind !== "pdf" && (!versionId || versionId === shown || (olderId === null && carries(anchor))))
       .map(({ threadId, anchor }) => ({ threadId, anchor })), visible), [setMarkers, shown, olderId]);
 
   return <CommentToastProvider>

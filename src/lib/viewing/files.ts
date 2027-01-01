@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { AGENT_PREVIEW_IMAGE, agentPreviewImagePage, findAgentPreview } from "@/lib/agent-preview";
-import { bundledPdfViewer, missingPage, refreshDocumentWrapper, unopenedPage } from "@/lib/documents/pages";
+import { bundledPdfPage, missingPage, refreshDocumentWrapper, unopenedPage } from "@/lib/documents/pages";
 import { BadRequestError } from "@/lib/errors";
 import { prepareRasterGallery, rasterBootstrap } from "@/lib/raster-gallery";
 import { StorageError } from "@/lib/storage/rules/objects";
@@ -36,6 +36,8 @@ export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader"
   connectSrc?: readonly string[];
   /** The browser opens the file as a page of its own instead of loading it into one. */
   navigation?: boolean;
+  /** The embedded browser reader needs PDF bytes, not another wrapper. */
+  inlinePdf?: boolean;
   image?: boolean;
   download?: boolean;
   thumbnail?: boolean;
@@ -161,13 +163,13 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     if (packaged && ask.download) return refuse(403, "Individual package downloads are not supported");
     const original = version.kind === "document" && target.startsWith("original/");
     const location = packaged ? packageLocationScript(directory, reader) : "";
-    if (ask.navigation && extension === ".pdf" && !ask.download && !original) {
-      return sendPage(insertInHead(bundledPdfViewer(mount, target, { thumbnail: ask.thumbnail, forApp: ask.forApp, packaged }), location), { path: target, document: true });
+    if (ask.navigation && extension === ".pdf" && !ask.inlinePdf && !ask.download && !original) {
+      return sendPage(insertInHead(bundledPdfPage(target, { thumbnail: ask.thumbnail, packaged, forApp: ask.forApp }), location), { path: target, document: true });
     }
     if (shown) return sendPage(insertInHead(mediaPage(target), location), { path: target });
 
     const headers: Record<string, string> = { "content-type": TYPES[extension] ?? "application/octet-stream", "cache-control": SHARED };
-    if (ask.download || original) Object.assign(headers, attachment(path.posix.basename(target)));
+    if (ask.download || (original && !(ask.inlinePdf && extension === ".pdf"))) Object.assign(headers, attachment(path.posix.basename(target)));
     if (ask.raster) return target === asked && !original && rasterMediaType(target) ? sendPicture(target, headers) : refuse(404, "file not found");
     if (RANGED.test(target)) return sendRanged(target, headers);
     if (PAGE.test(target)) return sendArtifactPage(target, directory, index, location, headers);
@@ -188,7 +190,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const fragment = !ask.download && (target === entry || target === index) ? completeFragment(html) : null;
     if (fragment) html = fragment.html;
     if (directory) html = refreshDirectory(html, packageMeta!.files);
-    if (document) html = refreshDocumentWrapper(mount, html, ask.thumbnail, ask.forApp) ?? html;
+    if (document) html = refreshDocumentWrapper(html, ask.thumbnail, ask.forApp) ?? html;
     if (packaged && !directory) ({ html, base } = packageHtml(html, target, root));
     if (ask.gallery) html = prepareRasterGallery(html, base, root, () => { extra = rasterBootstrap(root) + location; });
     const page = sendPage(insertInHead(html, extra), {

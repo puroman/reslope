@@ -26,7 +26,7 @@
   </a>
 </p>
 
-Publish interactive apps, pages, reports, decks, and documents from **ChatGPT, Claude, Codex, Cursor, or any MCP, CLI, or HTTP agent** — not just Claude. Every artifact keeps one permanent link with version history, anchored comments, saved data, and granular sharing.
+Publish interactive apps, pages, reports, decks, and documents from **ChatGPT, Claude, Codex, Cursor, or any MCP, CLI, or HTTP agent** — not just Claude. Every artifact keeps one permanent link with version history, comments (including pins on web pages and images), saved data, and granular sharing.
 
 **Open source, self-hosted, and yours to keep.** Run Reslope on your own server or computer, own your files and data, and switch AI clients or models anytime without losing what you built.
 

@@ -14,13 +14,7 @@ for (const prefix of ["", "cli/"]) {
   assert.equal(read(prefix + "LICENSE"), license);
   assert.ok(read(prefix + "NOTICE").includes(license.split("\n")[2].replace("(c) ", "")));
 }
-const pdf = "public/vendor/pdfjs/";
-const terms = readdirSync("node_modules/pdfjs-dist", { recursive: true })
-  .filter(path => /(^|\/)LICENSE/.test(path));
-assert.ok(terms.length >= 11);
-for (const file of terms) assert.equal(read(pdf + file), read("node_modules/pdfjs-dist/" + file));
 assert.equal(read("licenses/emoji-picker-react.txt"), read("node_modules/emoji-picker-react/LICENSE"));
-assert.ok(!readdirSync(pdf + "wasm").some(file => file.startsWith("quickjs-eval.")));
 
 const client = "apps/web/dist/client/";
 const notices = read(client + "THIRD-PARTY.txt");
@@ -47,4 +41,4 @@ try {
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
-console.log("Verified CLI archive, %d PDF.js notices, %d web packages and both Inter fonts.", terms.length, bundled.length);
+console.log("Verified CLI archive, %d web packages and both Inter fonts.", bundled.length);

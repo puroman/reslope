@@ -13,7 +13,7 @@ import { startPostgres } from "../postgres/start.mts";
 import { check, list } from "./files.mjs";
 
 const line = "BT /F 24 Tf 20 100 Td (High water at noon) Tj ET";
-/** One page. PDF.js finds the objects without a table of them. */
+/** One page. No cross-reference table. */
 const pdfPage = `%PDF-1.4
 1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj
 2 0 obj <</Type /Pages /Count 1 /Kids [3 0 R]>> endobj
@@ -35,7 +35,7 @@ it("holds what the list says, with all licences", () => {
   assert.deepEqual(check(folder, root), []);
   const licences = readFileSync(join(folder, "LICENSES.txt"), "utf8");
   for (const part of ["MIT License", "Bun statically links JavaScriptCore", "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 2.1", "GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 3",
-    "GNU GENERAL PUBLIC LICENSE\n                       Version 3", "libvips", "PostgreSQL Global Development Group", "Unicode, Inc.", "SIL OPEN FONT LICENSE", "PDF.js: wasm/LICENSE_OPENJPEG", "hono@", "graphql@", "emoji-regex@", "emoji-picker-react@", "sharp@", "pdfjs-dist@", "react@",
+    "GNU GENERAL PUBLIC LICENSE\n                       Version 3", "libvips", "PostgreSQL Global Development Group", "Unicode, Inc.", "SIL OPEN FONT LICENSE", "hono@", "graphql@", "emoji-regex@", "emoji-picker-react@", "sharp@", "@hyzyla/pdfium@", "react@",
     // The texts of what is linked into Bun and libvips, and where the sources of the parts under the LGPL are.
     "oven-sh/WebKit/archive/", "BoringSSL", "The FreeType Project LICENSE", "HarfBuzz", "Mozilla Public License Version 2.0", "cssparser 0.",
     ...process.platform === "linux" ? ["libarchive", "Jean-loup Gailly", "Julian R Seward", "liblzma"] : []]) assert.ok(licences.includes(part), part);
@@ -117,7 +117,7 @@ it("runs the server with nothing but the folder", async () => {
     // The library with its scripts and styles, and each file that the server reads from its folder.
     const home = await (await ask("/")).text(), assets = [...new Set(home.match(/\/_web\/[^"' )]+\.(?:js|css)/g))];
     assert.ok(assets.length >= 2, home.slice(0, 500));
-    for (const path of [...assets, "/for-agents", "/for-agents.md", "/for-agents/guide.md", "/for-agents/skill.zip", "/AGENTS.md", "/llms.txt", "/vendor/pdfjs/pdf.min.mjs", "/vendor/pdfjs/wasm/openjpeg.wasm"])
+    for (const path of [...assets, "/for-agents", "/for-agents.md", "/for-agents/guide.md", "/for-agents/skill.zip", "/AGENTS.md", "/llms.txt"])
       assert.ok((await (await ask(path)).arrayBuffer()).byteLength > 100, path);
 
     const page = await post("/api/v1/artifacts", { mode: "paste", title: "Tide table", html: "<h1>Low water</h1>" });

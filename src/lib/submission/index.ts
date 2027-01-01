@@ -7,8 +7,7 @@ import { BadRequestError } from "@/lib/errors";
 import { safeRelativePath } from "@/lib/storage/rules/paths";
 import type { DocumentFormat, NormalizedUpload, SiteKind, UploadFile, UploadInput } from "@/lib/types";
 
-/** `mount` is the path the application is served under. Document pages link to its scripts. */
-export interface Settings { limits: TreeLimits; mount: string }
+export interface Settings { limits: TreeLimits }
 export interface UploadDocumentTarget { format: DocumentFormat; name: string; relpath: string }
 export interface UploadTarget { entry: string; document?: UploadDocumentTarget }
 
@@ -59,7 +58,7 @@ function page(bytes: Uint8Array, title: string): NormalizedUpload {
   return { kind: "single", entry: ENTRY, title: title || UNTITLED, files: [{ relpath: ENTRY, bytes }] };
 }
 
-function document(format: DocumentFormat, name: string, bytes: Uint8Array, title: string, { limits, mount }: Settings): NormalizedUpload {
+function document(format: DocumentFormat, name: string, bytes: Uint8Array, title: string, { limits }: Settings): NormalizedUpload {
   if (!bytes.length) throw new BadRequestError("The uploaded document is an empty file");
   if (bytes.length > limits.maxFileBytes) {
     throw new BadRequestError(`The document exceeds the per-file limit (${Math.round(megabytes(limits.maxFileBytes))}MB): this file is about ${Math.ceil(megabytes(bytes.length))}MB`);
@@ -68,7 +67,7 @@ function document(format: DocumentFormat, name: string, bytes: Uint8Array, title
     throw new BadRequestError(`This file is not a valid .${format} document. It is damaged, perhaps since it was sent, or its name has the wrong ending`);
   }
   const meta = { format, originalName: name, originalRelpath: safeRelativePath(`${ORIGINAL_DIR}/${name}`) };
-  return { kind: "document", entry: DOCUMENT_ENTRY, title: title || documentTitleOf(name) || UNTITLED, files: buildDocumentFiles(mount, meta, bytes, null), document: meta };
+  return { kind: "document", entry: DOCUMENT_ENTRY, title: title || documentTitleOf(name) || UNTITLED, files: buildDocumentFiles(meta, bytes, null), document: meta };
 }
 
 function tree(sent: UploadFile[], title: string, { limits }: Settings): NormalizedUpload {

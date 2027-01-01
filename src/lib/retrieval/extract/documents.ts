@@ -14,25 +14,20 @@ export function officeToText(data: Uint8Array, type: "docx" | "pptx") {
 }
 
 export async function pdfText(bytes: Uint8Array, limit = 200) {
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const data = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const reader = getDocument({ verbosity: 0, disableFontFace: true, data });
+  const { PDFiumLibrary } = await import("@hyzyla/pdfium");
+  const library = await PDFiumLibrary.init();
   try {
-    const book = await reader.promise;
-    const pages = [];
-    for (let index = 1; index <= book.numPages && index <= limit; index++) {
-      const page = await book.getPage(index);
-      const { items } = await page.getTextContent();
-      const words = items.map(item => {
-        if (!("str" in item)) return "";
-        const separator = item.hasEOL ? "\n" : item.str && !item.str.endsWith(" ") ? " " : "";
-        return item.str + separator;
-      });
-      pages.push(collapse(words.join("")));
-      page.cleanup();
-    }
-    return { body: paragraphs(pages), truncated: book.numPages > limit };
-  } finally { await reader.destroy(); }
+    const book = await library.loadDocument(bytes);
+    try {
+      const count = book.getPageCount(), pages = [];
+      for (let index = 0; index < Math.min(count, limit); index++) {
+        const page = book.getPage(index);
+        try { pages.push(collapse(page.getText())); }
+        finally { page.close(); }
+      }
+      return { body: paragraphs(pages), truncated: count > limit };
+    } finally { book.destroy(); }
+  } finally { library.destroy(); }
 }
 
 export const pdfToText = async (bytes: Uint8Array, limit?: number) => (await pdfText(bytes, limit)).body;

@@ -574,7 +574,6 @@ operator token cannot do it. The text is plain, has at most 10,000 characters, a
 reslope comments add SLUG "Which unit?" --quote "High water at six"        # a passage of a web page
 reslope comments add SLUG "Wrong coast" --file map.png --at 40,25          # a point in a picture, in percent
 reslope comments add SLUG "Too small" --file map.png --at 40,25,20,10      # an area: X,Y,WIDTH,HEIGHT
-reslope comments add SLUG "Old logo" --file guide.pdf --page 3             # a page of a PDF, also with --at
 reslope comments add SLUG "@Ben Lee, please look" --mention ben@example.com --image screen.png
 reslope comments reply SLUG THREAD "Like this" --image after.png
 reslope comments image SLUG THREAD --out picture.png                       # save a picture from a comment
@@ -588,8 +587,7 @@ reslope comments result SLUG THREAD --version-id VERSION                   # thi
   marks the passage by its words. It cannot mark text that a stylesheet hides, or that comes after the first 100,000 characters.
   Servers up to 0.3.9 see a space wherever formatting begins or ends. There, leave out punctuation next to bold words and links, and
   words with formatting inside them, such as H₂O with a small 2. `passage` in `--json` is what the server found on the page, or `null`.
-- **`--at` and `--page`.** Percent count from the top left. In a folder, name the picture or PDF with `--file`. For a document, `--page` finds
-  the PDF by itself. An option that does not fit the file exits with 2 and names the one that does.
+- **`--at`.** Give percentages from the top left of a picture. Name it with `--file`. For a PDF, comment on the whole file without `--at` or `--quote`.
 - **`--image`** takes up to 4 PNG, JPEG or WebP files of at most 5 MB. All are checked before anything is sent. If the comment is refused,
   the uploaded pictures are taken back. The server stores new copies without the hidden data of the file.
 - **`--mention`** takes a whole confirmed email address of somebody in your workspaces, or a user ID, which `comments read` shows. The person must

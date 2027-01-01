@@ -363,7 +363,7 @@ for (const basePath of ["", "/migration"]) {
       assert.equal(served.headers.get("location"), null);
       await served.text();
     }
-    for (const route of ["/api/v1/auth/me", "/vendor/pdfjs/missing.js", "/_web/missing.js", "/favicon.ico"]) {
+    for (const route of ["/api/v1/auth/me", "/_web/missing.js", "/favicon.ico"]) {
       const served = await request(basePath + route, "retired.example.test");
       assert.notEqual(served.status, 308, route);
       assert.equal(served.headers.get("location"), null);
