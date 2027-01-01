@@ -92,4 +92,14 @@ CREATE VIEW app_members AS SELECT i.site_id,i.user_id FROM app_invitations i
   JOIN users u ON u.id=i.user_id AND u.disabled_at IS NULL
   WHERE i.joined_at IS NOT NULL;`,
   },
+  {
+    id: "0011-upload-receipts",
+    sql: {
+      sqlite: "SELECT 1;",
+      postgres: `ALTER TABLE upload_sessions ADD COLUMN receipt_revision TEXT;
+CREATE TABLE upload_receipts (
+  version_id TEXT NOT NULL REFERENCES upload_sessions(version_id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(version_id,position));`,
+    },
+  },
 ];
