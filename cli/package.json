@@ -1,6 +1,6 @@
 {
   "name": "reslope",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Publish, review and revise reports and sites on a self-hosted Reslope workspace from the terminal or an MCP client",
   "license": "MIT",
   "repository": {
