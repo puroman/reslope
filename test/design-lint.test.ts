@@ -282,6 +282,12 @@ describe("design Stylelint fixtures", () => {
       expect(await lintCss(`.row { ${value}; }`, file), value).toContain("declaration-property-value-disallowed-list");
     }
     expect(await lintCss(".row { font-weight: 550; }", file)).toContain("scale-unlimited/declaration-strict-value");
+    expect(await lintCss(".row { z-index: 20; }", file)).toContain("scale-unlimited/declaration-strict-value");
+  });
+
+  it.each(["website/src/fixture.css", "packages/ui/design/marketing.css"])("takes the see-through surfaces of the website from tokens in %s", async file => {
+    expect(await lintCss(":root { --mkt-glass-paper: color-mix(in oklab, var(--mkt-paper) 84%, transparent); } .bar { background: var(--mkt-glass-paper); backdrop-filter: var(--blur); } .window { backdrop-filter: var(--mkt-blur-window); }", file)).toEqual([]);
+    for (const value of ["backdrop-filter: blur(18px)", "background: color-mix(in oklab, var(--mkt-paper) 84%, transparent)"]) expect(await lintCss(`.bar { ${value}; }`, file), value).toContain("design-system/see-through");
   });
 
   it("keeps the marketing kit out of the apps and its colors in tokens", async () => {

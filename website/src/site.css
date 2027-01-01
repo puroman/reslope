@@ -8,10 +8,10 @@ body { margin: 0; }
 [id] { scroll-margin-top: 88px; }
 code { font-family: var(--font-mono); font-size: var(--mkt-code-size); }
 
-.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: var(--space-3) var(--mkt-space-18); border-radius: var(--radius-lg); background: var(--on-ground); color: var(--ground); }
+.skip { position: absolute; left: 12px; top: -80px; z-index: var(--layer-overlay); padding: var(--space-3) var(--mkt-space-18); border-radius: var(--radius-lg); background: var(--on-ground); color: var(--ground); }
 .skip:focus { top: 12px; }
 
-.bar { position: sticky; top: 0; z-index: 20; background: color-mix(in oklab, var(--mkt-paper) 84%, transparent); backdrop-filter: blur(18px) saturate(1.5); }
+.bar { position: sticky; top: 0; z-index: var(--layer-header); background: var(--mkt-glass-paper); backdrop-filter: var(--blur); }
 .bar nav { display: flex; align-items: center; gap: var(--space-1-5); height: 64px; }
 .bar a:not(.mkt-pill) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--mkt-space-10); color: inherit; font: var(--mkt-type-action); text-decoration: none; }
 .brand { display: inline-flex; align-items: center; gap: var(--mkt-space-10); color: inherit; font: var(--mkt-type-action); text-decoration: none; }
