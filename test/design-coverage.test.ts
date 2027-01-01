@@ -140,4 +140,12 @@ describe("what no linter reads", () => {
     const css = readFileSync("packages/ui/design/tokens.css", "utf8"), theme = readFileSync("apps/mobile/src/theme.ts", "utf8");
     for (const name of ["fast", "base", "slow"]) expect(new RegExp(`\\b${name}: (\\d+)`).exec(theme)?.[1], name).toBe(new RegExp(`--duration-${name}: calc\\((\\d+)ms`).exec(css)?.[1]);
   });
+
+  it("has a drawing for every iPhone icon in the phone on the website", () => {
+    const app = readFileSync("apps/mobile/src/parts/icons.ts", "utf8"), shim = readFileSync("website/app/phone/shims/expo-ui.tsx", "utf8");
+    const used = [...app.matchAll(/ios: (?:ios26 \? "([^"]+)" : )?"([^"]+)"/g)].flatMap(([, newer, name]) => newer ? [newer, name] : [name]);
+    const drawn = [...shim.slice(shim.indexOf("const symbols"), shim.indexOf("\n};")).matchAll(/^ {2}"?([\w.]+)"?: \{/gm)].map(([, name]) => name);
+    expect(used.length).toBe(app.match(/Icon\.select\(/g)!.length + app.match(/ios26 \?/g)!.length);
+    expect(used.filter(name => !drawn.includes(name))).toEqual([]);
+  });
 });
