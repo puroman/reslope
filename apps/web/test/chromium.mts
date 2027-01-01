@@ -30,7 +30,9 @@ export async function openChromium(t: TestContext, { bar = false } = {}) {
     userDataDir: join(profile, "profile"),
     env: { ...process.env, XDG_CONFIG_HOME: join(profile, "config"), XDG_CACHE_HOME: join(profile, "cache") },
     args: [
-      "--disable-dev-shm-usage",
+      "--disable-gpu-compositing", "--disable-partial-raster", "--disable-checker-imaging", "--num-raster-threads=1",
+      "--disable-gpu", "--disable-skia-runtime-opts", "--force-color-profile=srgb",
+      "--font-render-hinting=none", "--disable-lcd-text", "--disable-dev-shm-usage", "--lang=en-US",
       ...(process.env.E2E_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),
     ],
   }).catch(async error => {

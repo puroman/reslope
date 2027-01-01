@@ -1,0 +1,4 @@
+{
+  "image": "mcr.microsoft.com/playwright:v1.52.0-noble@sha256:891f067b28ce2b6ee763aca5ec49b16cede0c87eb35bf01c4f2d86d52cbf3af7",
+  "chrome": "chrome-headless-shell@159.0.8154.112"
+}
