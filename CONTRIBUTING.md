@@ -145,6 +145,11 @@ regular expression's `source`. Remove it when either project fixes this.
 
 ## Submit a pull request
 
+Target the default branch, `dev`, for all pull requests from people and agents.
+Only release promotions and hotfixes go to `main`. Wait for a green `ci-pass` before
+merging into `main`. Promote `dev` to `main` with a merge commit. Merge hotfixes back
+into `dev`.
+
 AI-assisted contributions are welcome. Use the name and email of the person running
 the agent as the Git author. Reserve `Co-authored-by:` trailers for human collaborators.
 You can describe how you used AI in the PR.
