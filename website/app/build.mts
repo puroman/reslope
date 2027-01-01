@@ -84,7 +84,7 @@ function phone(platform: "ios" | "android"): Plugin {
       if (source === "expo-secure-store") return "\0expo-secure-store";
       if (source === "expo-file-system") return "\0expo-file-system";
       if (source === "expo/fetch") return "\0expo-fetch";
-      if (source.startsWith("@expo/material-symbols/")) return `\0mat-sym:${source.slice("@expo/material-symbols/".length).replace(/\.xml$/, "")}`;
+      if (source.startsWith("@expo/material-symbols/")) return at(source.replace("@expo/material-symbols/", "node_modules/@expo/material-symbols/icons/"));
 
       if (exactMap[source]) {
         if (importer && importer.startsWith(shimsDir) && source === "react-native") return;
@@ -113,6 +113,12 @@ function phone(platform: "ios" | "android"): Plugin {
       }
       return;
     },
+    // Expo's own build does the same: an icon's file is there with the app and does not come later.
+    transform(code, id) {
+      if (!id.endsWith("/parts/icons.ts")) return;
+      const files = [...new Set(code.match(/(?<=import\()"@expo\/material-symbols\/[^"]+"(?=\))/g))];
+      return files.map((file, i) => `import * as file${i} from ${file};\n`).join("") + code.replace(/import\(("[^"]+")\)/g, (_, file) => "file" + files.indexOf(file));
+    },
     load(id) {
       const uiPath = JSON.stringify(join(shimsDir, "expo-ui.tsx"));
       const natPath = JSON.stringify(join(shimsDir, "expo-native.tsx"));
@@ -131,7 +137,7 @@ function phone(platform: "ios" | "android"): Plugin {
       if (id === "\0expo-secure-store") return `import { SecureStore } from ${natPath}; export const { AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, getItemAsync, setItemAsync, deleteItemAsync } = SecureStore;`;
       if (id === "\0expo-file-system") return `import { FileSystem } from ${natPath}; export const { FileMode, Paths, Directory, File } = FileSystem;`;
       if (id === "\0expo-fetch") return `export { expoFetch as fetch } from ${natPath};`;
-      if (id.startsWith("\0mat-sym:")) return `export default ${JSON.stringify(id.slice("\0mat-sym:".length))};`;
+      if (id.endsWith(".xml")) return { code: `export const path = ${JSON.stringify(/pathData="([^"]+)"/.exec(readFileSync(id, "utf8"))![1])};`, moduleType: "js" };
     },
   };
 }

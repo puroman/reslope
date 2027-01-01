@@ -3,6 +3,7 @@ import { AccessibilityInfo, BackHandler, Platform, Pressable, ScrollView, Text, 
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
+import { motion } from "@/theme";
 import { useBusy } from "./busy";
 import { useTopSpace } from "./header";
 import { Icon } from "./icon";
@@ -12,7 +13,7 @@ import { Menu } from "./menu";
 import { SheetScroll, type SheetProps } from "./sheet";
 import { waiting } from "./waiting";
 
-const none = { top: 0, right: 0, bottom: 0, left: 0 }, comes = FadeIn.duration(180).reduceMotion(ReduceMotion.Never);
+const none = { top: 0, right: 0, bottom: 0, left: 0 }, comes = FadeIn.duration(motion.base).reduceMotion(ReduceMotion.Never);
 
 /** How much of the right side of the screen a panel takes: 40 %, and what the notch or Android's buttons need there. What a panel
     holds has 16 of its own beside it, which an iPhone counts for the notch. */

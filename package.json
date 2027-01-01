@@ -41,7 +41,7 @@
     "predev": "bun run build:archive && bun run build",
     "website": "bun website/build.mts",
     "check:website": "bun website/check.mjs && bun website/checks/contrast.mts && bun website/checks/headline.mts && bun website/checks/corners.mts && bun website/checks/broken.mts",
-    "lint:css": "bun --bun stylelint \"{apps,packages}/**/*.css\" \"website/src/*.css\""
+    "lint:css": "bun --bun stylelint \"**/*.css\""
   },
   "dependencies": {
     "@reslope/ui": "0.0.0",

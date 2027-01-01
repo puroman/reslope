@@ -4,7 +4,7 @@ import { clickable, fillMaxSize, fillMaxWidth, semantics } from "@expo/ui/jetpac
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { typeStep, useColors, type Colors } from "@/theme";
+import { spaceStep, typeStep, useColors, type Colors } from "@/theme";
 import type { GroupProps, Row } from "./groups";
 import { Host } from "./host";
 import { icons } from "./icons";
@@ -16,7 +16,7 @@ export function GroupedPage({ top, children }: { top?: ReactElement; children: R
   return (
     <Host style={{ flex: 1 }}>
       {/* `FieldGroup` would take our `Group` for a row, so this is its list with the sections in it. */}
-      <LazyColumn verticalArrangement={{ spacedBy: 24 }} contentPadding={{ start: 16, end: 16, top: 8, bottom: bottom + 24 }} modifiers={[fillMaxSize()]}>
+      <LazyColumn verticalArrangement={{ spacedBy: spaceStep(6) }} contentPadding={{ start: spaceStep(4), end: spaceStep(4), top: spaceStep(2), bottom: bottom + spaceStep(6) }} modifiers={[fillMaxSize()]}>
         {top && <Box contentAlignment="center" modifiers={[fillMaxWidth()]}><RNHostView matchContents>{top}</RNHostView></Box>}
         {children}
       </LazyColumn>
@@ -69,7 +69,7 @@ function listItem(row: Exclude<Row, { options: string[] }>, colors: Colors, stac
       leading={row.leading ? <RNHostView matchContents>{row.leading}</RNHostView> : icon && <Icon name={icons[icon]} size={24} color={color} />}
       supportingText={subtitle && <Text textStyle={{ ...typeStep("sm"), color: quiet }}>{subtitle}</Text>}
       trailing={(value || opens === "choice" || opens === "browser") && (
-        <ComposeRow verticalAlignment="center" horizontalArrangement={{ spacedBy: 8 }}>
+        <ComposeRow verticalAlignment="center" horizontalArrangement={{ spacedBy: spaceStep(2) }}>
           {value && <Text textStyle={{ ...typeStep("base"), color: quiet }}>{value}</Text>}
           {(opens === "choice" || opens === "browser") && <Icon name={opens === "choice" ? icons.choice : icons.external} size={opens === "choice" ? 24 : 20} color={quiet} />}
           {menu}

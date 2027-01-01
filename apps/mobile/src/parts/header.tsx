@@ -59,8 +59,8 @@ function ServerButton({ library, about, onPress }: NonNullable<HeaderProps["menu
   );
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="mr-3 size-11 items-center justify-center active:opacity-60">
-      <Surface />
-      {look ? <ServerMark look={look} /> : <Icon name={name} size={23} color={color} />}
+      <Surface flat />
+      {look ? <ServerMark look={look} /> : <Icon name={name} size={24} color={color} />}
     </Pressable>
   );
 }

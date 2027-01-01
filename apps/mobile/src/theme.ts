@@ -68,3 +68,12 @@ export function useLibraryLook(library?: Library) {
     if (focused) return () => apply();
   }, [focused]);
 }
+
+/** Space for what takes a number and no class, in the steps of `p-4` and `gap-2`. */
+export const spaceStep = (steps: number) => 4 * steps;
+
+/** How long something takes, as `--duration-fast`, `-base` and `-slow` of the web, and the spring of what follows a finger. */
+export const motion = { fast: 140, base: 180, slow: 240, spring: { mass: 1, stiffness: 340, damping: 30 } } as const;
+
+/** How much is left of what cannot be pressed now, and of the quieter words on glass, whose color follows the page behind it. */
+export const seen = { disabled: 0.64, quiet: 0.72 } as const;

@@ -470,7 +470,7 @@ const LinkImpl = ({ asChild, onPress, children }: any) => {
       {cloned}
       {menuOpen && items.length > 0 && (
         <>
-          <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(0,0,0,0.22)" }} />
+          <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 90, background: "color-mix(in srgb, var(--color-ink) 22%, transparent)" }} />
           <div
             role="menu"
             style={{

@@ -94,7 +94,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
     <View className="flex-1 bg-grouped" style={{ paddingTop: top }}>
       <Header title={t("New artifact")} onCancel={onCancel} action={action} />
       <View className="flex-row items-center gap-3.5 px-4 pt-1.5 android:pb-2.5">
-        <View className="size-14 items-center justify-center rounded-field bg-bg-active android:rounded-file"><Icon name="document" size={26} color="text-secondary" /></View>
+        <View className="size-14 items-center justify-center rounded-field bg-bg-active android:rounded-file"><Icon name="document" size={24} color="text-secondary" /></View>
         <View className="flex-1 gap-1">
           <TextInput
             accessibilityLabel={t("Title")}
@@ -122,7 +122,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
           </View>
         </ScrollView>
       )}
-      <View className={`flex-1 ${busy ? "opacity-45" : ""}`}>
+      <View className={`flex-1 ${busy ? "opacity-64" : ""}`}>
         <GroupedPage>
           <Group rows={[
             ...(usable.length > 1 || (usable.length && !library) ? [server] : []),

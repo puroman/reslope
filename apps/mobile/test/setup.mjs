@@ -1,6 +1,7 @@
 // Bun cannot read React Native's own source, so component tests draw with its web version in jsdom.
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
+import { plugin } from "bun";
 import { JSDOM } from "jsdom";
 import { cloneElement, createContext, createElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef } from "react";
 
@@ -9,6 +10,8 @@ Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVI
 for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "MouseEvent", "ResizeObserver", "getComputedStyle"]) {
   if (window[name]) globalThis[name] ??= window[name];
 }
+// Metro gives a picture as what Image takes.
+plugin({ name: "pictures", setup: build => { build.onLoad({ filter: /\.png$/ }, ({ path: uri }) => ({ loader: "object", exports: { uri } })); } });
 const web = await import("react-native-web");
 // As a phone names it.
 window.HTMLTextAreaElement.prototype.setSelection = window.HTMLTextAreaElement.prototype.setSelectionRange;
