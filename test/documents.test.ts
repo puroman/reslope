@@ -135,3 +135,24 @@ it("keeps one look at the data waiting while a slow one runs, however many chang
   await feed.cancel();
   vi.useRealTimers();
 });
+
+it("applies the current installation's look to existing documents and keeps uploaded pages intact", async () => {
+  const { servePreviewFile, PREVIEW_SANDBOX_CSP } = await import("@/lib/preview");
+  const { instanceStyles, generate } = await import("@reslope/contracts/look");
+  const pdf = await createSite({ mode: "file", filename: "example.pdf", bytes: u8("%PDF-1.7 example") });
+  const slides = await createSite({ mode: "file", filename: "slides.pptx", bytes: u8("PK\x03\x04 example") });
+  const upload = await createSite({ mode: "file", filename: "index.html", bytes: u8("<!doctype html><h1>Original</h1>") });
+  const color = "#1e3a8a", theme = "warm", overrides = instanceStyles({ color, theme });
+  vi.stubEnv("RESLOPE_INSTANCE_COLOR", color);
+  vi.stubEnv("RESLOPE_INSTANCE_THEME", theme);
+  for (const file of [
+    await servePreviewFile(pdf.site.slug), await servePreviewFile(pdf.site.slug, [], { thumbnail: true }),
+    await servePreviewFile(slides.site.slug), await servePreviewFile(pdf.site.slug, ["missing.html"], { navigation: true }),
+  ]) {
+    expect(file.headers["content-security-policy"]).toBe(PREVIEW_SANDBOX_CSP);
+    expect(file.body).toContain(overrides);
+  }
+  const { body } = await servePreviewFile(upload.site.slug);
+  expect(body).not.toContain(overrides);
+  expect(body).toContain(JSON.parse(generate({ accent: color, theme }).server).comment.mark);
+});

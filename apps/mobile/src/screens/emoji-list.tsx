@@ -4,9 +4,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { findEmoji } from "@/emoji";
 import { t } from "@/i18n";
 import { useKeyboardHeight } from "@/parts/keyboard";
+import { spaceStep } from "@/theme";
 
 /** A larger one than this would leave too few in a row. */
-const largest = 1.6, edge = 12;
+const largest = 1.6, edge = spaceStep(3);
 
 /** Every emoji in its group, and a field that finds them. The list draws only the rows near the screen. */
 export function EmojiList({ chosen, onChoose }: { /** The person has these already. */ chosen: string[]; onChoose: (emoji: string) => void }) {

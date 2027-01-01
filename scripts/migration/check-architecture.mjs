@@ -41,6 +41,9 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
   "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections", "@reslope/contracts/launch"],
+  "packages/contracts/src/instance-look.ts": ["./instance", "./look.mjs", "./brand-card", "./portable/mark"],
+  "packages/contracts/src/icons.mjs": ["packages/contracts/src/identity.json", "./look.mjs"],
+  "packages/contracts/src/look.mjs": ["packages/contracts/src/identity.json", "packages/contracts/src/browser-colors.json"],
   "packages/contracts/src/launch.ts": [],
   "apps/desktop/src/servers": ["@reslope/connections", "@reslope/connections/check"],
   "apps/desktop/src/agents": ["apps/desktop/src/store.ts", "node:fs/promises", "node:path"],
@@ -242,6 +245,7 @@ function violations(file, source) {
 }
 
 for (const [file, source] of [
+  ["packages/contracts/src/instance-look.ts", 'import "zod"'],
   ["src/lib/standalone-page.ts", 'import "../../packages/ui/runtime"'],
   ["src/lib/preview.ts", 'import "@reslope/ui/reader"'],
   ["src/lib/publication-service.ts", 'import("../../test/publication-fixtures")'],
@@ -265,6 +269,8 @@ for (const [file, source] of [
   ["apps/desktop/src/probe.ts", 'import { API_VERSION } from "@reslope/contracts/api-paths"'],
   ["apps/desktop/src/probe.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/web/src/probe.ts", 'import type X from "../../../packages/core/src/domain"'],
+  ["packages/contracts/src/icons.mjs", 'import "sharp"'],
+  ["packages/contracts/src/look.mjs", 'import "zod"'],
   ["packages/contracts/src/portable/probe.ts", 'export * from "zod"'],
   ["packages/contracts/src/portable/probe.ts", 'export const raw = window.location'],
   ["src/lib/errors.ts", 'import "./auth"'],

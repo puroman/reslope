@@ -48,7 +48,7 @@ interface Props {
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
 export function Library({ library, signedIn, searchFor, initialCollections = false, onAccount, onAddServer, onSettings, onNotifications, onTemplates, onTemplate, onFolder, onOffline, onCopy }: Props) {
-  const { accounts: { libraries, left }, allowsHttp, rememberWord, copies } = useData();
+  const { accounts: { libraries, left, looks }, allowsHttp, rememberWord, copies } = useData();
   const drawer = useDrawer(), field = useRef<SearchCommands>(null);
   const [collections, setCollections] = useState(initialCollections);
   const bell = useBell(libraries.filter(each => isUsable(each, allowsHttp)));
@@ -118,7 +118,7 @@ export function Library({ library, signedIn, searchFor, initialCollections = fal
     <View className="flex-1 bg-background">
       {!usable && <Sidebar {...sidebar} />}
       <Header title={usable && collections ? t("Collections") : name} menu={{
-        library, about: expired ? `${about}. ${t("Your session has expired.")}` : about,
+        library, look: looks?.get(library.baseUrl), about: expired ? `${about}. ${t("Your session has expired.")}` : about,
         hideTitle: !usable || !collections, onPress: () => drawer?.show(),
       }} hidden={Platform.OS === "android" && usable && searching}
         display={usable && !searching ? display : undefined} buttons={usable ? [

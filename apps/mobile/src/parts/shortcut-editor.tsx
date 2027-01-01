@@ -50,7 +50,7 @@ function Fields({ personal, busy, change }: { personal: Choice; busy: boolean; c
         <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-3">
           {shortcutIcons.map(icon => (
             <Pressable key={icon} accessibilityRole="radio" accessibilityLabel={labels[icon]} aria-checked={personal.icon === icon}
-              className={`rounded-2xl border-2 p-1 active:opacity-70 ${personal.icon === icon ? "border-foreground" : "border-transparent"}`}
+              className={`rounded-2xl border-2 p-1 active:opacity-60 ${personal.icon === icon ? "border-foreground" : "border-transparent"}`}
               onPress={() => change({ ...personal, icon })}>
               <Artwork icon={icon} size={44} />
             </Pressable>

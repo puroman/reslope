@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { nameAmong, tellApart, useData, type Folder, type Library, type Page } from "@/data";
+import { useLibraryLook } from "@/theme";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Group, GroupedPage, type Row } from "@/parts/groups";
@@ -48,6 +49,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
   const [title, setTitle] = useState(name), [id, setId] = useState((usable.find(({ id }) => id === current?.id) ?? usable[0])?.id);
   // If its sign-in ends, the person chooses again: another server never takes its place by itself.
   const library = usable.find(library => library.id === id);
+  useLibraryLook(library);
   const [{ folder, audience }, setChosen] = useState<Omit<Choices, "title">>({ audience: "private" });
   const [{ busy, part, problem, unsure, slug }, setStage] = useState(initial), fixed = busy || unsure, stop = useRef<AbortController>(undefined);
   useEffect(() => () => stop.current?.abort(), []);
@@ -92,7 +94,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
     <View className="flex-1 bg-grouped" style={{ paddingTop: top }}>
       <Header title={t("New artifact")} onCancel={onCancel} action={action} />
       <View className="flex-row items-center gap-3.5 px-4 pt-1.5 android:pb-2.5">
-        <View className="size-14 items-center justify-center rounded-field bg-bg-active android:rounded-file"><Icon name="document" size={26} color="text-secondary" /></View>
+        <View className="size-14 items-center justify-center rounded-field bg-bg-active android:rounded-file"><Icon name="document" size={24} color="text-secondary" /></View>
         <View className="flex-1 gap-1">
           <TextInput
             accessibilityLabel={t("Title")}
@@ -120,7 +122,7 @@ export function NewArtifact({ file, initial = {}, onCancel, onPublished }: Props
           </View>
         </ScrollView>
       )}
-      <View className={`flex-1 ${busy ? "opacity-45" : ""}`}>
+      <View className={`flex-1 ${busy ? "opacity-64" : ""}`}>
         <GroupedPage>
           <Group rows={[
             ...(usable.length > 1 || (usable.length && !library) ? [server] : []),

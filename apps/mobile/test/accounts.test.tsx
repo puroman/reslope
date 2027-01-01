@@ -1,3 +1,6 @@
+import { generate } from "@reslope/client";
+import { Platform } from "react-native";
+import { phonePalette } from "../src/theme.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act } from "react";
@@ -14,6 +17,8 @@ import { DataProvider } from "../src/data.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { setAllowsHttp, useAllowsHttp } from "../src/settings.ts";
 
+const looks = new Map<string, object>();
+const platform = Platform.OS;
 const team = { baseUrl: "https://team.example.test", allowInsecureHttp: false, name: "Team" };
 const studio = { baseUrl: "https://studio.example.test", allowInsecureHttp: false, name: "Studio" };
 const plain = { baseUrl: "http://10.0.4.12", allowInsecureHttp: true, name: "Depot" };
@@ -36,7 +41,7 @@ function answer({ origin, path, headers, body }: Asked) {
     return ended.has(`${origin} ${name}`) ? json({ error: "invalid_grant" }, {}, 400) : json({ access_token: name, refresh_token: name, expires_in: 3600 });
   }
   if (path === "/oauth/revoke") return json({});
-  if (path === "/api/v1/instance") return json({ displayName: "Team", signInEnabled: true, apiVersions: ["1"], release: "0.3.5", features: ["app-session", "app-sign-in-phone", "preview-address"] });
+  if (path === "/api/v1/instance") return json({ displayName: "Team", ...looks.get(origin), signInEnabled: true, apiVersions: ["1"], release: "0.3.5", features: ["app-session", "app-sign-in-phone", "preview-address"] });
   const known = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1], name = ended.has(`${origin} ${known}`) ? undefined : known;
   if (!name && path !== "/api/v1/auth/me") return json({ code: "session_ended" }, { "reslope-account": headers.get("reslope-account") ?? "" }, 401);
   if (path === "/api/v1/auth/app-session") return json({ account: { id: name }, expiresAt: Date.now() + 1e6 }, { "set-cookie": `${origin.startsWith("https") ? "__Host-" : ""}reslope_session=${name}; Path=/` });
@@ -63,6 +68,8 @@ beforeEach(() => {
   };
 });
 afterEach(async () => {
+  Platform.OS = platform;
+  looks.clear();
   phone.full = phone.locked = false;
   phone.files.delete("documents/servers.json.new");
   for (const { id } of await connections.list()) {
@@ -342,6 +349,23 @@ describe("secrets that no connection names", () => {
 });
 
 describe("signing out", () => {
+  it("checks saved looks and forgets one only with the last account on that server", async () => {
+    const alex = await add(team, "alex"), sam = await add(team, "sam");
+    await settled();
+    away.add(team.baseUrl);
+    const file = "documents/looks.json";
+    phone.files.set(file, JSON.stringify({
+      [team.baseUrl]: { color: "#123a56", theme: "constructor", mark: "<svg>", css: "body{}" },
+      [studio.baseUrl]: { theme: "warm" },
+    }));
+    await loadAccounts();
+    assert.deepEqual([...accountsNow()!.looks!], [[team.baseUrl, { color: "#123a56" }]]);
+    assert.equal(await signOut(sam), true);
+    assert.deepEqual(accountsNow()!.looks?.get(team.baseUrl), { color: "#123a56" });
+    assert.equal(await signOut(alex), true);
+    assert.equal(phone.files.get(file), "{}");
+  });
+
   const secretsOf = (id: string) => [...phone.secrets.keys()].filter(name => name.endsWith(id));
   const revoked = () => asked.filter(({ path }) => path === "/oauth/revoke").map(({ origin, body }) => `${origin} ${new URLSearchParams(body).get("token")}`);
 
@@ -603,6 +627,56 @@ describe("the pages", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     document.body.replaceChildren();
+  });
+
+  for (const system of ["ios", "android"] as const) it(`keeps a look per server on ${system}, switches both ways and starts offline`, async () => {
+    Platform.OS = system;
+    const navy = { color: "#123a56", theme: "warm", mark: "M2 4h20L12 22Z" } as const;
+    const rose = { color: "#e45775", theme: "cool", mark: "M12 1L23 12L12 23L1 12Z" } as const;
+    const check = (look: Partial<typeof navy | typeof rose>) => {
+      const palette = phonePalette(look, system);
+      assert.deepEqual(theme.variables, palette);
+      assert.deepEqual(generate({ accent: look.color, theme: look.theme }).contrastFailures, []);
+      for (const mode of ["light", "dark"] as const) {
+        assert.notEqual(palette[mode]["--color-grouped"], phonePalette(look, system === "ios" ? "android" : "ios")[mode]["--color-grouped"]);
+        assert.match(palette[mode]["--color-accent-subtle"]!, / \/ \d+%\)$/);
+        assert.ok(Object.values(palette[mode]).every(color => /^oklch\(|^#/.test(color)));
+      }
+    };
+    looks.set(team.baseUrl, { ...navy, css: "body{}" });
+    looks.set(studio.baseUrl, rose);
+    const one = await add(team, "alex"), two = await add(studio, "alex");
+    await settled();
+    const currentLook = () => accountsNow()!.looks?.get(accountsNow()!.current!.baseUrl);
+    assert.deepEqual(currentLook(), rose);
+    away.add(team.baseUrl);
+    away.add(studio.baseUrl);
+    await draw();
+    check(rose);
+    await act(async () => openLibrary(one));
+    assert.deepEqual(currentLook(), navy);
+    check(navy);
+    const button = () => [...document.querySelectorAll('button[aria-label^="Open sidebar"] svg path')].map(path => path.getAttribute("d"));
+    assert.deepEqual(button(), [navy.mark]);
+    await act(async () => openLibrary(two));
+    check(rose);
+    assert.deepEqual(button(), [rose.mark]);
+    assert.deepEqual(currentLook(), rose);
+    await act(async () => { await settled(); await loadAccounts(); });
+    assert.deepEqual(currentLook(), rose);
+    check(rose);
+    await draw("/settings");
+    check({});
+    assert.deepEqual([...document.querySelectorAll("svg path")].map(path => path.getAttribute("d")), [navy.mark, rose.mark]);
+    await act(async () => {
+      away.clear();
+      looks.clear();
+      looks.set(team.baseUrl, { color: "bad", theme: "dark", mark: "<svg>" });
+      await loadAccounts();
+      await settled();
+    });
+    assert.equal(currentLook(), undefined);
+    assert.equal(accountsNow()!.looks?.get(team.baseUrl), undefined);
   });
 
   it("goes from the address to the library and says once who is signed in", async () => {

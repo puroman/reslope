@@ -73,7 +73,7 @@ if (initialPath && initialPath !== "/") store.resetTo(routeEntriesForPath(initia
 
 function PhoneStatusBar({ dark: theme }: { dark: boolean }) {
   const clock = useClock(), dark = clock ? clock === "light" : theme;
-  const ink = dark ? "#f4f4f5" : "#18181b";
+  const ink = `var(--color-${dark ? "paper" : "on-light"})`;
   if (platform === "ios") {
     return (
       <div
@@ -95,7 +95,7 @@ function PhoneStatusBar({ dark: theme }: { dark: boolean }) {
         }}
       >
         <span>9:41</span>
-        <div style={{ width: 108, height: 28, borderRadius: 99, background: "#000", position: "absolute", left: "50%", top: 10, transform: "translateX(-50%)" }} />
+        <div style={{ width: 108, height: 28, borderRadius: 99, background: "var(--color-ink)", position: "absolute", left: "50%", top: 10, transform: "translateX(-50%)" }} />
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
           <Signal size={14} strokeWidth={2.2} />
           <Wifi size={14} strokeWidth={2.2} />
@@ -161,7 +161,7 @@ function PhoneHeaderBar({
         alignItems: "center",
         gap: 8,
         borderBottom: chrome.solid ? "1px solid var(--bar-line, var(--color-border))" : undefined,
-        ...(chrome.ink && { "--bar-line": `color-mix(in oklch, ${chrome.ink} 14%, transparent)`, "--bar-glass": chrome.back && isDark(chrome.back) ? "rgb(255 255 255 / .1)" : "rgb(255 255 255 / .6)" }),
+        ...(chrome.ink && { "--bar-line": `color-mix(in oklch, ${chrome.ink} 14%, transparent)`, "--bar-glass": chrome.back && isDark(chrome.back) ? "color-mix(in srgb, var(--color-paper) 10%, transparent)" : "color-mix(in srgb, var(--color-paper) 60%, transparent)" }),
         background: isIos && !chrome.solid
           ? "linear-gradient(to bottom, var(--color-background) 70%, transparent 100%)"
           : chrome.back ?? "var(--color-background)",
@@ -407,7 +407,7 @@ function MobileApp() {
               </ScreenShell>
             </DrawerHost></ShortcutProvider>
             {/* Home indicator bar */}
-            <div style={{ position: "fixed", bottom: 6, left: "50%", transform: "translateX(-50%)", width: platform === "ios" ? 132 : 96, height: 4, borderRadius: 99, background: dark ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.22)", pointerEvents: "none", zIndex: 70 }} />
+            <div style={{ position: "fixed", bottom: 6, left: "50%", transform: "translateX(-50%)", width: platform === "ios" ? 132 : 96, height: 4, borderRadius: 99, background: `color-mix(in srgb, var(--color-foreground) ${dark ? 28 : 22}%, transparent)`, pointerEvents: "none", zIndex: 70 }} />
           </div>
         </RouteParamsCtx.Provider>
       </DataProvider>

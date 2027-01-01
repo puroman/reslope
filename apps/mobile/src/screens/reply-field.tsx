@@ -116,9 +116,9 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
     <View className="gap-2 px-4 pt-2 pb-2">
       {edited && (
         <View className="flex-row items-center gap-2 pl-1">
-          <Icon name="edit" size={18} color="text-secondary" />
+          <Icon name="edit" size={20} color="text-secondary" />
           <Text className="flex-1 text-md font-medium text-foreground">{label}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("Cancel")} disabled={sending} onPress={() => void comments.decide(composer, false)} className="-my-1 size-11 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="text-secondary" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("Cancel")} disabled={sending} onPress={() => void comments.decide(composer, false)} className="-my-1 size-11 items-center justify-center active:opacity-60"><Icon name="close" size={20} color="text-secondary" /></Pressable>
         </View>
       )}
       {line && <Text maxFontSizeMultiplier={1.6} className={`px-1 text-xs ${over ? "text-text-secondary" : "text-destructive"}`}>{line}</Text>}
@@ -127,7 +127,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
       {place && (
         <View className="flex-row items-center gap-2 pl-1">
           <View className="flex-1"><Spot file={place.file}>{spotOf(place)}</Spot></View>
-          {place.leave && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on the whole artifact")} onPress={place.leave} className="size-11 items-center justify-center active:opacity-60"><Icon name="close" size={18} color="muted-foreground" /></Pressable>}
+          {place.leave && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on the whole artifact")} onPress={place.leave} className="size-11 items-center justify-center active:opacity-60"><Icon name="close" size={20} color="muted-foreground" /></Pressable>}
         </View>
       )}
       {edited && conflict?.content.state === "visible" && !over && <Text numberOfLines={4} className="px-1 text-md text-text-secondary">{plainText(conflict.content)}</Text>}
@@ -140,7 +140,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
       )}
       {people.length > 0 && <People people={people} onChoose={name} />}
       <View className="flex-row items-end gap-1">
-        {onPick && !over && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on a place")} disabled={!comments.moves(composer)} onPress={onPick} className="-ml-2 size-12 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40"><Icon name="comment" color="text-secondary" /></Pressable>}
+        {onPick && !over && <Pressable accessibilityRole="button" accessibilityLabel={t("Comment on a place")} disabled={!comments.moves(composer)} onPress={onPick} className="-ml-2 size-12 items-center justify-center rounded-full active:opacity-60 disabled:opacity-64"><Icon name="comment" color="text-secondary" /></Pressable>}
         {/* The space around the text belongs to the field, or long text would run under its border. So all of it takes the tap. */}
         <Pressable accessible={false} onPress={() => field.current?.focus()} className={`flex-1 rounded-panel border py-3 pl-5 android:bg-bg-active ${focused ? "border-ring" : "border-border-field android:border-transparent"}`}>
           {some > 0 && <Pictures comments={comments} images={text.images} uploads={uploads} composer={composer} disabled={sending} onAdd={mayAdd ? choose : undefined} />}
@@ -160,7 +160,7 @@ export function ReplyField({ comments, composer, thread, may, feed, gone = false
             {/* It hears nothing more, so that late words are lost and do not land in the other text. */}
             {holds && <TextInput key={holds} value="" multiline accessibilityElementsHidden className="absolute size-px opacity-0" />}
             {comments.canAdd() && (
-              <Pressable accessibilityRole="button" accessibilityLabel={full ? `${t("Add pictures")}. ${t("A comment can have 4 pictures.")}` : t("Add pictures")} aria-busy={choosing} disabled={!mayAdd || full} onPress={() => void choose()} className="-my-2 size-11 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40 android:size-12">
+              <Pressable accessibilityRole="button" accessibilityLabel={full ? `${t("Add pictures")}. ${t("A comment can have 4 pictures.")}` : t("Add pictures")} aria-busy={choosing} disabled={!mayAdd || full} onPress={() => void choose()} className="-my-2 size-11 items-center justify-center rounded-full active:opacity-60 disabled:opacity-64 android:size-12">
                 {choosing ? <ActivityIndicator colorClassName="accent-text-secondary" /> : <Icon name="picture" color="text-secondary" />}
               </Pressable>
             )}

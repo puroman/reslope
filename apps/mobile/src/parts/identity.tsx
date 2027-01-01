@@ -1,5 +1,7 @@
+import type { InstanceLook } from "@reslope/client";
 import { useTheme } from "expo-router/react-navigation";
 import { Text, View } from "react-native";
+import { ServerMark } from "./picture";
 import type { Library } from "@/data";
 import { useColors } from "@/theme";
 import { Icon } from "./icon";
@@ -19,14 +21,14 @@ export function useServerIcon(library: Library) {
   return { name: symbol(server), color, tint: colors[color] } as const;
 }
 
-export function Identity({ library }: { library: Library }) {
+export function Identity({ library, look }: { library: Library; look?: InstanceLook }) {
   const colors = useColors(), { person, email } = library, server = serverOf(library);
   const account = (tone(email || person) + 4) % tones.length, avatar = account === server ? (account + 1) % tones.length : account;
   const initials = (person.split("@")[0] || person).trim().split(/\s+/u).slice(0, 2).map(word => [...word][0]).join("").toUpperCase();
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
-      className="size-11 items-center justify-center rounded-full" style={{ backgroundColor: colors[tintOf(server)] }}>
-      <Icon name={symbol(server)} size={23} color="on-avatar" />
+      className="size-11 items-center justify-center rounded-full" style={!look && { backgroundColor: colors[tintOf(server)] }}>
+      {look ? <ServerMark look={look} large /> : <Icon name={symbol(server)} size={24} color="on-avatar" />}
       <View className="absolute -bottom-0.5 -right-1 size-5.5 items-center justify-center rounded-full border-2 border-background" style={{ backgroundColor: colors[tintOf(avatar)] }}>
         <Text allowFontScaling={false} numberOfLines={1} className="text-initials font-bold text-on-avatar">{initials}</Text>
       </View>
