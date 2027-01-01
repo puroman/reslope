@@ -22,17 +22,32 @@ jobs:
       - run: bun run check:tokens
       - run: bun run lint
       - run: bun --bun vitest run test/design-lint.test.ts test/design-coverage.test.ts test/design-catalogue.test.ts
-      - run: bun test ./apps/desktop/test/style.test.mts
+      - run: bun test ./test/design-workflow.test.mjs ./apps/desktop/test/style.test.mts
       - run: bun test ./test/theme.test.mts
         working-directory: apps/mobile
   components:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.52.0-noble@sha256:891f067b28ce2b6ee763aca5ec49b16cede0c87eb35bf01c4f2d86d52cbf3af7
+    env:
+      TZ: UTC
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      CHROME: chrome-headless-shell@159.0.8154.112
     steps:
       - uses: actions/checkout@v4
+      # The Playwright image includes git and curl. Bun setup also needs unzip.
+      - run: apt-get update && apt-get install -y --no-install-recommends unzip
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # The pictures were taken with this Chrome. Another one places the letters differently. Change it together with the pictures.
-      - run: echo "E2E_CHROME=$(bunx @puppeteer/browsers install chrome-headless-shell@159.0.8154.112 --path "$RUNNER_TEMP/chrome" --format '{{path}}')" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/gallery-chrome
+          key: gallery-linux-amd64-${{ env.CHROME }}
+      - run: |
+          test -x node_modules/.bin/browsers || { echo "::error::Missing @puppeteer/browsers binary"; exit 1; }
+          chrome=$(bun node_modules/.bin/browsers install "$CHROME" --path /tmp/gallery-chrome --format '{{path}}')
+          echo "E2E_CHROME=$chrome" >> "$GITHUB_ENV"
       - run: bun run check:gallery
       - if: failure()
         uses: actions/upload-artifact@v4

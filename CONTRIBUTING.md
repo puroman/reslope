@@ -144,9 +144,8 @@ On Linux, set `E2E_CHROME` to the Chrome executable and run `bun run check:galle
 It compares the full gallery, the pages that the server writes itself and whole pages of
 the four apps in light and dark. If it fails, look in
 `test-results/gallery/` for the saved and current pictures and the changes in pink.
-Use the same Linux fonts and Chrome version (Chrome Headless Shell 159.0.8154.112)
-when comparing or renewing pictures. For an intentional change, run `bun run update:gallery`
-and review the changed files in `test/design-gallery/pictures/` before committing.
+For an intentional change, run `bun run design:update` with Docker running. It uses
+the same Linux image and Chrome as CI. Review the changed files in `test/design-gallery/pictures/` before committing.
 
 ## Verify the affected components
 
