@@ -42,8 +42,7 @@ test("the pages of the server match their pictures and can be read in light and 
     const page = await browser.newPage({ type: "window" }), id = `${name}-${theme}`;
     // Capture the server markup before any scripts run.
     await page.setJavaScriptEnabled(false);
-    await page.setViewport(name === "card" ? { width: 1280, height: 800 } : { width: 800, height: 600 });
-    await setGalleryMedia(page, theme);
+    await setGalleryMedia(page, theme, name === "card" ? { width: 1280, height: 800 } : { width: 800, height: 600 });
     await page.setContent(html.replace("＋", "+"));
     // These pages use the fonts of the reader's computer. In a picture they all have the same one, without the signs that it lacks.
     await page.addStyleTag({ content: `@font-face{font-family:Picture;src:url(data:font/woff2;base64,${font})}*{font-family:Picture!important}${stillStyle}.glyph{visibility:hidden;line-height:1}` });
