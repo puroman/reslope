@@ -1,10 +1,17 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,3 +53,20 @@ jobs:
       # Ubuntu blocks the user namespaces that Chromium's sandbox needs. The test must run with that sandbox.
       # This step stays last, because it lifts the limit for the rest of the job.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron
+  ci-pass:
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Summarize required jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          summary=$(jq '{
+            jobs: map_values(.result),
+            failed_jobs: [to_entries[] | select(.value.result != "success") | .key]
+          }' <<< "$NEEDS")
+          printf "\`\`\`json\n%s\n\`\`\`\n" "$summary" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.failed_jobs[] as $job | "::error::\($job) ended with \(.jobs[$job])"' <<< "$summary"
+          jq -e '.failed_jobs == []' <<< "$summary" > /dev/null
