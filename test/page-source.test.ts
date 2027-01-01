@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { keepsPlace } from "@reslope/contracts/page-place";
 import { ARTIFACT_CANVAS_FIELD } from "@/lib/preview-canvas";
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { bridgeOverlay } from "@/lib/comment-bridge/overlay";
 import { authoredSource, framePage } from "@/lib/viewing/page";
 
@@ -27,7 +28,7 @@ const framed = (html: string, forApp = false) => framePage(html, {
 });
 /** What the reader draws while somebody comments. */
 function comment(root: HTMLElement) {
-  const overlay = bridgeOverlay({} as never, () => ({}) as never);
+  const overlay = bridgeOverlay({} as never, () => ({}) as never, tokens.comment);
   root.append(...[overlay.layer, (overlay.mount(), overlay.layer.nextElementSibling!)]);
   root.dataset.artifactCommentSelect = "true";
 }

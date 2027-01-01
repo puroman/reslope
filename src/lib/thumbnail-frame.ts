@@ -1,3 +1,4 @@
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 export const FRAME_CONTROL = "__artifact_frame";
 export const FRAMED_EXPRESSION = "window.__artifactFramed === true";
 
@@ -6,7 +7,7 @@ var VW=1280,VH=800,MAX_Y=5000,done=false;
 function finish(){if(done)return;done=true;window.__artifactFramed=true;}
 setTimeout(finish,8000);
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
-function clear(c){return c==="rgba(0, 0, 0, 0)"||c==="transparent";}
+function clear(c){return c===${JSON.stringify(tokens.clearPixel)}||c==="transparent";}
 function styled(s){return !clear(s.backgroundColor)||s.borderTopWidth!=="0px"||s.boxShadow!=="none";}
 function visible(el){var s=getComputedStyle(el);return s.visibility!=="hidden"&&s.display!=="none"&&Number(s.opacity)>0.05;}
 function box(el){var r=el.getBoundingClientRect();return{x:r.left+scrollX,y:r.top+scrollY,w:r.width,h:r.height};}

@@ -8,8 +8,8 @@ const focusCardVariants = cva(
   {
     variants: {
       size: {
-        compact: "w-[min(380px,100%)]",
-        wide: "w-[min(440px,100%)]",
+        compact: "w-[min(--spacing(95),100%)]",
+        wide: "w-[min(--spacing(110),100%)]",
       },
     },
   },

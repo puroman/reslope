@@ -23,7 +23,7 @@ export function usePeople(ask: (scope: CommentScope, word: string) => Promise<Pe
 
 /** Three of them at a time, above the field. A tap leaves the keyboard open. */
 export const People = ({ people, onChoose }: { people: Person[]; onChoose: (person: Person) => void }) => (
-  <ScrollView accessibilityLabel={t("People in this discussion")} keyboardShouldPersistTaps="always" nestedScrollEnabled className="max-h-[146px] grow-0 rounded-field border border-border-field bg-card">
+  <ScrollView accessibilityLabel={t("People in this discussion")} keyboardShouldPersistTaps="always" nestedScrollEnabled className="max-h-36.5 grow-0 rounded-field border border-border-field bg-card">
     {people.map(person => (
       <Pressable key={person.userId} accessibilityRole="button" accessibilityLabel={t("Mention {name}", { name: person.label })} onPress={() => onChoose(person)} className="min-h-12 flex-row items-center gap-3 px-3 active:bg-bg-active">
         <Initial id={person.userId} name={person.label} />

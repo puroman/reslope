@@ -1,7 +1,6 @@
 * { box-sizing: border-box; }
 /* In the desktop app the window draws what is behind the sidebar: the name of the server and, on macOS, the material. */
 html[data-window]:has(.app-shell), html[data-window]:has(.app-shell) body { background: transparent; }
-html[data-window="mac"]:has(.app-shell) { background: color-mix(in oklch, var(--muted) 86%, transparent); }
 /* The room in the bar of the page for what the window has there: its buttons and the one of the sidebar. Windows and Linux say where theirs are, and on macOS they keep their size at every zoom. */
 html[data-window] { --window-wait: 400ms; --window-start: calc(env(titlebar-area-x, 0px) + 50px); --window-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); }
 html[data-window="mac"] { --window-start: calc(80px / var(--window-zoom, 1) + 50px); --window-end: 0px; }

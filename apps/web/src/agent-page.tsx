@@ -16,7 +16,7 @@ export function AgentPage({ data }: { data: Extract<ShellPage, { page: "agent-se
     if (setup && place !== undefined) window.location.replace(path("/for-agents/reference") + place);
   }, [setup, path]);
   return <PageWorkspace title={t(setup ? "Connect an agent" : "Full publishing guide")} account={data.account} instance={data.instance}>
-    {setup ? <SetupGuide base={data.base} /> : <div className="mx-auto max-w-[49rem] px-6 pt-5 pb-16 max-sm:px-4">
+    {setup ? <SetupGuide base={data.base} /> : <div className="mx-auto max-w-196 px-6 pt-5 pb-16 max-sm:px-4">
       <article className={prose} dangerouslySetInnerHTML={{ __html: data.html }} />
       <Downloads base={data.base} />
     </div>}
