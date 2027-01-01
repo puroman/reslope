@@ -55,6 +55,7 @@ it("advertises a machine-readable result only for the tools that supply one", as
     "reslope_template_save", "reslope_template_update", "reslope_template_delete", "reslope_fork", "reslope_get_visibility",
     "reslope_set_lifecycle", "reslope_export", "reslope_feedback", "reslope_comments_list", "reslope_likes", "reslope_like",
     "reslope_notifications_list", "reslope_notification_target", "reslope_upload_status",
+    "reslope_server_info", "reslope_collection", "reslope_people_search", "reslope_admin_activity", "reslope_wait",
   ]);
 
   const schema = (name: string) => tools.find(tool => tool.name === name)?.outputSchema;

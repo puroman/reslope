@@ -90,14 +90,14 @@ The server sends each tool's full description and arguments to the client. In sh
 
 | To | Tools (without the `reslope_` prefix) |
 | --- | --- |
-| Check the connection and get instructions | `connection`, `guide` |
+| Check the connection and get instructions | `connection`, `guide`, `server_info` |
 | Connect another program or app | `sign_in_start`, `sign_in_poll`, `sign_in_approve`, `app_review`, `app_decide`. The approvals need a personal token with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token), such as in `RESLOPE_TOKEN` |
-| Find and read | `find`, `grep`, `get_artifact`, `read`, `export`, `preview_address` |
+| Find and read | `find`, `collection`, `grep`, `get_artifact`, `read`, `export`, `preview_address`, `wait` |
 | Publish and change | `publish`, `update`, `edit`, `fork_options`, `fork`, `restore_version`, `delete`, `set_preview` |
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_list`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
 | Use and manage the template library | `template_search`, `template_get`, `template_use`, `template_source`, `template_save`, `template_update`, `template_delete` |
 | Organize | `tags`, `templates`, `folders`, `folder_create`, `folder_delete`, `folder_import`, `move`, `pins`, `pin`, `unpin`, `set_lifecycle`, `set_official`, `clear_official` |
-| Control access and ownership | `get_visibility`, `set_visibility`, `get_main_sharing`, `set_main_sharing`, `get_comment_settings`, `set_comment_settings`, `views`, `set_data_copy`, `transfer_ownership` |
+| Control access and ownership | `get_visibility`, `set_visibility`, `get_main_sharing`, `set_main_sharing`, `get_comment_settings`, `set_comment_settings`, `views`, `set_data_copy`, `transfer_ownership`, `people_search`, `admin_activity` |
 | Manage separate links | `share`, `update_share`, `share_invite`, `share_uninvite`, `revoke_share` |
 | Open links and passcodes | `open_share`, `unlock` |
 | Share a private app | `app_invite`, `app_join`, `app_end` |
@@ -111,6 +111,8 @@ To read through a passcode, call `unlock` with it once, then pass the returned `
 With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one. `folder_create` adds one, `folder_delete` removes one that is not shared and leaves its artifacts unfiled, and `folder_import` adds several and files artifacts in them.
 
 `workspaces` works for every connected account. The other workspace tools have the same rules as the [HTTP API](RBAC.md#http-api): an administrator's personal token with the scope `workspaces`, or `admin` to create or disable one. Get such a token with `reslope login --allow workspaces`. Connections made by signing in from the client are refused. The operator token works too, except for the defaults.
+
+`wait` returns after at most 25 seconds. To keep waiting, call it again with `after` set to the returned `versionId` and, with `data: true`, `data_after` set to the returned `dataUpdatedAt`. Changes between two calls are not lost.
 
 Renamed in 0.2.0: `get_site` is now `get_artifact` and `rollback` is now `restore_version`. Calls with the old names stopped working in 0.4.
 

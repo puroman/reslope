@@ -113,6 +113,11 @@ export const mcpTools = [
   ["reslope_workspace_update", "Rename, disable or enable a workspace"],
   ["reslope_workspace_member_set", "Add, change or remove a workspace member"],
   ["reslope_workspace_defaults_set", "Set workspace defaults"],
+  ["reslope_server_info", "Server information"],
+  ["reslope_collection", "Open a shared folder or library"],
+  ["reslope_people_search", "Find people"],
+  ["reslope_admin_activity", "Read administrator actions"],
+  ["reslope_wait", "Wait for a change"],
 ] as const;
 
 export const dataMcpTools = [
@@ -135,4 +140,5 @@ export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "
   dataMcpTools[0][0], "reslope_actions_list", "reslope_data_runtime", "reslope_connector_status",
   "reslope_upload_list", "reslope_preview_address",
   "reslope_open_share", "reslope_unlock", "reslope_get_main_sharing", "reslope_get_comment_settings", "reslope_views",
+  "reslope_server_info", "reslope_collection", "reslope_people_search", "reslope_admin_activity", "reslope_wait",
 ]);

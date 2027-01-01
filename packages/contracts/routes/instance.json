@@ -29,7 +29,7 @@
     "/api/v1/instance": {
       "get": {
         "operationId": "getInstance",
-        "x-agent": {"exempt": {"reason": "CLI `reslope server info` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_server_info", "cli": "server info"},
         "summary": "Read public instance settings",
         "responses": {
           "200": {
