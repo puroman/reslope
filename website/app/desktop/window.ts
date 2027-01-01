@@ -4,6 +4,7 @@ import "@reslope/ui/design/tokens.css";
 import "@reslope/ui/design/window.css";
 import "../../../apps/web/src/fonts.css";
 import "../../../apps/desktop/src/app/app.css";
+import "./window.css";
 import type { Bridge, LibraryFacts, Offer, ReaderAct, Show, State } from "../../../apps/desktop/src/app/calls";
 import type { MoveView } from "../../../apps/desktop/src/links/moves";
 import type { Agent } from "../../../apps/desktop/src/agents/names";
@@ -13,62 +14,6 @@ import { INITIAL_ARTIFACTS, SERVERS } from "../shared/fixtures";
    What Electron does (two views, the material of the window, its three buttons) is imitated here. */
 const params = new URLSearchParams(window.location.search);
 const initialTheme: State["theme"] = params.get("theme") === "dark" ? "dark" : "light";
-const style = document.createElement("style");
-style.textContent = `
-  html, body { background: var(--background); }
-  #desktop-content-wrap {
-    position: fixed;
-    inset: 44px 0 0 0;
-    z-index: 0;
-    background: var(--background);
-  }
-  #desktop-content-wrap iframe {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    background: var(--background);
-  }
-  /* Over an open sidebar the page goes up to the top of the window, and the sidebar lets the window's material through. */
-  html[data-rail] #desktop-content-wrap { top: 0; }
-  html[data-rail] :is(#desktop-content-wrap, iframe), html[data-rail] body { background: transparent; }
-  html[data-rail] { background: var(--muted); }
-  html[data-rail][data-glass] { background: color-mix(in oklch, var(--muted) 86%, transparent); }
-  /* A dialog of the page dims the name of the server too. */
-  html[data-rail][data-dialog] #desktop-content-wrap { z-index: 11; }
-  html[data-rail] #mac-lights { top: 16px; left: 16px; }
-  /* An artifact in full screen has the whole screen, as macOS shows it, without the buttons of the window. */
-  html[data-full] #desktop-content-wrap { top: 0; }
-  html[data-mac][data-full] #mac-lights { display: none; }
-  /* Keep page.ts strip and overlays cleanly above the embedded desktop-web view */
-  body > .strip { position: relative; z-index: 10; }
-  body > .center, body > .page { position: fixed; inset: 44px 0 0 0; z-index: 12; }
-  body > .away { z-index: 18; }
-  body > .menu { z-index: 20; }
-  body > .scrim { z-index: 25; }
-  body > .toast { z-index: 30; }
-  /* Realistic macOS window traffic lights inside the 80px [data-mac] strip inset */
-  #mac-lights {
-    position: fixed;
-    top: 15px;
-    left: 14px;
-    z-index: 15;
-    display: none;
-    gap: 8px;
-    pointer-events: none;
-  }
-  html[data-mac] #mac-lights { display: flex; }
-  #mac-lights i {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18);
-  }
-  #mac-lights i:nth-child(1) { background: #ff5f57; }
-  #mac-lights i:nth-child(2) { background: #febc2e; }
-  #mac-lights i:nth-child(3) { background: #28c840; }
-`;
-document.head.appendChild(style);
 
 const lights = document.createElement("div");
 lights.id = "mac-lights";
@@ -302,11 +247,11 @@ const bridge: Bridge = {
     if (!state.updates) return;
     emitState({ updates: { ...state.updates, is: "looking" } });
     setTimeout(() => {
-      emitState({ updates: { is: "ready", version: "0.6.0", next: "0.6.3", on: state.updates?.on ?? true } });
+      emitState({ updates: { is: "ready", version: "0.6.0", next: "0.6.4", on: state.updates?.on ?? true } });
     }, 900);
   },
   async getUpdate() {
-    emitState({ updates: { is: "newest", version: "0.6.3", on: state.updates?.on ?? true, at: Date.now() } });
+    emitState({ updates: { is: "newest", version: "0.6.4", on: state.updates?.on ?? true, at: Date.now() } });
   },
   async openAtLogin(on) {
     loginAtStart = on ? "on" : "off";

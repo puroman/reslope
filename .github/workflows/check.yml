@@ -1,17 +1,23 @@
 name: Check
+run-name: >-
+  ${{ github.event.action == 'edited' && !github.event.changes.base && 'Metadata only' ||
+      github.event_name == 'pull_request' && format('PR #{0} into main', github.event.number) ||
+      github.event.head_commit.message || github.ref_name }}
 on:
+  workflow_dispatch:
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
-    # Retargeting a PR changes the source policy without changing its head SHA.
+    branches: [main]
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   static:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -22,7 +28,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - if: github.event_name == 'pull_request'
         run: bun run check:commit-msg "${{ github.event.pull_request.base.sha }}"
-      - run: bun scripts/check-fork-ci.mjs
+      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
+        run: bun run check:commit-msg origin/main
+      - run: bun scripts/check-fork-ci.mjs && bun test test/ci-workflow.test.mjs
+      - run: python3 -B -m unittest discover -s .github/scripts -p test_promote.py
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd cli
       # Both advisories are in minimatch 10, which Expo's fingerprint tool uses on a developer's computer. No version in its range
@@ -40,6 +49,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
   unit:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +74,7 @@ jobs:
           E2E_CHROME: /usr/bin/google-chrome
 
   postgres:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -79,6 +90,7 @@ jobs:
       - run: make test-pg
 
   electron:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     name: electron (${{ matrix.group }})
     strategy:
       fail-fast: false
@@ -109,6 +121,7 @@ jobs:
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron --path-ignore-patterns='${{ matrix.ignore }}'
 
   integration:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -137,7 +150,9 @@ jobs:
       - run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test
 
   ci-pass:
-    if: always()
+    # A skipped check can satisfy branch protection. Never publish ci-pass for metadata edits.
+    name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata-only' || 'ci-pass' }}
+    if: always() && (github.event.action != 'edited' || github.event.changes.base != null)
     needs: [static, unit, postgres, electron, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -159,11 +174,12 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if [[ "$GITHUB_BASE_REF" == main ]]; then
-            if [[ "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]]; then
+            if [[ -n "$HEAD_REPO" ]]; then
+              if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then exit 0; fi
               case "$GITHUB_HEAD_REF" in
                 dev|promote/?*|hotfix/?*) exit 0 ;;
               esac
             fi
-            echo "::error::PRs into main must come from dev, promote/* or hotfix/* in this repository. Retarget this PR to dev."
+            echo "::error::Internal PRs target dev. Retarget this PR to dev; it reaches main through a promotion."
             exit 1
           fi

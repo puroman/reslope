@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isUsable, useData } from "@/data";
+import { useLibraryLook } from "@/theme";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
@@ -22,6 +23,7 @@ export function Shortcut({ resolve, onBack, onCopies }: Props) {
   const retry = () => { setResult(undefined); setTurn(n => n + 1); };
   // Resolving again on sign-out closes a mounted web view. Never substitute accounts.current.
   const libraries = accounts.libraries;
+  useLibraryLook(result?.state === "read" ? result.library : undefined);
   useEffect(() => {
     const end = new AbortController();
     void resolve(end.signal).catch(() => ({ state: "retry" } as const)).then(value => {

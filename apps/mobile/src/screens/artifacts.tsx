@@ -19,11 +19,12 @@ import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
 import { FilterLine, useFilterPins } from "@/screens/filters";
 import { List, type ListProps } from "@/screens/list";
+import { spaceStep } from "@/theme";
 
 const slugOf = ({ slug }: { slug: string }) => slug;
 const idOf = ({ id }: Folder) => id;
 /** Between two columns. */
-const gap = 14;
+const gap = spaceStep(3.5);
 const Gap = () => <View className="h-5.5" />;
 
 /** What a list in this layout gives to `List`. `cell` is around a card. */

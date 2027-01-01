@@ -22,6 +22,7 @@ import type { Places } from "@/screens/comment-places";
 import { EmojiList } from "@/screens/emoji-list";
 import { phoneClock, type Reacting } from "@/screens/comments";
 import { useSights } from "@/screens/sights";
+import { seen } from "@/theme";
 
 /** The pictures of what is on the screen and the last few before them. Each can have megabytes, and a thread any number of them. */
 export function hold(before: string[], seen: CommentMessage[]) {

@@ -1,3 +1,4 @@
+import type { InstanceLook } from "@reslope/client";
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
 import type { PreviewAddress } from "@reslope/contracts/browser";
@@ -83,6 +84,8 @@ export interface Left {
 
 /** Everybody who uses this phone. */
 export interface Accounts {
+  /** By full installation address. Updating a look leaves the account objects intact. */
+  looks?: ReadonlyMap<string, InstanceLook>;
   libraries: Library[];
   /** The one on the screen. Only without any library there is none. */
   current?: Library;

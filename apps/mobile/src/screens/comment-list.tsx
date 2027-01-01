@@ -24,6 +24,7 @@ import { Thread } from "@/screens/comment-thread";
 import type { createComments } from "@/screens/comments";
 import { usePlaces } from "@/screens/comment-places";
 import { ReplyField } from "@/screens/reply-field";
+import { seen } from "@/theme";
 
 /** The comment that a person came for, and what hears that they have it before them, or that its thread is gone. `link`: it is in the discussion of that link.
     `page`: the browser's way there. */

@@ -303,6 +303,17 @@ check_file
 load_deploy_env
 url="${RESLOPE_PUBLIC_URL:-}" mount="${RESLOPE_BASE_PATH:-}"
 check_address
+if [ -n "${RESLOPE_INSTANCE_COLOR:-}${RESLOPE_INSTANCE_THEME:-}${RESLOPE_INSTANCE_MARK:-}" ]; then
+  if ! command -v bun >/dev/null 2>&1; then error "The check of the installation's appearance needs Bun 1.5 or newer."
+  else bun --no-env-file - "$ROOT/packages/contracts/src/instance-look.ts" <<'JS' || error "The API would refuse the installation's appearance."
+try {
+  const { instanceLook } = await import(process.argv[2]);
+  const value = key => process.env["RESLOPE_INSTANCE_" + key]?.trim() || "";
+  instanceLook(value("COLOR"), value("THEME"), value("MARK"));
+} catch ({ message }) { console.error(message); process.exitCode = 1; }
+JS
+  fi
+fi
 check_database
 check_files
 check_numbers

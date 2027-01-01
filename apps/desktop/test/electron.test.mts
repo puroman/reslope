@@ -1,3 +1,4 @@
+import { generate, markColor } from "@reslope/client";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
@@ -173,6 +174,7 @@ let inUpload = "";
 /** Servers without any sign-in. The app adds them without the browser. */
 const open = new Set<string>();
 /** What servers of another age say about themselves. */
+const looks = new Map<string, object>();
 const ages = new Map<string, object>([["old", {}], ["dated", { release: "0.2.4" }], ["future", { apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }]]);
 /** A picture of one pixel. */
 const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -194,7 +196,7 @@ const installations = createServer((request, response) => {
   if (ages.has(place)) return sendJson(response, { displayName: place, signInEnabled: !open.has(place), ...ages.get(place) });
   // Release 0.3.0 cannot sign in an app, and does not say which release it is.
   if (place === "before") return sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place) });
-  const wait = held.get(place), answer = () => sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place), release: "0.4.0", features: ["app-session"] });
+  const wait = held.get(place), answer = () => sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place), release: "0.4.0", features: ["app-session"], ...looks.get(place) });
   if (wait && ++wait.asked > 2) return void wait.answers.push(answer);
   answer();
 });
@@ -2349,4 +2351,70 @@ it("says when it cannot open the address after --server", async () => {
     assert.equal(app.exitCode, 1);
     assert.deepEqual(boxes.splice(0), ["Reslope can’t open this server The address after --server has to start with https://, for example https://team.example.test."]);
   }
+});
+
+it("keeps the names of servers with and without a look on one line", async () => {
+  looks.set("Team", { color: "#123a56", theme: "warm", mark: "M2 4h20L12 22Z" });
+  // How far the middle of each mark is from the middle of what it belongs to.
+  const off = (rows: string, beside: string) => ask("run", 0, `[...document.querySelectorAll("${rows}")].filter(row => row.querySelector(".who")).map(row => {
+    const [mark, words] = [".who", "${beside}"].map(part => row.querySelector(part).getBoundingClientRect());
+    return Math.abs(mark.top + mark.height / 2 - words.top - words.height / 2) <= 1;
+  })`);
+  try {
+    await startWithServers();
+    await click(".switch");
+    await eventually(() => off(".conn", "b"), [true, true]);
+    assert.equal(await ask("run", 0, 'new Set([...document.querySelectorAll(".conn b")].map(name => name.getBoundingClientRect().left)).size'), 1);
+    await click(".menu button", "Settings");
+    await eventually(() => off(".sec", "div"), [true, true]);
+    assert.equal(await ask("run", 0, 'new Set([...document.querySelectorAll(".sec h3")].map(name => name.getBoundingClientRect().left)).size'), 1);
+  } finally { looks.clear(); }
+});
+
+it("switches the server look in the strip, window and bundled page, also after a restart offline", async () => {
+  const navy = { color: "#123a56", theme: "warm", mark: "M2 4h20L12 22Z" } as const;
+  const rose = { color: "#e45775", theme: "cool", mark: "M12 1L23 12L12 23L1 12Z" } as const;
+  const palette = (look: Partial<typeof navy | typeof rose> = {}) => generate({ accent: look.color, theme: look.theme });
+  const values = (view: number) => ask("run", view, `["--brand", "--muted"].map(name => getComputedStyle(document.documentElement).getPropertyValue(name).trim().replace(" .", " 0."))`);
+  const expected = (look = palette(), dark = false) => ["brand", "muted"].map(name => look.colors.split("--" + name + ": ")[dark ? 2 : 1].split(";")[0]);
+  const check = async (view: number, look: typeof navy | typeof rose) => {
+    const generated = palette(look);
+    assert.deepEqual(generated.contrastFailures, []);
+    await eventually(() => values(0), expected(generated));
+    await eventually(() => values(view), expected(generated));
+    await eventually(() => ask("background"), JSON.parse(generated.files["window-colors.json"]).light.ground.toUpperCase());
+    assert.equal(await ask("run", 0, 'document.querySelector("#account path").getAttribute("d")'), look.mark);
+  };
+  looks.set("Team", navy);
+  looks.set("Studio", rose);
+  try {
+    await startWithServers();
+    await check(2, rose);
+    await switchTo(1, "Team", 2, 1);
+    await check(1, navy);
+    for (const mode of ["dark", "light"]) {
+      await ask("run", 1, `{ localStorage.setItem("reslope:theme", "${mode}"); void dispatchEvent(new StorageEvent("storage", { key: "reslope:theme" })); }`);
+      for (const view of [0, 1]) await eventually(() => values(view), expected(palette(navy), mode === "dark"));
+      await eventually(() => ask("background"), JSON.parse(palette(navy).files["window-colors.json"])[mode].ground.toUpperCase());
+    }
+    await click(".switch");
+    await eventually(() => ask("run", 0, '[...document.querySelectorAll(".conn .who")].map(tile => [tile.querySelector("path").getAttribute("d"), tile.style.getPropertyValue("--server-accent")])'),
+      [navy, rose].map(look => [look.mark, markColor(look.color)]));
+    await click(".menu button", "Settings");
+    await eventually(() => values(0), expected());
+    await click(".back");
+    await switchTo(2, "Studio", 1, 2);
+    await check(2, rose);
+    await stop();
+    const { port } = installations.address() as AddressInfo;
+    await new Promise<void>(done => installations.close(() => done()));
+    try {
+      await startAgain();
+      await eventually(() => values(0), expected(palette(rose)));
+    } finally { await once(installations.listen(port, "127.0.0.1"), "listening"); }
+    looks.clear();
+    looks.set("Team", { color: "red", theme: "constructor", mark: "<svg>", css: ":root{--brand:red}" });
+    await startWithServers();
+    for (const view of [0, 1, 2]) assert.deepEqual(await values(view), expected());
+  } finally { looks.clear(); }
 });

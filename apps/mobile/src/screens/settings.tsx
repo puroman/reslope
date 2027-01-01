@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { appearances, layouts, offlineLimits, tellApart, useData } from "@/data";
 import { t } from "@/i18n";
 import { Group, GroupedPage } from "@/parts/groups";
+import { ServerMark } from "@/parts/picture";
 import { Header } from "@/parts/header";
 import { bytesText } from "@/size";
 
@@ -17,7 +18,7 @@ function versionText(made?: Date) {
 }
 
 export function Settings({ onAccount, onAddServer, onLicenses }: { onAccount: (id: string) => void; onAddServer: () => void; onLicenses: () => void }) {
-  const { accounts: { libraries }, allowsHttp, setAllowsHttp, layout, setLayout, appearance, setAppearance, offlineLimit, setOfflineLimit, copies, openInBrowser, appUpdate, restart } = useData();
+  const { accounts: { libraries, looks }, allowsHttp, setAllowsHttp, layout, setLayout, appearance, setAppearance, offlineLimit, setOfflineLimit, copies, openInBrowser, appUpdate, restart } = useData();
   const outside = { hint: t("Opens in your browser") };
   return (
     <>
@@ -25,7 +26,10 @@ export function Settings({ onAccount, onAddServer, onLicenses }: { onAccount: (i
       <GroupedPage>
         {appUpdate.ready && <Group rows={[{ title: t("Update ready"), value: t("Restart"), kind: "action", onPress: restart }]} />}
         <Group title={t("Servers")} rows={[
-          ...libraries.map(library => ({ id: library.id, title: library.name, subtitle: tellApart(library, libraries), opens: "screen" as const, onPress: () => onAccount(library.id) })),
+          ...libraries.map(library => {
+            const look = looks?.get(library.baseUrl);
+            return { id: library.id, title: library.name, leading: look && <ServerMark look={look} />, subtitle: tellApart(library, libraries), opens: "screen" as const, onPress: () => onAccount(library.id) };
+          }),
           { title: t("Add server"), icon: "add", kind: "action", onPress: onAddServer },
         ]} />
         <Group rows={[

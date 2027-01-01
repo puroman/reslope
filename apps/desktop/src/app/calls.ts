@@ -1,3 +1,4 @@
+import type { InstanceLook } from "@reslope/client";
 import { names, type Access, type Agent } from "../agents/names";
 import type { Problem } from "../servers/check";
 import type { Choice, LocalState } from "../local/watch";
@@ -24,7 +25,7 @@ export interface Offer { address: string; server: string; accounts: string[]; sh
 export type Trouble = "loading" | "down" | "ended" | "signed-out" | "expired" | "busy" | "too-old" | "too-new" | "storage" | "here";
 
 /** An account, as far as the app knows. `signedIn` is missing where nobody has one, `expired` says that a sign-in ended without the person, and `unread` is missing until the server has said it. */
-export type Account = Entry & { signedIn?: boolean; expired?: boolean; unread?: Unread };
+export type Account = Entry & { look?: InstanceLook; signedIn?: boolean; expired?: boolean; unread?: Unread };
 
 /** Whether the page on the screen has its sidebar open. Null if it has none, or does not answer. */
 export type Sidebar = "open" | "closed" | null;
@@ -80,7 +81,7 @@ export interface State {
   color?: string;
   /** In place of the sidebar's button, the strip has the reader's buttons. */
   reader?: Reading;
-  signingIn: SigningIn | null;
+  signingIn: SigningIn<InstanceLook> | null;
   /** The file that keeps the list of servers was damaged and set aside. */
   damaged: boolean;
   /** When the server on the screen takes requests again, if it is busy and said so. */

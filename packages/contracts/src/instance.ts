@@ -1,3 +1,6 @@
+import type { InstanceTheme } from "./look.mjs";
+export { isInstanceColor, isInstanceMark, isInstanceTheme } from "./instance-look";
+
 export type BrowserAnalytics = {
   posthog?: { apiKey: string; host: string };
 };
@@ -21,6 +24,9 @@ export interface PublicInstance {
   displayName: string;
   /** The sign of the installation: an SVG path in a box of 24 by 24. Without it the app shows its own. */
   mark?: string;
+  /** Six-digit sRGB accent and the temperature of the neutral colors. */
+  color?: string;
+  theme?: InstanceTheme;
   /** The versions of the API, as in /api/v1. */
   apiVersions?: string[];
   /** For people to read. Never compare it: ask for a feature instead. Missing up to 0.3.2. */

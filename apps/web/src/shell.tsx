@@ -80,11 +80,16 @@ export function Shell() {
 /** Takes the place of a screen that failed while it was drawn, instead of the router's page with the stack trace. The console has the error. */
 export const Crashed = () => <Screen data={{ page: "unavailable", locale: localeFor(globalThis.document?.documentElement.lang) ?? "en" }} />;
 
-function Screen({ data }: { data: ShellPage }) {
+function Screen({ data: page }: { data: ShellPage }) {
+  const state = useContext(DocumentContext);
+  // A client-side failure can leave no route data. The initial page still knows the server.
+  const initial = !import.meta.env.VITE_DESKTOP && !page.instance && (page.page === "unavailable" || page.page === "not-found")
+    ? Object.values(state?.hydration.loaderData ?? {})[0] as ShellPage | undefined : undefined;
+  const data = initial?.instance ? { ...page, instance: initial.instance } : page;
   const { pathname, search, key } = useLocation();
   const t = useMemo(() => translator(data.locale), [data.locale]);
   const name = data.instance?.displayName ?? SITE_NAME;
-  const base = useContext(DocumentContext)?.basename ?? "/";
+  const base = state?.basename ?? "/";
   const path = useCallback((url: string) => mountedPath(base, url), [base]);
   const basePath = base === "/" ? "" : base;
   useViewerNavigation(key, basePath);

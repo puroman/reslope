@@ -15,9 +15,11 @@ import type { Placement } from "./shortcuts/records";
 
 interface Host {
   initialPage?: string;
+  /** Colors generated locally from the last successful answer. */
+  colors(): string;
   shortcut(input: unknown, active: () => boolean): Promise<Placement>;
   /** Called with null when the page can be shown. */
-  onTrouble(trouble: Trouble | null): void;
+  onTrouble(trouble: Trouble | null, status?: number): void;
   /** The sidebar, the theme, the colour or the reader has changed. */
   onPage(): void;
   /** The page gives the keyboard back to the strip, to the button of what closed last. */
@@ -54,9 +56,10 @@ interface Host {
   agents?(): void;
 }
 
-export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
+export type SessionState = "ready" | { status?: number } | Exclude<Trouble, "loading" | "ended">;
 
 export interface ServerView {
+  baseUrl: string;
   view: WebContentsView;
   sidebar: PageSidebar;
   reader: PageReader;
@@ -106,7 +109,7 @@ let pages = 0;
 const withoutPlace = (address: string) => address.replace(/#.*$/, "");
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents, initialPage, shortcut }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents, initialPage, shortcut, colors: pageColors }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -169,10 +172,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   let whole = false;
   /** The steps Back and Forward that wait for a page, added up. */
   let steps = 0;
-  const set = (next: Trouble | null) => {
-    if (next === trouble) return;
+  const set = (next: Trouble | null, status?: number) => {
+    if (next === trouble && next !== "down") return;
     trouble = next;
-    onTrouble(next);
+    onTrouble(next, status);
   };
   const show = () => {
     if (!drawn || !answered) return;
@@ -187,7 +190,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     }
     answered = false;
     turn++;
-    set(result);
+    if (typeof result === "object") set("down", result.status);
+    else set(result);
   }
   /** The session cookie after the last check, and until when the app does not check it again. */
   let sure = { cookie: "", until: 0 };
@@ -215,7 +219,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     const mine = turn, result = await check();
     if (!asksWho || !whole || !result || result === "ready") return result !== "signed-out";
     // The page stays when it gets no answer. Without a connection it says so itself. A page that has loaded meanwhile has asked for itself.
-    if (result !== "down" && mine === turn) settle(result);
+    if (result !== "down" && typeof result !== "object" && mine === turn) settle(result);
     return false;
   }
   let told = "", read: string | undefined;
@@ -264,7 +268,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
       if (prepared !== mine || withoutPlace(url) !== address) return Response.error();
       // First forgets the address, and leaves the network to the page before the page can run.
       disarm();
-      return interfacePage(server);
+      return interfacePage(server, pageColors());
     });
   }
 
@@ -441,7 +445,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return last = { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { ...said.tab, left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
   }
   const inReader = () => readerSlug(contents.getURL(), server) !== null;
-  return { view, sidebar, reader, reading, stand, stands: () => !!stood, ground: color => {
+  return { baseUrl: connection.baseUrl, view, sidebar, reader, reading, stand, stands: () => !!stood, ground: color => {
     ground = color;
     paint();
   }, color: () => inReader() ? sidebar.color() : undefined, artifact: () => inReader() ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {

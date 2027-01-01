@@ -32,7 +32,9 @@ console.log("website/dist is ready");
 function notices(parts: License[]) {
   const read = (path: string) => readFileSync(join(here, "..", path), "utf8").trim();
   const sections = ["LICENSE", "NOTICE", "licenses/shadcn-ui.txt", "licenses/t3code.txt", "licenses/coss-ui.txt", "website/public/inter-license.txt"].map(read);
-  for (const [name, { identifier, text }] of new Map(parts.map(part => [`${part.name}@${part.version}`, part]))) {
+  // This package has no license file of its own.
+  const icons = (part: License) => part.name === "@expo/material-symbols" ? { ...part, identifier: "Apache-2.0 and MIT", text: read("licenses/material-symbols.txt") } : part;
+  for (const [name, { identifier, text }] of new Map(parts.map(part => [`${part.name}@${part.version}`, icons(part)]))) {
     if (!text?.trim()) throw new Error("Missing license for " + name);
     sections.push(`${name} (${identifier})\n\n${text.trim()}`);
   }
