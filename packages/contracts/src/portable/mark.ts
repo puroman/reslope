@@ -1,5 +1,7 @@
 /** SVG path data only. Read one complete argument group at a time, including
- * implicit repeats and the two single-digit flags of an elliptical arc. */
+ * implicit repeats and the two single-digit flags of an elliptical arc. The phones
+ * draw it with a parser that throws at a number beyond a float, and at a space
+ * between such a flag and its comma, so both are refused here. */
 const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
 export function isInstanceMark(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 4000 || !/^[ \t\r\n]*[Mm]/.test(value)) return false;
@@ -22,6 +24,7 @@ export function isInstanceMark(value: unknown): value is string {
     } else if (!command || command === "Z") return false;
     for (let i = 0; i < arity[command]; i++) {
       if ((i || !explicit) && value[at] === ",") {
+        if (command === "A" && (i === 4 || i === 5) && /\s/.test(value[at - 1]!)) return false;
         at++;
         skipSpace();
       }
@@ -31,7 +34,7 @@ export function isInstanceMark(value: unknown): value is string {
       } else {
         number.lastIndex = at;
         const token = number.exec(value);
-        if (!token || !Number.isFinite(Number(token[0]))) return false;
+        if (!token || !(Math.abs(Number(token[0])) < 1e4)) return false;
         if (command === "A" && i < 2 && /^[+-]/.test(token[0])) return false;
         at = number.lastIndex;
       }
