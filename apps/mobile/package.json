@@ -63,6 +63,6 @@
     "react-native-web": "~0.21.4"
   },
   "expo": {
-    "autolinking": { "android": { "buildFromSource": ["expo-intent-launcher", "expo-ui"], "exclude": ["expo-sharing"] } }
+    "autolinking": { "android": { "buildFromSource": ["expo-intent-launcher", "expo-navigation-bar", "expo-ui"], "exclude": ["expo-sharing"] } }
   }
 }
