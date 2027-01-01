@@ -1,3 +1,4 @@
+import type { InstanceLook } from "@reslope/client";
 import type { Account, Connection } from "@reslope/connections";
 import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@reslope/connections/sign-in";
 
@@ -18,6 +19,7 @@ export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" |
 
 /** What the screen may know. The address that the browser opens is not part of it. */
 export interface SigningIn {
+  look?: InstanceLook;
   step: Step;
   name: string;
   address: string;
@@ -44,7 +46,7 @@ export interface Host {
   /** How many changes of the list of servers could not be written so far. */
   unsaved(): number;
   /** What the server can do. Fails if it gives no answer, or an error with its `status`. */
-  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "too-new" | "busy"; release?: string }>;
+  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "too-new" | "busy"; release?: string; look?: InstanceLook }>;
   /** Waits for the browser at an address of this computer. `arrive` says whether the return was the right one. */
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
   openBrowser(address: string): void;
@@ -54,7 +56,7 @@ export interface Host {
   /** Runs once the tokens are stored, and opens the person's session. */
   open(connection: Connection, target: Target, added: boolean): Promise<Outcome<AppSession>>;
   /** Shows the server. Never runs for a sign-in that was cancelled. */
-  show(connection: Connection): Promise<unknown>;
+  show(connection: Connection, look?: InstanceLook): Promise<unknown>;
   /** Whether the person of a connection has to sign in to it again. */
   hasEnded(connection: Connection): Promise<boolean>;
   /** Ends a sign-in whose tokens are stored. A server that it added goes too. */
@@ -105,6 +107,8 @@ export function createSignInFlow(host: Host) {
       return set({ step, ...more });
     }
 
+    const { look } = server;
+    if (look && Object.keys(look).length) set({ look });
     let attempt: Attempt | null = null, accepted = false;
     const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
     async function take(returned: string, answer: (right: boolean) => void) {
@@ -133,7 +137,7 @@ export function createSignInFlow(host: Host) {
       try {
         const opened = now === mine ? await Promise.race([cancelled, host.open(connection, target, added)]) : null;
         if (opened?.ok && now === mine) {
-          await host.show(connection);
+          await host.show(connection, look);
           if (now === mine) return set({ step: "done", account: host.nameOf(connection.account), release: server.release });
         }
         if (opened && !opened.ok) failure = opened;

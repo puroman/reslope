@@ -5,6 +5,7 @@
    the lint allows no other color, type step, space, corner or time here. The parts below look as the ones in packages/ui/design: see test/design-gallery/desktop.test.mts.
    page.ts sets the zoom, the tab and the tint on the page while there is one. On Windows and Linux the browser says where the buttons of the window stand, usually at the end. */
 :root {
+  --server-accent: var(--brand);
   --zoom: 1; --start: env(titlebar-area-x, 0px); --end: calc(100vw - var(--start) - env(titlebar-area-width, 100vw));
   --tab-left: 0; --tab-width: 0; --tab-back: var(--card);
   --tint-back: var(--window-ground); --tint-text: var(--foreground); --tint-quiet: var(--color-text-secondary); --tint-line: var(--border); --tint-hover: var(--window-hover); --tint-press: var(--window-press); --tab-hover: var(--window-hover);
@@ -170,6 +171,8 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .row .btn { flex: none; }
 .row b { font: var(--window-body-strong); }
 .who { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--window-round); background: var(--primary); color: var(--primary-foreground); font: var(--window-micro); }
+.who[data-mark] { background: var(--server-accent); color: light-dark(var(--foreground), var(--background)); }
+.who[data-mark] svg { color: inherit; }
 .row small { color: var(--muted-foreground); font: var(--window-small); }
 .pick { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-3); border: 0; background: none; text-align: left; }
 .pick:hover { background: var(--window-hover); }

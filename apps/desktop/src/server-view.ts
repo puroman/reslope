@@ -15,6 +15,8 @@ import type { Placement } from "./shortcuts/records";
 
 interface Host {
   initialPage?: string;
+  /** Colors generated locally from the last successful answer. */
+  colors(): string;
   shortcut(input: unknown, active: () => boolean): Promise<Placement>;
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
@@ -57,6 +59,7 @@ interface Host {
 export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
 
 export interface ServerView {
+  baseUrl: string;
   view: WebContentsView;
   sidebar: PageSidebar;
   reader: PageReader;
@@ -106,7 +109,7 @@ let pages = 0;
 const withoutPlace = (address: string) => address.replace(/#.*$/, "");
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents, initialPage, shortcut }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onPage, onHome, onAddress, onStep, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, askPerson, move, onRead, openHere, agents, initialPage, shortcut, colors: pageColors }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -264,7 +267,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
       if (prepared !== mine || withoutPlace(url) !== address) return Response.error();
       // First forgets the address, and leaves the network to the page before the page can run.
       disarm();
-      return interfacePage(server);
+      return interfacePage(server, pageColors());
     });
   }
 
@@ -441,7 +444,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return last = { at, silent: reader.silent(), said: said && { ...said, tab: said.tab && { ...said.tab, left: said.tab.left * zoom, width: said.tab.width * zoom } }, slug };
   }
   const inReader = () => readerSlug(contents.getURL(), server) !== null;
-  return { view, sidebar, reader, reading, stand, stands: () => !!stood, ground: color => {
+  return { baseUrl: connection.baseUrl, view, sidebar, reader, reading, stand, stands: () => !!stood, ground: color => {
     ground = color;
     paint();
   }, color: () => inReader() ? sidebar.color() : undefined, artifact: () => inReader() ? read : undefined, reload, unfinished: unfinishedNow, back, tell: script => {

@@ -1,3 +1,4 @@
+import { instanceLook, type InstanceLook } from "@reslope/client";
 import type { Sidebar, Theme } from "./app/calls";
 import { follow, type Following } from "./follow";
 import type { Word } from "./links/moves";
@@ -17,17 +18,17 @@ const given = "new Promise(done => { requestAnimationFrame(() => setTimeout(done
 export const scripts = {
   // The third part says what the page shows: nothing yet, a page of the library, which has the sidebar, or any other one.
   read: `{
-    const { sidebar, theme } = document.documentElement.dataset, app = document.getElementById("app"), shell = app?.querySelector(".app-shell");
+    const { sidebar, theme, look } = document.documentElement.dataset, app = document.getElementById("app"), shell = app?.querySelector(".app-shell");
     [sidebar, theme === localStorage.getItem("reslope:theme") ? theme : "system",
       shell ? ["library", shell.dataset.drawer && "drawer", document.querySelector("dialog:modal") && "dialog"].filter(Boolean).join(" ") : app?.querySelector(":scope > :not(.ds-waiting)") ? "page" : "",
-      document.querySelector("meta[name=theme-color]")?.content].join();
+      document.querySelector("meta[name=theme-color]")?.content].join() + "|" + (look ?? "");
   }`,
   // Not Electron's event for the colour, which says nothing when "#ffffff" becomes "rgb(255, 255, 255)".
   // Nothing tells of a dialog that goes without being closed, so all of the page is watched while there is one.
   change: `new Promise(done => {
     const over = () => { observer.disconnect(); removeEventListener("toggle", over, true); done(); };
     const observer = new MutationObserver(over), color = document.querySelector("meta[name=theme-color]"), app = document.getElementById("app");
-    observer.observe(document.documentElement, { attributeFilter: ["data-sidebar", "data-theme"] });
+    observer.observe(document.documentElement, { attributeFilter: ["data-sidebar", "data-theme", "data-look"] });
     if (color) observer.observe(color, { attributeFilter: ["content"] });
     if (app) observer.observe(app, { childList: true, subtree: !!document.querySelector("dialog:modal") });
     addEventListener("toggle", over, true);
@@ -74,6 +75,8 @@ export interface PageSidebar extends Following {
   state(): Sidebar;
   /** The last that the page has said. Undefined before that. A choice that looks the same as the system does not change the page, so only `look` finds it. */
   theme(): Theme | undefined;
+  /** Missing while the server has not answered. An empty object restores defaults. */
+  lookOfServer(): InstanceLook | undefined;
   /** The background of the artifact on the page as `#rrggbb`. Undefined if it is not known. */
   color(): string | undefined;
   kind(): Kind;
@@ -96,10 +99,17 @@ function readColor(text: string) {
 /** Knows whether the sidebar of one server's page is open, its theme and the colour of its artifact. `run` runs one of the scripts in the page, and `changed` hears of each new state. */
 export function createSidebar(run: (script: string) => Promise<unknown>, changed: () => void, options: { patience?: number; rest?: number } = { rest: 100 }): PageSidebar {
   let state: Sidebar = null, theme: Theme | undefined, color: string | undefined, kind: Kind = "", drawer = false, dialog = false;
+  let lastLook = "", serverLook: InstanceLook | undefined;
   let unknown: ReturnType<typeof setTimeout> | undefined;
   // The button is off while the page does not answer.
   const following = follow(run, scripts, (what, answer) => {
-    const [side, look, shows = "", ...shade] = typeof answer === "string" ? answer.split(",") : [];
+    const [fields, value = ""] = typeof answer === "string" ? answer.split("|") : [];
+    const [side, look, shows = "", ...shade] = fields?.split(",") ?? [];
+    const changedLook = value !== lastLook;
+    if (changedLook) {
+      lastLook = value;
+      try { serverLook = value ? instanceLook(JSON.parse(value)) : undefined; } catch { serverLook = undefined; }
+    }
     const next = side === "open" || side === "closed" ? side : null, nextTheme = look === "light" || look === "dark" || look === "system" ? look : theme, nextColor = readColor(shade.join());
     const words = shows.split(" "), [first] = words, before = [kind, drawer, dialog].join();
     // A page that is late still shows what it did.
@@ -113,7 +123,7 @@ export function createSidebar(run: (script: string) => Promise<unknown>, changed
       kind = "page";
       changed();
     }, 5000);
-    if (next === state && nextTheme === theme && nextColor === color && before === [kind, drawer, dialog].join()) return;
+    if (!changedLook && next === state && nextTheme === theme && nextColor === color && before === [kind, drawer, dialog].join()) return;
     [state, theme, color] = [next, nextTheme, nextColor];
     changed();
   }, options);
@@ -122,6 +132,7 @@ export function createSidebar(run: (script: string) => Promise<unknown>, changed
     ...following,
     state: () => state,
     theme: () => theme,
+    lookOfServer: () => serverLook,
     color: () => color,
     kind: () => kind,
     drawer: () => drawer,

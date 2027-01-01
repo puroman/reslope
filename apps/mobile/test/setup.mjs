@@ -328,7 +328,8 @@ globalThis.theme = { asked: undefined, behind: undefined, dark: false };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));
 /** A color is its name here. The two that a system makes its own bars by are real. */
 const variable = name => name.startsWith("--color-") ? { "--color-paper": "#ffffff", "--color-ink": "#000000" }[name] ?? name.replace("--color-", "") : 16;
-mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; }, getCSSVariable: variable }, useCSSVariable: names => names.map(variable) }));
+mock.module("react-native-svg", () => ({ default: "svg", Path: "path" }));
+mock.module("uniwind", () => ({ Uniwind: { updateCSSVariables: (mode, values) => { (theme.variables ??= {})[mode] = values; }, setTheme: name => { theme.asked = name; }, getCSSVariable: variable }, useCSSVariable: names => names.map(variable) }));
 
 /** What the web view was told last. */
 globalThis.webView = { scripts: [] };

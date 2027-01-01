@@ -7,8 +7,10 @@ import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
 import { serverVersion, type ServerFeature } from "@reslope/contracts/features";
 export { generate, markColor, type InstanceTheme } from "@reslope/contracts/look";
+export { BRAND_MARK, SITE_COLOR as BRAND_COLOR } from "@reslope/contracts/brand-card";
+export { instanceLook, readLooks, updateLook, type InstanceLook } from "./looks";
+import { instanceLook } from "./looks";
 import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
-import { isInstanceColor, isInstanceMark, isInstanceTheme } from "@reslope/contracts/instance-look";
 
 export class ArtifactApiError extends Error {
   readonly status: number;
@@ -197,9 +199,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const analytics = browserAnalytics(data.analytics);
       return {
         displayName: data.displayName,
-        ...(isInstanceMark(data.mark) ? { mark: data.mark } : {}),
-        ...(isInstanceColor(data.color) ? { color: data.color } : {}),
-        ...(isInstanceTheme(data.theme) ? { theme: data.theme } : {}),
+        ...instanceLook(data),
         ...serverVersion(data),
         ...(analytics ? { analytics } : {}),
         ...(typeof data.signInEnabled === "boolean" ? { signInEnabled: data.signInEnabled } : {}),
