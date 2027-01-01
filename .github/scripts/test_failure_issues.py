@@ -5,14 +5,14 @@ import failure_issues as reporter
 
 
 RUN = dict(id=123, run_attempt=2, name="Check", event="push", conclusion="failure",
-           head_branch="dev", head_sha="a" * 40, html_url="https://example.org/run")
+           head_branch="main", head_sha="a" * 40, html_url="https://example.org/run")
 JOB = dict(name="unit", id=42, conclusion="failure", html_url="https://example.org/job")
 
 
 class FailureTests(unittest.TestCase):
     def test_only_failed_pushes(self):
-        for branch in ("dev", "main"):
-            self.assertTrue(reporter.eligible(dict(RUN, head_branch=branch)))
+        self.assertTrue(reporter.eligible(RUN))
+        self.assertFalse(reporter.eligible(dict(RUN, head_branch="dev")))
         for change in [dict(event="pull_request"), dict(event="pull_request_target"),
                        dict(event="workflow_dispatch"), dict(head_branch="topic"),
                        dict(conclusion="success"), dict(conclusion="cancelled"),

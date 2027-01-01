@@ -1,10 +1,10 @@
 name: Test failure issues
-# Track each failing test on dev or main. Record known flakes on their existing issue.
+# Track each failing test on main. Record known flakes on their existing issue.
 on:
   workflow_run:
     workflows: ["Check", "Desktop app on macOS", "Local library of the desktop app"]
     types: [completed]
-    branches: [dev, main]
+    branches: [main]
 
 permissions:
   issues: write
@@ -15,7 +15,7 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.event == 'push' &&
-      (github.event.workflow_run.head_branch == 'dev' || github.event.workflow_run.head_branch == 'main')
+      github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:

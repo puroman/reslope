@@ -1,3 +1,5 @@
+External contributors target `main`. Internal work targets `dev`.
+
 ## What changes for the person using Reslope?
 
 <!-- Link a related issue if there is one. Explain how a reviewer can try it. -->
