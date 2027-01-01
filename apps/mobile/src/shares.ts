@@ -38,22 +38,29 @@ export function fileName(said: string, type: string): string | undefined {
 }
 
 /** What waits to be taken in. `size` is what the other app says, if it says anything. Some say -1. */
-interface Found { name: string; type: string; size?: number; copy(to: File, limit: number): Promise<number> }
+interface Found { name: string; type: string; size?: number; discard?(): void; copy(to: File, limit: number): Promise<number> }
 
 /** An iPhone's share sheet puts it into a folder that the app and its extension share (`patches/expo-sharing@….patch`), and opens the app. */
 async function fromIphone(): Promise<Found | Refusal | undefined> {
-  const { getSharedPayloads } = apple() ?? {};
+  const { takeSharedPayloads } = apple() ?? {};
   let all: { value: string; mimeType: string }[] | undefined;
-  try { all = getSharedPayloads?.(); } catch { /* A build without the extension. */ }
+  try { all = takeSharedPayloads?.(); } catch { /* A build without the extension. */ }
   if (!all?.length) return;
   const [{ value, mimeType }] = all as [{ value: string; mimeType: string }];
-  if (all.length > 1) return "several";
+  if (all.length > 1) {
+    for (const item of all) if (item.value) discard(item.value);
+    return "several";
+  }
   // The extension could read nothing.
-  if (!value) return "unreadable";
+  if (!value) return mimeType === "large" || mimeType === "room" ? mimeType : "unreadable";
   const file = new File(value);
-  return { name: decodeURIComponent(value.split("/").at(-1)!), type: mimeType, size: file.size, async copy(to) { file.moveSync(to); return to.size; } };
+  return { name: decodeURIComponent(value.split("/").at(-1)!), type: mimeType, size: file.size, discard: () => discard(value), async copy(to) { file.moveSync(to); return to.size; } };
 }
-const apple = () => requireOptionalNativeModule<{ getSharedPayloads(): { value: string; mimeType: string }[]; clearSharedPayloads(): void }>("ExpoSharing");
+/** Only the file from this manifest. A later share has its own directory. */
+function discard(value: string) {
+  try { new File(value).delete(); } catch { /* The extension clears stale files. */ }
+}
+const apple = () => requireOptionalNativeModule<{ takeSharedPayloads(): { value: string; mimeType: string }[] }>("ExpoSharing");
 
 /** `modules/shared-file` says which files another app can hand over at all. */
 async function fromAndroid(): Promise<Found | Refusal | undefined> {
@@ -67,6 +74,7 @@ async function fromAndroid(): Promise<Found | Refusal | undefined> {
 /** The number of the last share on Android. The app of an older one can be so slow to answer that it comes after a newer one. */
 let newest = 0;
 const android = () => requireOptionalNativeModule<{
+  cancel?(): void;
   take(): Promise<{ number: number; several: boolean; readable?: boolean; address?: string; name?: string | null; type?: string | null; size?: number | null } | null>;
   /** Ends once `to` is deleted. */
   copy(from: string, to: string, limit: number): Promise<number>;
@@ -95,6 +103,7 @@ export const useReceived = () => useSyncExternalStore(subscribe, () => received)
 export function dropShares(only?: Share | Refusal) {
   if (only && only !== received) return;
   current++;
+  if (Platform.OS === "android") android()?.cancel?.();
   try { if (shares.exists) shares.delete(); } catch { /* The next time does it. */ }
   if (received) receive();
 }
@@ -107,14 +116,11 @@ export async function takeShare(): Promise<Share | Refusal | undefined> {
   if (sending) await new Promise<void>(done => waiting.push(done));
   dropShares();
   const mine = current;
-  try {
-    const got = typeof found === "string" ? found : await takeIn(found);
-    if (mine !== current) return;
-    if (typeof got === "string") dropShares();
-    return got;
-  } finally {
-    if (Platform.OS === "ios") apple()!.clearSharedPayloads();
-  }
+  const got = typeof found === "string" ? found : await takeIn(found);
+  if (typeof got === "string" && typeof found !== "string") found.discard?.();
+  if (mine !== current) return;
+  if (typeof got === "string") dropShares();
+  return got;
 }
 
 async function takeIn({ name: said, type, size = 0, copy }: Found): Promise<Share | Refusal> {
@@ -149,9 +155,10 @@ export async function whileSending<T>(send: () => Promise<T>) {
   }
 }
 
+let started = false;
 /** Takes in the file that opened the app, and those that come later. Android too puts the app in front only after it has the file. */
 export function listenForShares() {
-  dropShares();
+  if (!started) { started = true; dropShares(); }
   look();
   const { remove } = AppState.addEventListener("change", now => { if (now === "active") look(); });
   return remove;

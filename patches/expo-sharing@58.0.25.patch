@@ -1,5 +1,28 @@
+diff --git a/ios/SharingModule.swift b/ios/SharingModule.swift
+index f7bd1e1..8432692 100644
+--- a/ios/SharingModule.swift
++++ b/ios/SharingModule.swift
+@@ -60,6 +60,18 @@ public final class SharingModule: Module {
+ 
+     // MARK: - Share into
+ 
++    // Claim only this manifest. A share arriving during the move gets its own pending file.
++    Function("takeSharedPayloads") { () throws -> [[String: Any]] in
++      guard let store = try ShareIntoFileStore(appGroupId: appGroupId) else { return [] }
++      let claimed = store.rootURL.appendingPathComponent(UUID().uuidString)
++      do {
++        try FileManager.default.moveItem(at: store.rootURL.appendingPathComponent("pending"), to: claimed)
++      } catch CocoaError.fileNoSuchFile { return [] }
++      defer { try? FileManager.default.removeItem(at: claimed) }
++      let payloads = try JSONDecoder().decode([SharePayload].self, from: Data(contentsOf: claimed))
++      return payloads.map { ["value": $0.value, "mimeType": $0.mimeType] }
++    }
++
+     Function("getSharedPayloads") {
+       let rawPayloads = try getSharePayloads(appGroupId: appGroupId)
+       return rawPayloads.map { ExpoSharePayload(from: $0).toDictionary() }
 diff --git a/plugin/build/ios/createInfoPlistFile.js b/plugin/build/ios/createInfoPlistFile.js
-index 30db9ef48746876a9fdd0801f2138d760ed92091..8023e797c99e7abda9c9bb364205600e49befee1 100644
+index 30db9ef..8023e79 100644
 --- a/plugin/build/ios/createInfoPlistFile.js
 +++ b/plugin/build/ios/createInfoPlistFile.js
 @@ -68,7 +68,7 @@ function createInfoPlistFile(targetDirectory, appGroupId, urlScheme, activationR
@@ -12,7 +35,7 @@ index 30db9ef48746876a9fdd0801f2138d760ed92091..8023e797c99e7abda9c9bb364205600e
          CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
          CFBundleInfoDictionaryVersion: '6.0',
 diff --git a/plugin/template-files/ios/ShareIntoViewController.swift b/plugin/template-files/ios/ShareIntoViewController.swift
-index b17d5849fe3a013ef15398b348d1fafc381d7d69..09ac4c72762d3f025594ac00c438e4587a3f6710 100644
+index b17d584..874c9cb 100644
 --- a/plugin/template-files/ios/ShareIntoViewController.swift
 +++ b/plugin/template-files/ios/ShareIntoViewController.swift
 @@ -50,12 +50,9 @@ class ShareIntoViewController: SLComposeServiceViewController {
@@ -26,12 +49,36 @@ index b17d5849fe3a013ef15398b348d1fafc381d7d69..09ac4c72762d3f025594ac00c438e458
 -        self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
 -      }
 +      // Reslope says so when nothing could be read. Here it would look as if nothing had happened.
-+      saveToUserDefaults(payload.isEmpty ? [SharePayload(type: .file, value: "", mimeType: "", metadata: nil)] : payload)
++      savePayload(payload.isEmpty ? [SharePayload(type: .file, value: "", mimeType: "", metadata: nil)] : payload)
 +      openParentApp()
      }
    }
  
-@@ -93,33 +90,8 @@ class ShareIntoViewController: SLComposeServiceViewController {
+@@ -76,50 +73,21 @@ class ShareIntoViewController: SLComposeServiceViewController {
+     return results
+   }
+ 
+-  private func saveToUserDefaults(_ payload: [SharePayload]) {
+-    guard let userDefaults = UserDefaults(suiteName: appGroupId) else {
+-      print("Error: Expo-sharing could not initialize UserDefaults with group: \(appGroupId)")
+-      return
+-    }
+-
+-    if let encoded = try? JSONEncoder().encode(payload) {
+-      userDefaults.set(encoded, forKey: SHARE_INTO_DEFAULTS_KEY)
+-      userDefaults.synchronize()
+-    } else {
+-      print("Error: Expo-sharing has failed to serialize shared data to JSON")
++  private func savePayload(_ payload: [SharePayload]) {
++    guard let store = ShareIntoFileStore(appGroupId: appGroupId) else { return }
++    do {
++      try FileManager.default.createDirectory(at: store.rootURL, withIntermediateDirectories: true)
++      try JSONEncoder().encode(payload).write(to: store.rootURL.appendingPathComponent("pending"), options: .atomic)
++    } catch {
++      print("Could not save share")
+     }
+   }
+ 
    // MARK: - Provider Parsing
  
    private func parseProvider(_ provider: NSItemProvider) async -> SharePayload? {
@@ -67,7 +114,7 @@ index b17d5849fe3a013ef15398b348d1fafc381d7d69..09ac4c72762d3f025594ac00c438e458
    }
  
    // MARK: - Handlers
-@@ -165,7 +137,9 @@ class ShareIntoViewController: SLComposeServiceViewController {
+@@ -165,7 +133,9 @@ class ShareIntoViewController: SLComposeServiceViewController {
    private func handleFile(_ provider: NSItemProvider, type: ShareType, utType: UTType) async -> SharePayload? {
      return await withCheckedContinuation { continuation in
        let identifier = provider.registeredTypeIdentifiers.first { providerIdentifier in
@@ -78,7 +125,7 @@ index b17d5849fe3a013ef15398b348d1fafc381d7d69..09ac4c72762d3f025594ac00c438e458
        } ?? utType.identifier
  
        provider.loadItem(forTypeIdentifier: identifier, options: nil) { item, _ in
-@@ -176,7 +150,7 @@ class ShareIntoViewController: SLComposeServiceViewController {
+@@ -176,7 +146,7 @@ class ShareIntoViewController: SLComposeServiceViewController {
          }
  
          if let data = item as? Data {
@@ -87,12 +134,42 @@ index b17d5849fe3a013ef15398b348d1fafc381d7d69..09ac4c72762d3f025594ac00c438e458
            let result = self.saveDataToAppGroup(
              data: data,
              fileName: fileName,
-@@ -209,6 +183,8 @@ class ShareIntoViewController: SLComposeServiceViewController {
+@@ -201,6 +171,17 @@ class ShareIntoViewController: SLComposeServiceViewController {
+ 
+   // MARK: - File Management
+ 
++  // Match the upload limits and reserve in shares.ts before making a second copy.
++  private func refusal(_ size: Int, at destination: URL, type: ShareType) throws -> SharePayload? {
++    let mb = 1024 * 1024
++    let archive = ["zip", "tar", "gz", "tgz", "rar", "7z"].contains(destination.pathExtension.lowercased())
++    let free = try destination.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
++    let reason = size > (archive ? 1024 : 50) * mb ? "large" : size > (free ?? 0) - 100 * mb ? "room" : nil
++    guard let reason else { return nil }
++    try? FileManager.default.removeItem(at: destination.deletingLastPathComponent())
++    return SharePayload(type: type, value: "", mimeType: reason, metadata: nil)
++  }
++
+   private func copyAndProcessFile(url: URL, type: ShareType) -> SharePayload? {
+     let fileName = safeShareFileName(url.lastPathComponent, fallback: UUID().uuidString)
+     guard let destinationURL = try? ShareIntoFileStore(appGroupId: appGroupId)?.makeDestination(fileName: fileName) else {
+@@ -208,7 +189,12 @@ class ShareIntoViewController: SLComposeServiceViewController {
+     }
  
      do {
++      let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
++      guard info.isRegularFile == true, let size = info.fileSize else { throw CocoaError(.fileReadUnknown) }
++      if let refused = try refusal(size, at: destinationURL, type: type) { return refused }
        try FileManager.default.copyItem(at: url, to: destinationURL)
 +      // The copy of a link is a link, and it could lead to a file of Reslope's own. A folder is no file either.
 +      guard try destinationURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
      } catch {
        print("Error copying file: \(error)")
+       try? FileManager.default.removeItem(at: destinationURL.deletingLastPathComponent())
+@@ -238,6 +224,7 @@ class ShareIntoViewController: SLComposeServiceViewController {
+     }
+ 
+     do {
++      if let refused = try refusal(data.count, at: destinationURL, type: type) { return refused }
+       try data.write(to: destinationURL)
+     } catch {
        try? FileManager.default.removeItem(at: destinationURL.deletingLastPathComponent())
