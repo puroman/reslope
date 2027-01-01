@@ -205,6 +205,7 @@
 .mkt-label[data-ground="meadow"] { background: var(--mkt-label-meadow); color: var(--mkt-label-meadow-ink); }
 .mkt-label[data-ground="clay"] { background: var(--mkt-label-clay); color: var(--mkt-label-clay-ink); }
 .mkt-label[data-ground="plum"] { background: var(--mkt-label-plum); color: var(--mkt-label-plum-ink); }
+.mkt-label[data-ground="night"] { background: var(--mkt-night); color: var(--mkt-night-ink); }
 button.mkt-label { cursor: pointer; }
 
 /* ---------- Actions ---------- */

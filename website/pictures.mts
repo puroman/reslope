@@ -27,8 +27,19 @@ const pressAria = async (page: Page, prefix: string) => {
   await wait(700);
 };
 
+// Capture gameplay, so that the live frame's "Try it" button is the only start control on the picture.
+async function playGame(page: Page) {
+  const game = await page.waitForFrame(frame => frame.url().includes("/previews/neon-reaper/"), { timeout: 30_000 });
+  await game.waitForSelector("body.ready #m-reap", { timeout: 60_000 });
+  await game.$eval("#enter-run", button => (button as HTMLButtonElement).click());
+  await game.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
 const TAKES: Take[] = [
-  ...MODES.flatMap(({ screen, to }): Take[] => [{ name: `desktop-${screen}`, page: "desktop", to }, { name: `web-${screen}`, page: "web", to }]),
+  ...MODES.flatMap(({ screen, to }): Take[] => {
+    const act = screen === "games" ? playGame : undefined;
+    return [{ name: `desktop-${screen}`, page: "desktop", to, act }, { name: `web-${screen}`, page: "web", to, act }];
+  }),
   { name: "phone-ios", page: "ios" },
   { name: "phone-android", page: "android" },
   { name: "phone-library", page: "ios", to: "/s/croissant-cup", act: async page => { await pressAria(page, "Full screen"); } },
@@ -45,6 +56,7 @@ const TAKES: Take[] = [
       await wait(600);
     },
   },
+  { name: "phone-games", page: "ios", to: "/s/neon-reaper", act: async page => { await pressAria(page, "Full screen"); await playGame(page); } },
   { name: "phone-dashboards", page: "ios", to: "/s/dark-canvas-telemetry", act: async page => { await pressAria(page, "Full screen"); } },
   { name: "phone-templates", page: "ios", to: "/s/launch-checklist-live" },
   { name: "phone-docs", page: "ios", to: "/s/cli-reference-guide", act: async page => { await pressAria(page, "Full screen"); } },
@@ -93,7 +105,8 @@ export async function takePictures(app: string, out: string) {
     await needEmoji(browser);
     cpSync(app, copy, { recursive: true });
     writePreviews(join(copy, "previews"), "data:font/woff2;base64," + readFileSync(join(import.meta.dirname, "public/inter.woff2")).toString("base64"));
-    await each(THEMES.flatMap(theme => TAKES.map(take => ({ theme, ...take }))), async ({ theme, name, page: file, to, size, act }) => {
+    const shots = THEMES.flatMap(theme => TAKES.map(take => ({ theme, ...take })));
+    const capture = async ({ theme, name, page: file, to, size, act }: typeof shots[number]) => {
       const { size: wanted, most = 0 }: { size: readonly [number, number]; most?: number } = PICTURES[name], [width, height] = size ?? wanted;
       const address = new URL(file + ".html", pathToFileURL(copy + "/"));
       address.search = String(new URLSearchParams({ theme, ...(to && { path: to }) }));
@@ -112,7 +125,10 @@ export async function takePictures(app: string, out: string) {
       } catch (error) {
         wrong.push(`${name} ${theme}: ${(error as Error).message.split("\n")[0]}`);
       } finally { await page.close(); }
-    });
+    };
+    // Only run one software-rendered game at a time. Other tabs share its GPU process.
+    await each(shots.filter(shot => !shot.name.endsWith("-games")), capture);
+    await each(shots.filter(shot => shot.name.endsWith("-games")), capture, 1);
   } finally {
     await browser.close();
     rmSync(copy, { recursive: true, force: true });

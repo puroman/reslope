@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AGENT_LINK, AGENTS, doc, folder, HOST, MODES, REPOSITORY, type Mode } from "./content";
 import { Choices, CopyPill, HeroStory, LabelWord, LivePhone, Panel, PillLink, Scene, Shot, Terminal } from "./kit";
 
@@ -8,8 +8,20 @@ function Brand() {
   return <><img src="icon.svg" alt="" width={24} height={24} />Reslope</>;
 }
 
+// The static HTML always opens on Library. Read the requested story after hydration.
+const onNavigation = (read: () => void) => {
+  addEventListener("popstate", read);
+  return () => removeEventListener("popstate", read);
+};
+function linkedStory() {
+  const word = new URLSearchParams(location.search).get("demo");
+  return Math.max(0, MODES.findIndex(mode => mode.word === word));
+}
+
 function Hero({ onBlocked }: { onBlocked: Blocked }) {
-  const [{ index, turn }, setShown] = useState({ index: 0, turn: 0 }), mode = MODES[index];
+  const linked = useSyncExternalStore(onNavigation, linkedStory, () => 0);
+  const [shown, setShown] = useState<{ index: number; turn: number } | null>(null);
+  const { index, turn } = shown ?? { index: linked, turn: 0 }, mode = MODES[index];
   const show = (next: number) => setShown({ index: next, turn: turn + 1 });
   return <section className="mkt-wrap hero" aria-label="Overview">
     <div className="hero-words">

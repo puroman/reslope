@@ -11,10 +11,10 @@ import { AGENT_LINK, HOST, MODES } from "./src/content.ts";
 /** What GitHub Pages sends: text is compressed, pictures and fonts are already. */
 const FIRST_LOAD = 1024 * 1024, sent = file => /\.(?:html|css|js|svg|txt)$/.test(file) ? gzipSync(readFileSync(file)).length : statSync(file).size;
 /** What people, agents and search engines have links to. An address may join this list and never leave it. */
-const ADDRESSES = ["index.html", "llms.txt", "traffic.html", "social.png", "icon.svg", "inter.woff2", "inter-license.txt", "licenses.txt", "robots.txt", "sitemap.xml", "analytics.js", "CNAME", ".nojekyll"];
+const ADDRESSES = ["index.html", "neon-reaper.html", "llms.txt", "traffic.html", "social.png", "icon.svg", "inter.woff2", "inter-license.txt", "licenses.txt", "robots.txt", "sitemap.xml", "analytics.js", "CNAME", ".nojekyll"];
 const ANCHORS = ["home", "main", "demo", "features", "agents", "start"];
 /** Words that only this screen of the app has. */
-const SCREENS = { library: "All artifacts", apps: "Espresso Dial-In", dashboards: "Sandboxed bridge latency", templates: "Launch slide deck", docs: "Commands, device sign-in" };
+const SCREENS = { library: "All artifacts", apps: "Espresso Dial-In", games: "Neon Reaper", dashboards: "Sandboxed bridge latency", templates: "Launch slide deck", docs: "Commands, device sign-in" };
 
 const wrong = [];
 for (const address of ADDRESSES) {
@@ -56,6 +56,8 @@ await each(CASES, async ({ width, theme, name }) => {
     if (lost) say(`${lost} ${when}`);
   };
   await sideways("at first");
+  const choices = await page.$$eval(".hero-choices button", buttons => buttons.map(button => button.textContent));
+  if (choices[choices.indexOf("Apps") + 1] !== "Games") say("Games is missing next to Apps");
   for (const anchor of ANCHORS) if (!await page.$("#" + anchor)) say(`#${anchor} is gone`);
   for (const link of await page.$$eval("a", links => links.filter(a => !(a.protocol === "https:" || a.hash && a.getAttribute("href").startsWith("#") && document.getElementById(a.hash.slice(1)) || ["traffic.html", "licenses.txt"].includes(a.getAttribute("href")))).map(a => a.outerHTML))) say("a link that goes nowhere: " + link);
 
@@ -97,6 +99,10 @@ await each(CASES, async ({ width, theme, name }) => {
   for (const { label, screen } of [...MODES.slice(1), MODES[0]]) {
     await page.$$eval(".hero-choices button", (buttons, label) => buttons.find(button => button.textContent === label).click(), label);
     if (!await until({ run: text => document.body.innerText.includes(text), with: SCREENS[screen] })) say(`${label} does not show in the app`);
+    if (screen === "games") {
+      if (!await page.$('#demo a[href="neon-reaper.html"]')) say("the full game is unreachable");
+      if (!await until({ run: () => !!document.querySelector("#enter-run") })) say("the game did not open in the reader");
+    }
   }
   if (width > 720) {
     if (!await until({ run: () => document.body.innerText.includes("⌘K") })) say("the Mac window names the shortcuts of another computer");
@@ -109,6 +115,12 @@ await each(CASES, async ({ width, theme, name }) => {
   while (await inFrames(old) && --tries) await wait(150);
   if (!tries) say("an app keeps the old theme");
   await sideways("with the apps open");
+  // A link to Games must still be a lightweight story until the visitor chooses to play.
+  files.clear();
+  await page.goto(HOME + "?demo=games", { waitUntil: "networkidle0" });
+  if (!await page.$('#demo a[href="neon-reaper.html"]') || await page.$eval("h1 button", word => word.textContent) !== "games") say("the Games link does not select its story");
+  if (await page.$("iframe") || [...files].some(url => url.includes("/previews/neon-reaper/"))) say("the game loads before a visitor opens it");
+  await sideways("on the Games story");
   await page.close();
 });
 

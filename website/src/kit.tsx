@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
-import { ArrowUp, Check, CheckCircle2, ChevronRight, Copy, Mic, Pause, Play, Plus } from "lucide-react";
+import { ArrowUp, Check, CheckCircle2, ChevronRight, Copy, Maximize2, Mic, Pause, Play, Plus } from "lucide-react";
 import type { Mode } from "./content";
 import { LARGE, PICTURES, pictureFile, sceneFile, SMALL, type Picture, type SceneName } from "./pictures";
 
@@ -8,7 +8,7 @@ import { LARGE, PICTURES, pictureFile, sceneFile, SMALL, type Picture, type Scen
 
 export type Ground = "paper" | "sky" | "meadow" | "sun" | "clay" | "plum" | "night";
 /** The screens under the headline. */
-export type Screen = "library" | "apps" | "dashboards" | "templates" | "docs";
+export type Screen = "library" | "apps" | "games" | "dashboards" | "templates" | "docs";
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
 const DARK = "(prefers-color-scheme: dark)";
@@ -24,7 +24,11 @@ function useMedia(query: string) {
 
 /** In the dark theme the sun is down. */
 const AFTER_DARK: Record<SceneName, SceneName> = { noon: "night", dawn: "dusk", dusk: "dusk", night: "night" };
-const sceneFiles = (name: SceneName) => ({ srcSet: `${sceneFile(name, SMALL)} ${SMALL}w, ${sceneFile(name)} ${LARGE}w`, sizes: "min(100vw, 1240px)" });
+const sceneFiles = (name: SceneName, first = false) => ({
+  srcSet: `${sceneFile(name, SMALL)} ${SMALL}w, ${sceneFile(name)} ${LARGE}w`,
+  // Lazy scenes can use their panel's actual width, including the five-column phone panel.
+  sizes: first ? "min(100vw, 1240px)" : "auto, min(100vw, 1240px)",
+});
 
 /** Four painted slopes. Another name fades in over the picture that is there. */
 export function Scene({ name, dark = AFTER_DARK[name], horizon = "50%", id, first = false, className = "", children }: {
@@ -36,8 +40,8 @@ export function Scene({ name, dark = AFTER_DARK[name], horizon = "50%", id, firs
   return <section id={id} className={`mkt-scene ${className}`} data-scene={name} data-dark={dark} style={{ "--mkt-horizon": horizon } as Vars}>
     <div className="mkt-scene-sky" aria-hidden="true">
       {layers.map(layer => <picture key={layer.id} data-waits={layer.waits || undefined}>
-        <source media={DARK} {...sceneFiles(layer.dark)} />
-        <img src={sceneFile(layer.name)} {...sceneFiles(layer.name)} alt="" loading={first ? undefined : "lazy"} fetchPriority={first ? "high" : undefined} onLoad={() => show(layer.id)} />
+        <source media={DARK} {...sceneFiles(layer.dark, first)} />
+        <img src={sceneFile(layer.name)} {...sceneFiles(layer.name, first)} alt="" loading={first ? undefined : "lazy"} fetchPriority={first ? "high" : undefined} onLoad={() => show(layer.id)} />
       </picture>)}
     </div>
     {children}
@@ -124,7 +128,7 @@ function LiveApp({ page, title, picture, start, to, turn = 0, className = "", on
     setState("loading");
     onStart?.();
   };
-  return <div ref={box} className={`mkt-app ${className}`} data-state={state} style={{ "--app-w": w, "--app-h": h, "--app-scale": scale, "--app-corner": round, "--corner": corner(PICTURES[picture]) } as Vars}>
+  return <div ref={box} className={`mkt-app ${className}`} data-state={state} data-picture={picture} style={{ "--app-w": w, "--app-h": h, "--app-scale": scale, "--app-corner": round, "--corner": corner(PICTURES[picture]) } as Vars}>
     {state !== "live" && <picture>
       <source media={DARK} srcSet={pictureFile(picture, "dark")} />
       <img src={pictureFile(picture, "light")} width={w} height={h} alt={title} loading="lazy" />
@@ -265,7 +269,7 @@ export function HeroStory({ mode, turn }: { mode: Mode; turn: number }) {
       <div className="mkt-story-slot mkt-story-desktop" data-focus={step === 1 ? "on" : "off"} onClick={() => { if (step !== 1) chooseStep(1); }}>
         <div className="mkt-story-desktop-frame">
           <AppWindow screen={mode.screen} to={mode.to} turn={turn} onStart={() => { setDesktopLive(true); setAuto(false); setPicked(1); setChosen(1); setFeatureReady(false); }} />
-          {showFeature && <div className="mkt-story-pop" data-kind={desktop.kind} aria-hidden="true">
+          {showFeature && desktop && <div className="mkt-story-pop" data-kind={desktop.kind} aria-hidden="true">
             <span className="mkt-story-tag">{desktop.caption}</span>
             <div className="mkt-story-feature-wrap">
               <Shot className="mkt-story-feature" name={desktop.feature} alt={desktop.alt} width="100%" />
@@ -296,6 +300,7 @@ export function HeroStory({ mode, turn }: { mode: Mode; turn: number }) {
       {!reduced && <button type="button" className="mkt-story-play" onClick={togglePlay} aria-label={playing ? "Pause story" : "Play story"}>
         {playing ? <Pause size={16} /> : <Play size={16} />}
       </button>}
+      {mode.showcase && <PillLink href={mode.showcase.href} size="small"><Maximize2 size={14} />{mode.showcase.label}</PillLink>}
     </div>
   </div>;
 }

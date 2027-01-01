@@ -188,6 +188,9 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
     ["croissant-cup", [
       { id: "shr_cr1", token: "croissant-club", name: "Hackney Breakfast Club", policy: "public", mode: "edit", createdAt: Date.now() - 8 * 60_000, expiresAt: null, versionId: null },
     ]],
+    ["neon-reaper", [
+      { id: "shr_neon", token: "night-market", name: "Friday Night Arcade", policy: "public", mode: "view", createdAt: Date.now() - 12 * 60_000, expiresAt: null, versionId: null },
+    ]],
     ["q4-design-review", [
       { id: "shr_ext1", token: "q4-review-link", name: "External Design Critique", policy: "public", mode: "comment", createdAt: Date.now() - 2 * 86_400_000, expiresAt: null, versionId: null },
     ]],

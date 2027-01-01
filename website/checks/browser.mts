@@ -18,8 +18,14 @@ export async function launch() {
   if (!process.env.E2E_CHROME) throw new Error("Set E2E_CHROME to the path of Chrome");
   return await puppeteer.launch({
     executablePath: process.env.E2E_CHROME,
-    // Chrome draws a frame from another process at half its size when the picture is taken at 2x.
-    args: ["--disable-features=IsolateSandboxedIframes", ...(process.env.E2E_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : [])],
+    args: [
+      // Chrome draws a frame from another process at half its size when the picture is taken at 2x.
+      "--disable-features=IsolateSandboxedIframes",
+      // Render the local WebGL game on build machines without a GPU.
+      "--use-angle=swiftshader",
+      "--disable-gpu-compositing",
+      ...(process.env.E2E_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : []),
+    ],
   });
 }
 

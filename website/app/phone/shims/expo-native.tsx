@@ -198,6 +198,22 @@ export const ReanimatedSwipeable = forwardRef<any, any>(function ReanimatedSwipe
 // ---------- react-native-webview ----------
 export const WebView = forwardRef<any, any>(function WebView({ source, onLoad, onLoadStart, onLoadProgress, onPageEdges }, ref) {
   const frameRef = useRef<HTMLIFrameElement>(null), theme = useColorScheme();
+  // CSS safe-area env() values in the inner frame do not include the simulated phone's status bar.
+  const sendInsets = () => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const rect = frame.getBoundingClientRect();
+    frame.contentWindow?.postMessage({
+      type: "reslope:mock-insets",
+      top: Math.max(0, defaultInsets.top - rect.top),
+      bottom: Math.max(0, defaultInsets.bottom - (innerHeight - rect.bottom)),
+    }, "*");
+  };
+  useEffect(() => {
+    const observer = new ResizeObserver(sendInsets);
+    if (frameRef.current) observer.observe(frameRef.current);
+    return () => observer.disconnect();
+  }, []);
   // On a phone an artifact follows the system. The sample pages wait to be told, as the reader in a browser does.
   const sendTheme = () => frameRef.current?.contentWindow?.postMessage({ __artifactCanvas: theme }, "*");
   useEffect(sendTheme, [theme]);
@@ -233,6 +249,7 @@ export const WebView = forwardRef<any, any>(function WebView({ source, onLoad, o
       style={{ border: 0, width: "100%", height: "100%", flex: 1, display: "block", background: "var(--color-background)" }}
       onLoad={() => {
         sendTheme();
+        sendInsets();
         onLoadProgress?.({ nativeEvent: { progress: 1 } });
         onLoad?.();
       }}

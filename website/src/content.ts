@@ -13,7 +13,7 @@ export interface Story {
     send: string;
     done: string;
   };
-  desktop: {
+  desktop?: {
     feature: Picture;
     kind: "modal" | "popover" | "drawer" | "screen";
     alt: string;
@@ -32,6 +32,7 @@ export interface Mode {
   screen: Screen;
   to: string;
   phoneTo: string;
+  showcase?: { href: string; label: string };
   story: Story;
 }
 
@@ -93,6 +94,28 @@ export const MODES: readonly Mode[] = [
       mobile: {
         caption: "Live club leaderboard",
       },
+    },
+  },
+  {
+    word: "games",
+    label: "Games",
+    ground: "night",
+    scene: "dusk",
+    screen: "games",
+    to: "/s/neon-reaper",
+    phoneTo: "/s/neon-reaper",
+    showcase: { href: "neon-reaper.html", label: "Full game & prompt" },
+    story: {
+      chat: {
+        agent: "Codex",
+        ask: "Build a cyberpunk game for Friday night. Give me a neon blade and a red mech on my side.",
+        thought: "Thought for 7s",
+        built: "Break three pylons in the night market to reach the boss.",
+        artifact: "Neon Reaper",
+        send: "Add touch controls and share it with the crew",
+        done: "Shared in Reslope. Play by touch or with a keyboard.",
+      },
+      mobile: { caption: "Dash and slash by touch" },
     },
   },
   {

@@ -562,6 +562,12 @@ const more = (like: string, slug: string, title: string, folderId: string | null
     versions: [{ ...base.versions[0], id, number: 1, createdAt: NOW - age, official: false, note: undefined }], ...look };
 };
 INITIAL_ARTIFACTS.push(
+  more("croissant-cup", "neon-reaper", "Neon Reaper", "fld_apps", 12 * MIN, {
+    description: "Fight through the night market with a red mech. Destroy three ICE pylons and face KRONOS-IX.",
+    canvasColor: "#061319", canvasDarkColor: "#061319", accentHex: "#ff783e", accentSecondaryHex: "#09545c",
+    tags: ["type:game", "cyberpunk", "mobile"], uses: ["comments"], iconVersion: "ic_neon",
+    versions: [{ id: "ver_neon-reaper", number: 1, createdAt: NOW - 12 * MIN, authorId: USERS.maya.id, authorName: USERS.maya.displayName, official: false, byteSize: 2_494_642, fileCount: 1, entry: "index.html" }],
+  }),
   more("croissant-cup", "espresso-dial", "Espresso Dial-In", "fld_apps", 14 * HOUR, { description: "Shot timer, grind clicks, and roast notes for morning espresso.", canvasColor: "#1c1410", canvasDarkColor: "#1c1410", accentHex: "#f59e0b", accentSecondaryHex: "#b45309", tags: ["type:app", "coffee"] }),
   more("croissant-cup", "split-tab", "Split the Tab", "fld_apps", 2 * DAY, { description: "Quick dinner receipt splitter with tip presets and Venmo links.", canvasColor: "#ecfdf5", canvasDarkColor: "#0f1c17", accentHex: "#10b981", accentSecondaryHex: "#047857", tags: ["type:app", "utility"] }),
   more("croissant-cup", "weekend-vinyl", "Weekend Vinyl", "fld_apps", 4 * DAY, { description: "Crate shelf and random Side-A record picker for Sunday mornings.", canvasColor: "#1e1b4b", canvasDarkColor: "#141232", accentHex: "#fb7185", accentSecondaryHex: "#be123c", tags: ["type:app", "music"] }),

@@ -23,6 +23,11 @@ pictures of the last build.
 - [public](public): files that go out as they are. Agents read [llms.txt](public/llms.txt).
 - [scenes](scenes): the painted slopes, and the script that painted them.
 
+Link to a specific story with its headline word, for example [Games](https://reslope.dev/?demo=games).
+The [Neon Reaper showcase](public/neon-reaper.html) and the sample library both load
+[the same game](app/shared/neon-reaper.html) in a sandbox. The game needs WebGL 2, including
+when Chrome takes the pictures for a build. The home page loads pictures until someone opens a demo.
+
 ## Rules
 
 - **Never draw the app.** Show it with `LiveApp`, which opens it on a click, or with a `Shot`. A lint rule stops SVGs,
