@@ -1,12 +1,11 @@
 /** Send and Get, with two real servers: one stands behind the library on this computer, and the other is the one that a person signs in to. */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { build } from "../build.mjs";
+import { buildWithApi } from "./build.mts";
 import { openApp, type App } from "../parts/open-app.mts";
 import { pretend } from "./local-programs.mts";
 import { startReslope } from "./reslope.mts";
@@ -26,9 +25,7 @@ const asOwner = async (server: Server) => {
 let library: Awaited<ReturnType<typeof asOwner>>, there: Awaited<ReturnType<typeof asOwner>>;
 
 before(async () => {
-  await build();
-  const { status, stderr } = spawnSync(process.execPath, ["run", "build"], { cwd: join(import.meta.dirname, "../../api"), encoding: "utf8" });
-  assert.equal(status, 0, stderr);
+  await buildWithApi();
   [mine, acme] = await Promise.all([startReslope(), startReslope()]);
   [library, there] = await Promise.all([asOwner(mine), asOwner(acme)]);
 });
@@ -443,8 +440,8 @@ it("says on the page of the server that there is a newer version, without a visi
   await until(() => app.ask("run", other, `window.reslopeMoves["${slug}"].unsure`), "The page does not hear that nobody could compare", 15_000);
   acme.answerInstead(null);
   await publish(1, { slug, versionId: id }, there);
-  await app.ask("run", other, "void location.reload()");
-  await pause(500);
+  await app.ask("run", other, "window.beforeReload = true; location.reload()");
+  await until(() => app.ask("run", other, "!window.beforeReload").catch(() => false), "The reader did not reload");
   await line("Newer on Reslope");
 });
 
