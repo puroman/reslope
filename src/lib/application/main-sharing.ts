@@ -38,7 +38,8 @@ export async function GET(request: Request, context: Context): Promise<Response>
     const [facts] = await rbacQuery(
       `SELECT t.name,(SELECT tenant_id FROM users WHERE id=$2) AS viewer_tenant,
          (SELECT COUNT(*) FROM site_shares WHERE site_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>$3)) AS links,
-         (SELECT COUNT(*) FROM role_bindings WHERE resource_site_id=$1) AS members
+         (SELECT COUNT(*) FROM role_bindings WHERE resource_site_id=$1) +
+         (SELECT COUNT(*) FROM app_invitations WHERE site_id=$1 AND (joined_at IS NOT NULL OR expires_at>$3)) AS members
          FROM sites s LEFT JOIN tenants t ON t.id=s.tenant_id WHERE s.id=$1`,
       [site.id, session?.userId ?? null, Date.now()],
     );

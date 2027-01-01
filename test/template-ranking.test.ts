@@ -22,6 +22,7 @@ it.each([
   ["Help me run a help desk for our team", "service-intake"],
   ["Prepare a quarterly business review deck for leadership", "slide-deck"],
   ["Keep track of sales leads", "crm"],
+  ["Fitness competition with friends and private workout logs", "activity-club"],
 ])("ranks a task described as %s", (query, id) => {
   expect(search(query)[0]?.id).toBe(id);
   expect(search(query)[0].matches.length).toBeGreaterThan(0);

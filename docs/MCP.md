@@ -98,6 +98,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Organize | `tags`, `templates`, `folders`, `move`, `set_lifecycle`, `set_official`, `clear_official` |
 | Control access | `get_visibility`, `set_visibility`, `share`, `revoke_share` |
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status` |
+| Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
 
 With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one.

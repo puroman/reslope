@@ -18,19 +18,28 @@ const noticeClass = cn("version-toast fixed bottom-[calc(var(--reader-bottom,--s
   "max-sm:[:root:has(.inline-upload-feedback)_&]:top-[calc(var(--reader-top,--spacing(0))+var(--space-2))] max-sm:[:root:has(.inline-upload-feedback)_&]:bottom-auto");
 
 /** Tells the reader about a new version. Those who edit the artifact get it at once, others when they ask. */
-export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefresh = false, quiet = false }: {
+export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefresh = false, availableVersion, quiet = false }: {
   slug: string;
   versionId: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
   autoRefresh?: boolean;
+  /** A shortcut access check may see a publication before the event stream does. */
+  availableVersion?: string;
   /** The page itself is telling about a version, so one that was applied needs no second notice. */
   quiet?: boolean;
 }) {
   const { t, request, path } = useUi();
   const [fresh, setFresh] = useState<NewVersion & { applied: boolean }>();
+  const [seenVersion, setSeenVersion] = useState<string>();
+  if (availableVersion !== seenVersion) {
+    setSeenVersion(availableVersion);
+    if (availableVersion && availableVersion !== fresh?.id) setFresh({ id: availableVersion, applied: false });
+  }
   const notice = useRef<HTMLDivElement>(null);
   const dismiss = () => setFresh(undefined);
-  const announce = useEffectEvent((version: NewVersion) => setFresh({ ...version, applied: autoRefresh && requestArtifactRefresh(version.id, true) }));
+  const announce = useEffectEvent((version: NewVersion) => {
+    if (version.id !== availableVersion) setFresh({ ...version, applied: autoRefresh && requestArtifactRefresh(version.id, true) });
+  });
   const follow = useEffectEvent(() => followVersions({
     stream: path(`/api/v1/artifacts/${slug}/events?${new URLSearchParams({ version: versionId })}`), shown: versionId, report: version => announce(version),
     latest: async () => {

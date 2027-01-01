@@ -1710,7 +1710,9 @@ test("private shortcuts open the intended reader, recover without disclosing it 
   await page.waitForSelector('::-p-aria([name="Sign in"][role="button"])');
   const login = page.waitForRequest(request => request.url().startsWith(api.apiUrl + "/api/auth/login?"));
   await button("Sign in").click();
-  assert.equal(new URL((await login).url()).searchParams.get("return_to"), new URL(launch).pathname);
+  const signIn = new URL((await login).url());
+  assert.equal(signIn.searchParams.get("return_to"), new URL(launch).pathname);
+  assert.equal(signIn.searchParams.get("guest"), "1", "let invited accounts select their own domain when server policy permits");
   await session("member");
   await page.goto(launch + "?welcome=0");
   await ready("Pricing and plans");

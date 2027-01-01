@@ -6,7 +6,7 @@ import { useState, type ComponentProps } from "react";
 import { loginPath, mountedPath } from "./paths";
 
 /** Signs in, or signs out and in as `another` account, and comes back to this address. */
-export function SignInButton({ another, basename, t, returnTo, ...look }: { another: boolean; basename: string; t: Translator; returnTo?: string }
+export function SignInButton({ another, basename, t, returnTo, guest, ...look }: { another: boolean; basename: string; t: Translator; returnTo?: string; guest?: boolean }
   & Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">) {
   const { path } = useUi();
   const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
@@ -14,7 +14,7 @@ export function SignInButton({ another, basename, t, returnTo, ...look }: { anot
     setStatus("busy");
     try {
       const target = returnTo ?? location.pathname + location.search + location.hash;
-      const href = loginPath(target) + (another ? "&switch_account=1" : "");
+      const href = loginPath(target, guest) + (another ? "&switch_account=1" : "");
       if (another) {
         const logout = await fetch(mountedPath(basename, "/api/v1/auth/logout"), { method: "POST", credentials: "same-origin", cache: "no-store" });
         if (!logout.ok || (await logout.json()).ok !== true) throw new Error("Sign-out failed");

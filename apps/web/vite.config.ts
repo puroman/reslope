@@ -4,13 +4,17 @@ import platformAssets from "./src/platform-assets.json" with { type: "json" };
 import sharp from "sharp";
 import { iconPath, shortcutArtwork, shortcutIcons } from "./src/shortcut-icons.ts";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig } from "vite";
+import { build, defineConfig } from "vite";
 
 export default defineConfig(({ isSsrBuild }) => ({
   base: "./",
   plugins: isSsrBuild ? [] : [tailwindcss(), {
     name: "platform-assets",
     async closeBundle() {
+      // A cold shortcut cannot import chunks from the network. Embed one standalone reader in its worker.
+      await build({ configFile: false, build: { outDir: "dist/client", emptyOutDir: false, lib: {
+        entry: "src/launch-unlock.ts", formats: ["iife"], name: "offlineReader", fileName: () => "launch-unlock.js",
+      } } });
       const root = new URL("../../", import.meta.url);
       const destination = new URL("./dist/client/" + platformAssets.directory + "/", import.meta.url);
       for (const icon of shortcutIcons) for (const size of [192, 512] as const) {

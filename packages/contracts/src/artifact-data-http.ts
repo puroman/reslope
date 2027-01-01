@@ -63,10 +63,10 @@ const dataMutation = z.discriminatedUnion("action", [
 export const dataBatchWrites = z.array(dataMutation).min(1).max(DATA_BATCH_MAX_WRITES);
 
 export const dataPageWriteHeader = "x-artifact-data-page-write";
+const pageMutations = [z.strictObject(mutations.set), z.strictObject(mutations.update), z.strictObject(mutations.delete)] as const;
 export const dataPageWriteRequest = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("set"), path, data: z.unknown() }),
-  z.strictObject({ action: z.literal("update"), path, data: z.unknown() }),
-  z.strictObject({ action: z.literal("delete"), path }),
+  ...pageMutations,
+  z.strictObject({ action: z.literal("batch"), writes: z.array(z.discriminatedUnion("action", pageMutations)).min(1).max(DATA_BATCH_MAX_WRITES) }),
   z.strictObject({ action: z.literal("acquire"), path, data: z.unknown().optional(), ttl_ms: z.number().optional() }),
 ]);
 
@@ -113,3 +113,18 @@ export type ForkDataOptions =
   | { state: "ready"; documents: number; collections: number };
 export type ArtifactDataSnapshots = { generation: number; snapshots: { generation: number; updated_at: number }[] };
 export type ArtifactDataRestore = { generation: number; restored_from: number; updated_at: number };
+
+export const personalDataRequest = z.union([
+  z.strictObject({ action: z.enum(["review", "export"]) }),
+  z.strictObject({ action: z.enum(["share", "withdraw", "delete"]), path, review: z.string().length(64) }),
+  z.strictObject({ action: z.literal("delete_all"), review: z.string().length(64) }),
+]);
+
+type PersonalSummary = { path: string; data: JsonObject };
+export type PersonalRecord = {
+  path: string;
+  review: string;
+  preview: PersonalSummary | null;
+  shared: PersonalSummary | null;
+};
+export type PersonalReview = { records: PersonalRecord[]; review: string; writable: boolean };
