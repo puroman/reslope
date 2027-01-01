@@ -45,8 +45,8 @@ author | Publish into a chosen workspace | POST /api/v1/artifacts | --tenant | r
 author | Keep a folder linked: push, pull, status | GET /api/v1/artifacts/{slug}/export | push, pull, status | -
 author | Recover a publication by its operation key | GET /api/v1/operations/{key} | publish --operation-key | reslope_operation_status
 author | Look up the result of an operation key | GET /api/v1/operations/{key} | uploads operation KEY | reslope_operation_status
-author | List my open uploads | GET /api/v1/uploads | uploads list | -
-author | List my uploads and their failures | GET /api/v1/uploads/jobs | uploads list | -
+author | List my open uploads | GET /api/v1/uploads | uploads list | reslope_upload_list
+author | List my uploads and their failures | GET /api/v1/uploads/jobs | uploads list | reslope_upload_list
 author | See one upload | GET /api/v1/uploads/{versionId} | uploads status ID | reslope_upload_status
 author | Retry a failed upload without sending it again | POST /api/v1/uploads/{versionId}/retry | uploads retry ID | reslope_upload_retry
 author | Cancel an unfinished upload | DELETE /api/v1/uploads/{versionId} | uploads cancel ID | reslope_upload_cancel
@@ -99,6 +99,7 @@ editor | Download a version together with its data | GET /api/v1/artifacts/{slug
 reader | Save the picture of an artifact, to look at it without a browser | GET /api/thumbnails/{slug} | preview --save | -
 reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.png, GET /v/{token}/og-image.png, GET /api/slack/card/{slug} | preview --save --for | -
 reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | open --version-id --print | -
+reader | Get a temporary address that shows one version without signing in | GET /api/v1/artifacts/{slug}/preview-address | preview-url --version-id --binding | reslope_preview_address
 reader | Read through a share link | GET /api/v1/artifacts/{slug}/text | --share-token | reslope_read
 reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | info ADDRESS | -
 reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | -
@@ -281,7 +282,7 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
 - | App protocol for preparing and reopening an OS shortcut in its reader account | GET /api/v1/artifacts/{slug}/launch, GET /api/v1/launch/{id}/{account} | not an ability | -
-- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
+- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions | not an ability | -
 - | Reader protocol for a signed-in person's own data and sharing confirmation | POST /api/v1/artifacts/{slug}/data/personal | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug} | not an ability | -

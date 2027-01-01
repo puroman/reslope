@@ -59,7 +59,7 @@ export async function openExport(request: Request, slug: string, names: (query: 
 
 /**
  * The version an app shows to somebody who may read it only through a link they once wrote through. The app has no token of
- * that link, so its receipt alone decides, as in `authorizePreview`. The preview address takes no bearer either. Only for one file of it.
+ * that link, so its receipt alone decides, as in `authorizePreview`. The preview address refuses a bearer here too. Only for one file of it.
  */
 export async function openReturnVisit(request: Request, slug: string, versionId: string | null): Promise<ExportedVersion | null> {
   // A supplied link must stand on its own.

@@ -91,9 +91,9 @@ The server sends each tool's full description and arguments to the client. In sh
 | To | Tools (without the `reslope_` prefix) |
 | --- | --- |
 | Check the connection and get instructions | `connection`, `guide` |
-| Find and read | `find`, `grep`, `get_artifact`, `read`, `export` |
+| Find and read | `find`, `grep`, `get_artifact`, `read`, `export`, `preview_address` |
 | Publish and change | `publish`, `update`, `edit`, `fork_options`, `fork`, `restore_version`, `delete`, `set_preview` |
-| Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
+| Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_list`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
 | Use and manage the template library | `template_search`, `template_get`, `template_use`, `template_source`, `template_save`, `template_update`, `template_delete` |
 | Organize | `tags`, `templates`, `folders`, `move`, `pins`, `pin`, `unpin`, `set_lifecycle`, `set_official`, `clear_official` |
 | Control access and ownership | `get_visibility`, `set_visibility`, `share`, `revoke_share`, `set_data_copy`, `transfer_ownership` |

@@ -7240,6 +7240,59 @@
           }
         },
         {
+          "name": "reslope_preview_address",
+          "title": "Get a temporary preview address",
+          "description": "Get a temporary address that shows one version of an artifact without cookies or a token, for a web view, a headless browser or a screenshot. Anyone who has the address can open that version until expiresAt, at most 30 minutes, so treat it as a secret: never publish, log or share it. To share an artifact, give its normal url. The address also ends when access, this connection's token or the artifact ends. uses names capabilities that do not work there. To renew it for an open page, pass the returned binding and versionId.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "version_id": {
+                "description": "Exact version. Omit for the one the account would see.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "binding": {
+                "description": "binding from an earlier answer, to renew that address.",
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
           "name": "reslope_export",
           "title": "Export an artifact",
           "description": "Download or back up a remote artifact's original files, including binary assets. Without path, returns a manifest with the version capability declaration, versionId and authenticated ZIP download URL. To retrieve everything using MCP alone, call again for each manifest path with version_id and offset; decode base64 and repeat nextOffset until done. No CLI is required. Use version_id to read an authorized historical snapshot; pin all chunks to the manifest version. With original:true, returns the uploaded archive's name and size with a download URL for the version as it was uploaded; pass version_id and offset to read that archive in chunks. Read the latest version separately before editing. Readers can export any revision they can view. Never put the Bearer token in a URL.",
@@ -9715,6 +9768,38 @@
                 ]
               }
             }
+          }
+        },
+        {
+          "name": "reslope_upload_list",
+          "title": "List my uploads",
+          "description": "List the connected account's uploads when an upload ID was lost or to see what is unfinished. uploads has up to 50 that are still open and not submitted, newest first. jobs has recently submitted packages with their status, result or error and whether retryable. Use versionId as upload_id in upload_status, upload_write, upload_retry, upload_cancel and publish/update. Both expire after six hours.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
           }
         },
         {

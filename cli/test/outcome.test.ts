@@ -126,6 +126,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "grep": { args: ["Tide", "SLUG"], refused: 3, missing: 1 },
   "outline": { args: ["SLUG"], refused: 3, missing: 1 },
   "read": { args: ["SLUG"], refused: 3, missing: 1 },
+  "preview-url": { args: ["SLUG"], refused: 3, missing: 1 },
   "uploads list": { refused: 3, missing: none },
   "uploads status": { args: ["ver_1"], refused: 3, missing: none },
   "uploads retry": { args: ["ver_1"], refused: 3, missing: none },
