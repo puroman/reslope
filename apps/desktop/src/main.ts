@@ -413,7 +413,7 @@ async function start() {
 
   const returned = readFileSync(join(import.meta.dirname, "app/returned.html"), "utf8");
   // Only the calls of the app's own view start it. A server's view can do no more than ask for the screen with the button.
-  const flow = createSignInFlow({
+  const flow = createSignInFlow<InstanceLook>({
     nameOf,
     signIn: { start: async options => {
       const attempt = await signIn.start(options);

@@ -1,5 +1,4 @@
-import { BRAND_COLOR, BRAND_MARK, markColor, type InstanceLook } from "@reslope/client";
-import { instanceStyles } from "@reslope/contracts/look";
+import { BRAND_COLOR, BRAND_MARK, instanceStyles, markColor, type InstanceLook } from "@reslope/client";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { agents, names, type Access, type Agent } from "../agents/names";
 import type { Account, Bridge, Leaving, LibraryFacts, Offer, ReaderAct, Screen, State, Trouble } from "./calls";
@@ -22,7 +21,7 @@ type Fault = Problem | "unsaved" | "empty";
 let state: State = { number: 0, servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null, leaving: Leaving | null = null, asked: Leaving["what"] | undefined;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
-let form: { address: string; problem?: Fault; shown?: string; release?: string; status?: number; busyUntil?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
+let form: { address: string; problem?: Fault; shown?: string; release?: string; status?: number; busyUntil?: number; checking?: boolean; starting?: SigningIn<InstanceLook> } = { address: "" };
 /** The link from the browser that the question, the form or the sign-in on the screen is about, and until when a key or a click was probably meant for something else. */
 let link: Offer | null = null, tooEarly = 0;
 /** A line at the bottom that goes away by itself. */

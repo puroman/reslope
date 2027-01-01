@@ -1,4 +1,3 @@
-import type { InstanceLook } from "@reslope/client";
 import type { Account, Connection } from "@reslope/connections";
 import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@reslope/connections/sign-in";
 
@@ -18,8 +17,8 @@ export interface Target {
 export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | "too-new" | "unsaved" | Exclude<Reason, "invalid-return" | "signed-out">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
-export interface SigningIn {
-  look?: InstanceLook;
+export interface SigningIn<Look = unknown> {
+  look?: Look;
   step: Step;
   name: string;
   address: string;
@@ -37,7 +36,7 @@ export interface SigningIn {
   status?: number;
 }
 
-export interface Host {
+export interface Host<Look = unknown> {
   /** What the app calls a person. */
   nameOf(account?: Account): string | undefined;
   signIn: Pick<SignIn, "start">;
@@ -46,7 +45,7 @@ export interface Host {
   /** How many changes of the list of servers could not be written so far. */
   unsaved(): number;
   /** What the server can do. Fails if it gives no answer, or an error with its `status`. */
-  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "too-new" | "busy"; release?: string; look?: InstanceLook }>;
+  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "too-new" | "busy"; release?: string; look?: Look }>;
   /** Waits for the browser at an address of this computer. `arrive` says whether the return was the right one. */
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
   openBrowser(address: string): void;
@@ -56,7 +55,7 @@ export interface Host {
   /** Runs once the tokens are stored, and opens the person's session. */
   open(connection: Connection, target: Target, added: boolean): Promise<Outcome<AppSession>>;
   /** Shows the server. Never runs for a sign-in that was cancelled. */
-  show(connection: Connection, look?: InstanceLook): Promise<unknown>;
+  show(connection: Connection, look?: Look): Promise<unknown>;
   /** Whether the person of a connection has to sign in to it again. */
   hasEnded(connection: Connection): Promise<boolean>;
   /** Ends a sign-in whose tokens are stored. A server that it added goes too. */
@@ -66,7 +65,7 @@ export interface Host {
 const timeLimit = 10 * 60_000;
 
 /** What the screen says about a failure. */
-function ended(failure: Failure, nameOf: Host["nameOf"], unsaved: boolean): Partial<SigningIn> {
+function ended(failure: Failure, nameOf: Host["nameOf"], unsaved: boolean): Partial<Omit<SigningIn, "look">> {
   const { reason } = failure;
   // The connection was removed while the browser was open, or the server took the sign-in back.
   const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason === "storage" && unsaved ? "unsaved" : reason;
@@ -80,8 +79,8 @@ function stateIn(address: string) {
 }
 
 /** Takes a person through the browser and back, for one server at a time. */
-export function createSignInFlow(host: Host) {
-  interface Run { target: Target; state: SigningIn; browser?: string; close(): void }
+export function createSignInFlow<Look>(host: Host<Look>) {
+  interface Run { target: Target; state: SigningIn<Look>; browser?: string; close(): void }
   let now: Run | null = null;
 
   function stop() {
@@ -93,7 +92,7 @@ export function createSignInFlow(host: Host) {
     stop();
     const { baseUrl, allowInsecureHttp, connectionId, name, address, expected, another } = target;
     const mine: Run = now = { target, state: { step: "starting", name, address, expected, isNew: !connectionId, another }, close() {} };
-    function set(more: Partial<SigningIn>) {
+    function set(more: Partial<SigningIn<Look>>) {
       if (now !== mine) return;
       mine.state = { ...mine.state, ...more };
       host.changed();
@@ -108,7 +107,7 @@ export function createSignInFlow(host: Host) {
     }
 
     const { look } = server;
-    if (look && Object.keys(look).length) set({ look });
+    if (look) set({ look });
     let attempt: Attempt | null = null, accepted = false;
     const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
     async function take(returned: string, answer: (right: boolean) => void) {
