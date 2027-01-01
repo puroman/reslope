@@ -148,13 +148,13 @@
     "./feed/use-feed-view": "./feed/use-feed-view.ts"
   },
   "dependencies": {
-    "@base-ui/react": "1.9.0",
+    "@base-ui/react": "1.10.0",
     "@reslope/contracts": "0.0.0",
     "class-variance-authority": "0.7.1",
     "emoji-picker-react": "^4.22.2",
-    "lucide-react": "1.42.0",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   }
