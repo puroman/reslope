@@ -6,7 +6,9 @@ updates:
     target-branch: dev
     open-pull-requests-limit: 2
     schedule:
-      interval: weekly
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+      timezone: Europe/London
     groups:
       bun-dependencies:
         patterns: ["*"]
@@ -19,7 +21,9 @@ updates:
     target-branch: dev
     open-pull-requests-limit: 2
     schedule:
-      interval: weekly
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+      timezone: Europe/London
     groups:
       actions-dependencies:
         patterns: ["*"]
