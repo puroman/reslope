@@ -285,6 +285,8 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/artifacts/<slug>/data` | Collections, counts, limits and rules |
 | `POST /api/v1/artifacts/<slug>/data/read` | Read or query |
 | `POST /api/v1/artifacts/<slug>/data/write` | Write |
+| `POST /api/v1/artifacts/<slug>/data/runtime` | [See what the app lets you do](ARTIFACT-DATA.md#your-own-records) |
+| `POST /api/v1/artifacts/<slug>/data/personal` | [Manage your own private records](ARTIFACT-DATA.md#your-own-records) |
 | `GET /api/v1/artifacts/<slug>/data/freshness` | When it last changed |
 | `GET /api/v1/artifacts/<slug>/data/export` | SQLite or JSON |
 | `GET /api/v1/artifacts/<slug>/data/snapshots` | Earlier states |
@@ -1575,8 +1577,6 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
-- `POST /api/v1/artifacts/<slug>/data/personal`
-- `POST /api/v1/artifacts/<slug>/data/runtime`
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
 - `POST /api/v1/artifacts/<slug>/permissions`
 - `POST /api/v1/auth/logout`

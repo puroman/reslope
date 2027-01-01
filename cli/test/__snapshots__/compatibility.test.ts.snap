@@ -125,6 +125,8 @@ Commands:
                                    list, approve and disconnect them
   notifications                    Mentions of me, and replies in discussions
                                    that I follow
+  shortcuts                        Personal shortcuts that open an artifact at
+                                   its current version, for one account
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
@@ -1694,23 +1696,25 @@ Options:
 Inspect, write, import, export and restore shared artifact data
 
 Options:
-  -h, --help                                   display help for command
+  -h, --help                                      display help for command
 
 Commands:
-  ls [options] <slug> [collection]             Show visible collections or list documents in a collection
-  get [options] <slug> <path>                  Get a document and its version
-  query [options] <slug> <collection>          Query documents within a collection
-  set [options] <slug> <path> [json]           Create or replace a document
-  import [options] <slug> <collection> <file>  Import JSONL or a JSON array using stable document IDs
-  export [options] <slug>                      Export readable rows as SQLite or one collection as JSON
-  snapshots [options] <slug>                   List retained data generations
-  restore [options] <slug> <generation>        Replace live data with a retained generation
-  update [options] <slug> <path> [json]        Change some fields of a document, or replace a text in one field
-  delete [options] <slug> <path...>            Delete documents: all of them, or none
-  batch [options] <slug> <file>                Write several changes as one: all of them, or none
-  acquire [options] <slug> <path> [json]       Reserve a document for a time, so that others who ask for it are refused
-  profiles [options] <slug> [id...]            Show the people behind the data
-  help [command]                               display help for command",
+  ls [options] <slug> [collection]                Show visible collections or list documents in a collection
+  get [options] <slug> <path>                     Get a document and its version
+  query [options] <slug> <collection>             Query documents within a collection
+  set [options] <slug> <path> [json]              Create or replace a document
+  import [options] <slug> <collection> <file>     Import JSONL or a JSON array using stable document IDs
+  export [options] <slug>                         Export readable rows as SQLite or one collection as JSON
+  snapshots [options] <slug>                      List retained data generations
+  restore [options] <slug> <generation>           Replace live data with a retained generation
+  update [options] <slug> <path> [json]           Change some fields of a document, or replace a text in one field
+  delete [options] <slug> <path...>               Delete documents: all of them, or none
+  batch [options] <slug> <file>                   Write several changes as one: all of them, or none
+  acquire [options] <slug> <path> [json]          Reserve a document for a time, so that others who ask for it are refused
+  profiles [options] <slug> [id...]               Show the people behind the data
+  runtime [options] <slug> <question> [value...]  Ask what an artifact's page lets you do there
+  personal [options] <slug>                       Review, export, share, withdraw or delete your own private records in an app
+  help [command]                                  display help for command",
   "reslope data acquire": "Usage: reslope data acquire [options] <slug> <path> [json]
 
 Reserve a document for a time, so that others who ask for it are refused
@@ -1819,6 +1823,22 @@ Options:
                           for standard input
   -h, --help              display help for command
 In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
+  "reslope data personal": "Usage: reslope data personal [options] <slug>
+
+Review, export, share, withdraw or delete your own private records in an app
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  --export           print the complete records as JSON
+  --share <path>     publish the summary of this record to the people who can
+                     open the app
+  --withdraw <path>  take the summary of this record back
+  --delete <path>    delete this record and its summary
+  --delete-all       delete all your records here and their summaries
+  --dry-run          show what would happen, and send nothing
+  --yes              do it without asking
+  -h, --help         display help for command
+Without an option it lists your records and what sharing would publish. A change is for exactly what it shows: if the record or the app changed meanwhile, nothing happens (exit code 4). Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.",
   "reslope data profiles": "Usage: reslope data profiles [options] <slug> [id...]
 
 Show the people behind the data
@@ -1869,6 +1889,21 @@ Options:
                        "admin")
   --if-generation <n>  current data generation from data snapshots
   -h, --help           display help for command",
+  "reslope data runtime": "Usage: reslope data runtime [options] <slug> <question> [value...]
+
+Ask what an artifact's page lets you do there
+
+Arguments:
+  slug
+  question           what to ask (choices: "permissions", "roles", "metadata",
+                     "me", "can", "profiles", "search", "connector_status")
+  value              for can: read or write, and a path; for profiles: IDs; for
+                     search: a name
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  -h, --help         display help for command
+It answers as the page itself would be answered, for your account. It changes nothing. To run a connector, use connectors run.",
   "reslope data set": "Usage: reslope data set [options] <slug> <path> [json]
 
 Create or replace a document
@@ -2758,6 +2793,36 @@ Options:
   "reslope share": "Usage: reslope share [options] [words...]
 
 Renamed: use access links create
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts": "Usage: reslope shortcuts [options] [command]
+
+Personal shortcuts that open an artifact at its current version, for one account
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  prepare <slug>          Get the artifact ID and the account value to keep in a
+                          shortcut. Neither grants access
+  resolve <id> <account>  Show what a shortcut opens now, after checking your
+                          access again
+  help [command]          display help for command",
+  "reslope shortcuts prepare": "Usage: reslope shortcuts prepare [options] <slug>
+
+Get the artifact ID and the account value to keep in a shortcut. Neither grants
+access
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts resolve": "Usage: reslope shortcuts resolve [options] <id> <account>
+
+Show what a shortcut opens now, after checking your access again
+
+Arguments:
+  id          artifact ID from shortcuts prepare
+  account     account value from shortcuts prepare
 
 Options:
   -h, --help  display help for command",

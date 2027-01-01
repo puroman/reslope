@@ -40,13 +40,15 @@ export async function admitAgent(request: Request) {
   const operator = isAdmin(identity);
   const session = operator ? null : await resolveSession(identity);
   if (!operator && !session) return challenge(request, 401, await refusal(identity));
-  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; original?: unknown; offset?: unknown; operation_key?: unknown } } } | null;
+  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; original?: unknown; offset?: unknown; operation_key?: unknown; action?: unknown } } } | null;
   return (body: Message | Message[]) => {
     const tools = [body].flat().map(message => message?.method === "tools/call" ? message.params : undefined); // A batch gets the same checks as separate calls.
     const scopes = session?.scopes;
     for (const tool of scopes ? tools : []) {
-      // An unkeyed action can only read. The handler independently requires a key and write access for create.
-      const scope = tool?.name === "reslope_action_run" && tool.arguments?.operation_key === undefined
+      // An unkeyed action and these two personal ones can only read. The handlers independently require write access for the rest.
+      const reads = tool?.name === "reslope_action_run" ? tool.arguments?.operation_key === undefined
+        : tool?.name === "reslope_data_personal" && ["review", "export"].includes(String(tool.arguments?.action));
+      const scope = reads
         ? SCOPE_READ : tool && requiredScopeForTool(String(tool.name ?? ""));
       if (scope && !scopes!.includes(scope)) return challenge(request, 403, {
         code: "insufficient_scope", scope, error: `This connection was authorized for reading only; authorize it again with ${scope} to use this tool`,

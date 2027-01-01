@@ -1,4 +1,4 @@
-import { webExemption } from "./web-exemption.mjs";
+import { webExceptions } from "./web-exceptions.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, globSync, readFileSync } from "node:fs";
 
@@ -96,10 +96,6 @@ export function summary(report, today) {
   for (const { operation, issue, expires } of report.exemptions) {
     if (expires <= limit) lines.push("- " + operation + " (#" + issue + ") " + (expires < today ? "expired " : "expires ") + expires);
   }
-  if (report.webExemption?.expires <= limit) {
-    const { issue, expires, routes } = report.webExemption;
-    lines.push("- " + routes.length + " web endpoints (#" + issue + ") " + (expires < today ? "expired " : "expires ") + expires);
-  }
   if (!lines.at(-1)) lines.push("None");
   lines.push("", "### Permanent exceptions", "", report.permanentCount + " listed, pinned at " + (report.permanentLimit ?? "invalid"), "");
   for (const { method, path, operation, category, reason } of report.permanent) {
@@ -122,7 +118,7 @@ async function main() {
   const { default: document } = await import("./migration/openapi.mjs");
   const fragments = new Set(entries.map(e => e.method + " " + e.path));
   const generated = operations("scripts/migration/openapi.mjs", document.paths).filter(e => !fragments.has(e.method + " " + e.path));
-  const all = checkParity([...entries, ...generated], tools, commands, today, pin);
+  const all = checkParity([...entries, ...generated, ...webExceptions], tools, commands, today, pin);
   report.permanent = all.permanent;
   report.permanentCount = all.permanentCount;
   report.includingGenerated = { covered: all.covered, total: all.total, eligible: all.eligible, coverage: all.coverage };
@@ -133,7 +129,6 @@ async function main() {
 }
 
 function print(report, today) {
-  report.webExemption = webExemption;
   for (const { file, operation, reason } of report.failures) {
     console.error("::error file=" + file + ",title=Agent parity::" + (operation + " — " + reason).replaceAll("%", "%25").replaceAll("\n", "%0A").replaceAll("\r", "%0D"));
   }

@@ -1,11 +1,11 @@
-import { webExemption } from "../web-exemption.mjs";
+import { webExceptions } from "../web-exceptions.mjs";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import document from "./openapi.mjs";
-import { operations, validExemption } from "../check-agent-parity.mjs";
+import { operations } from "../check-agent-parity.mjs";
 
 const normalize = path => path.replace(/\{[^}]+\}|:[\w]+/g, "{}");
-const contracts = operations("", document.paths);
+const contracts = [...operations("", document.paths), ...webExceptions];
 const screens = ["/", ...Array.from(readFileSync("apps/web/src/routes.tsx", "utf8").matchAll(/path: "([^"]+)"/g), m => normalize(m[1].replace(/\/\*$/, "")))];
 const artifact = "/api/v1/artifacts/{}";
 // Delegating transports. Validate their callers, or the constrained destination for server-issued addresses.
@@ -44,7 +44,7 @@ function matches(pattern, path) {
   return expected.length === parts.length && expected.every((part, i) => part === parts[i] || (part === "{}" && !!parts[i]));
 }
 
-export function webViolations(tree, today = new Date().toISOString().slice(0, 10)) {
+export function webViolations(tree) {
   const file = tree.fileName, problems = [], values = new Map();
   const client = file.startsWith("packages/client/src/");
   const templates = file === "packages/client/src/templates.ts";
@@ -84,7 +84,6 @@ export function webViolations(tree, today = new Date().toISOString().slice(0, 10
     if (client && !path.startsWith("/")) path = "/" + path;
     if (navigation && (!path || /^(https?:|mailto:)/.test(path) || screens.some(screen => matches(screen, path)))) return;
     if (contracts.some(op => op.method === method && matches(op.path, path))) return;
-    if (validExemption(webExemption, today) && webExemption.routes.some(route => matches(route, method + " " + path))) return;
     fail(node, "No contract for " + method + " " + path);
   }
   // The mobile helper returns a custom app URL or null. Only trust its
@@ -202,8 +201,7 @@ export function webViolations(tree, today = new Date().toISOString().slice(0, 10
     if (ts.isStringLiteralLike(node) && /^\/?api\//.test(node.text) && !ts.isCallExpression(node.parent)) {
       // Endpoint constants passed to UI helpers may never reach a local fetch call.
       const path = "/" + node.text.replace(/^\//, "").split(/[?#]/)[0];
-      if (!path.endsWith("/") && !contracts.some(op => matches(op.path, path)) &&
-          !(validExemption(webExemption, today) && webExemption.routes.some(route => matches(route.split(" ")[1], path)))) {
+      if (!path.endsWith("/") && !contracts.some(op => matches(op.path, path))) {
         fail(node, "Undeclared API path " + path);
       }
     }

@@ -20,6 +20,7 @@ import { ApiError, NOT_ADMITTED, PackageError, refusedToken, tokenEnded, Reslope
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
 import { importData, parseImport, parseJson } from "./data-import.js";
+import { personalData } from "./data-personal.js";
 import { dataWriting, documentArgument } from "./data-write.js";
 import { count, when } from "./admin-shared.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
@@ -1522,6 +1523,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   commentWriting(s);
   sharedData(s);
   dataWriting(s);
+  personalData(s);
   uploading(s);
   signIns(s);
   notifying(s);

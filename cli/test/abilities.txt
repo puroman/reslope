@@ -217,6 +217,8 @@ signed-in person | Run a named artifact action | POST /api/v1/artifacts/{slug}/a
 reader | List collections, limits and rules | GET /api/v1/artifacts/{slug}/data | data ls | reslope_data_read
 reader | Get, list and query documents | POST /api/v1/artifacts/{slug}/data/read | data get, data query | reslope_data_read
 reader | Look up the people behind the data | POST /api/v1/artifacts/{slug}/data/read | data profiles | reslope_data_read
+reader | See what an app lets me do there, and who its people are | POST /api/v1/artifacts/{slug}/data/runtime | data runtime | reslope_data_runtime
+signed-in person | Review, export, share, withdraw or delete my own private records in an app | POST /api/v1/artifacts/{slug}/data/personal | data personal --export --share --withdraw --delete --delete-all --yes --dry-run | reslope_data_personal
 writer | Create or replace a document | POST /api/v1/artifacts/{slug}/data/write | data set | reslope_data_write
 writer | Update some fields, or replace text in a field | POST /api/v1/artifacts/{slug}/data/write | data update --field --old --new | reslope_data_write
 writer | Delete a document | POST /api/v1/artifacts/{slug}/data/write | data delete --yes --dry-run | reslope_data_write
@@ -285,8 +287,7 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
 - | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, POST /api/v1/artifacts/{slug}/permissions | not an ability | -
-- | Reader protocol for a signed-in person's own data and sharing confirmation | POST /api/v1/artifacts/{slug}/data/personal | not an ability | -
-- | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
+- | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug} | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -
 - | Documents for agents: the same text as reslope skill | GET /AGENTS.md, GET /llms.txt | not an ability | -

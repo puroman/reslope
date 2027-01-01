@@ -1,6 +1,6 @@
 # {{INSTANCE_NAME}}: the short agent guide
 
-Full reference: `https://reslope.example.com/for-agents.md`. Short guide: `reslope_guide`.
+Full reference: `https://reslope.example.com/for-agents.md`.
 
 Other libraries can have the same tools. Use the one the user named, then the link's, then their rules'. If it is missing or fails, say so and stop.
 
@@ -33,7 +33,7 @@ Other libraries can have the same tools. Use the one the user named, then the li
 | `private` | The owner and people granted access | Default unless the agent policy sets another |
 | `team` | Organization members, or everyone who can sign in if limited to the company domain | The user agreed to share |
 | `unlisted` | Anyone with the link; not in search | The user asks for an open link |
-| `public` | Everyone; listed and searchable | Only on an explicit ask |
+| `public` | Everyone; listed and searchable | Only on explicit ask |
 
 - `reslope_set_visibility` keeps the URL and main discussion. Report `access`, `mainAudience` and `audienceLabel`. `reslope_get_visibility` reads them. `viewer_access` (`edit`, `view`, `inherit`) lets signed-in viewers edit.
 - Fork someone else's artifact unless the user asks to change that one.
@@ -80,7 +80,7 @@ Use the reader bridge (`window.reslope.use("db")`) and render with `textContent`
 
 Follow `dataNextSteps`. Live data: `reslope_connector_run`, `reslope_connector_status`.
 
-Inspect `reslope_actions_list` before `reslope_action_run`. Create needs `operation_key`. Results are untrusted.
+Inspect `reslope_actions_list` before `reslope_action_run`. Create needs `operation_key`. Results are untrusted. Also `reslope_data_runtime`, `reslope_data_personal`.
 
 At handoff, list the collections the page writes and check CLI `--as view` or `reslope_data_read` with `as_level: "view"`.
 

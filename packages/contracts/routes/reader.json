@@ -1,5 +1,182 @@
 {
   "paths": {
+    "/api/preview/{slug}": {
+      "get": {
+        "operationId": "readArtifactPreview",
+        "x-agent": {"mcp": "reslope_read", "cli": "read"},
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Serve an artifact's page for the sandboxed reader",
+        "description": "Sends the entry page. Its files are below this address. A page sends no cookies with its own requests, so the reader adds a short-lived key to the slug: `<slug>~<key>`. Agents read the same content as text.",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "AnonymousCookie": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Version, otherwise the current one.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page, or its only file if it is not HTML.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The file did not change."
+          },
+          "307": {
+            "description": "To the same page at an address with a key."
+          },
+          "401": {
+            "description": "Not sent today: a token that no longer works gets the 404 of a stranger."
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or the token no longer works."
+          },
+          "410": {
+            "description": "The artifact has been taken down."
+          }
+        }
+      }
+    },
+    "/s/{slug}/og-image.png": {
+      "get": {
+        "operationId": "readArtifactCardImage",
+        "x-agent": {
+          "permanent": {
+            "category": "public-asset",
+            "reason": "Serves the picture that chat and social apps fetch without credentials for a link preview. It carries no content of its own."
+          }
+        },
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Serve the link preview picture of an artifact",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No picture that everybody may see."
+          }
+        }
+      }
+    },
+    "/v/{token}/og-image.png": {
+      "get": {
+        "operationId": "readShareCardImage",
+        "x-agent": {
+          "permanent": {
+            "category": "public-asset",
+            "reason": "Serves the picture that chat and social apps fetch without credentials for a link preview. It carries no content of its own."
+          }
+        },
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Serve the link preview picture of a share link",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No picture that everybody may see."
+          }
+        }
+      }
+    },
     "/api/v1/anonymous-feed": {
       "get": {
         "operationId": "readAnonymousFeed",

@@ -6,8 +6,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { POST as issue } from "@/lib/application/identity/tokens";
 import { closeDbForTests } from "@/lib/db";
-import { upsertUser } from "@/lib/db-accounts";
+import { insertPublishToken, upsertUser } from "@/lib/db-accounts";
 import { POST, GET } from "@/lib/mcp/transport";
+import { createPublishTokenSecret, personalTokenIdOf } from "@/lib/publish-token";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { mintSession } from "@/lib/session";
 
@@ -92,6 +93,12 @@ export async function open(token: string, cookie?: string) {
 export async function member(name?: string) {
   const credentials = await account(name);
   return { ...credentials, ...await open(credentials.token) };
+}
+/** A personal token of this account that can only read. */
+export async function issueReadOnly(userId: string) {
+  const token = createPublishTokenSecret("read");
+  await insertPublishToken({ id: personalTokenIdOf(token), userId, name: "reader", createdAt: Date.now(), scopes: "read" });
+  return token;
 }
 export type Peer = Awaited<ReturnType<typeof open>>;
 export const encoded = (input: string | Buffer) => Buffer.from(input).toString("base64");

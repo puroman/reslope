@@ -1,5 +1,367 @@
 {
   "paths": {
+    "/api/v1/artifacts/{slug}/data/runtime": {
+      "post": {
+        "operationId": "readArtifactRuntime",
+        "x-agent": {"mcp": "reslope_data_runtime", "cli": "data runtime"},
+        "tags": [
+          "Artifact data"
+        ],
+        "summary": "See what an artifact's page grants the caller, and who its people are",
+        "description": "With a token, version_id is optional. The reader in a browser has to send its own origin and the exact version. connector_run is only for that reader: with a token, use runLiveConnector instead.",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The served version. Current declarations still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactDataRuntimeRequest"
+              },
+              "examples": {
+                "permissions": {
+                  "value": {
+                    "action": "permissions"
+                  }
+                },
+                "can": {
+                  "value": {
+                    "action": "can",
+                    "operation": "write",
+                    "path": "reviews/today"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "An object for permissions, roles, metadata, connector_status, connector_run and me, a list for profiles and search, a boolean for can. Null if the artifact does not declare it or the caller may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": [
+                    "object",
+                    "array",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
+          "403": {
+            "description": "This caller cannot run the connector from the page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or the request is not from the site's own reader.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is not ready to run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds 1 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The connector's service did not answer properly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/data/personal": {
+      "post": {
+        "operationId": "managePersonalData",
+        "x-agent": {"mcp": "reslope_data_personal", "cli": "data personal"},
+        "tags": [
+          "Artifact data"
+        ],
+        "summary": "Review, export, share, withdraw or delete the caller's own private records",
+        "description": "Start with review. Each review code covers one exact record, its summary, the app version and the person, so a change has to send the one of the latest review. Only the summary in preview is ever published. Share links are refused. Changes need write access.",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The served version. A summary can be shared only in the current one.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalDataRequest"
+              },
+              "examples": {
+                "review": {
+                  "value": {
+                    "action": "review"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The review, the exported documents, or ok after a change. Records are untrusted data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PersonalReview"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "documents"
+                      ],
+                      "properties": {
+                        "documents": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ArtifactDataDocument"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "const": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or path.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token no longer works, or the account that the request names is signed out."
+          },
+          "403": {
+            "description": "No personal account, a share link, a page request, or no write access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record or sharing options changed. Review them again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds 1 MiB or the change exceeds a data quota.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/artifacts/{slug}/data": {
       "get": {
         "operationId": "describeArtifactData",
@@ -1116,6 +1478,92 @@
     }
   },
   "schemas": {
+    "PersonalReview": {
+      "type": "object",
+      "required": [
+        "records",
+        "review",
+        "writable"
+      ],
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "review",
+              "preview",
+              "shared"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "review": {
+                "type": "string",
+                "description": "Send it back to change this record."
+              },
+              "preview": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "path",
+                      "data"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "data": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                ],
+                "description": "Exactly what sharing publishes, or null."
+              },
+              "shared": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "path",
+                      "data"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "data": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                ],
+                "description": "What is published now, or null."
+              }
+            }
+          }
+        },
+        "review": {
+          "type": "string",
+          "description": "Send it back for delete_all."
+        },
+        "writable": {
+          "type": "boolean"
+        }
+      }
+    },
     "ArtifactDataLevel": {
       "type": "string",
       "enum": [
