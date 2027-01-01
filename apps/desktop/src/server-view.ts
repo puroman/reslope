@@ -19,7 +19,7 @@ interface Host {
   colors(): string;
   shortcut(input: unknown, active: () => boolean): Promise<Placement>;
   /** Called with null when the page can be shown. */
-  onTrouble(trouble: Trouble | null): void;
+  onTrouble(trouble: Trouble | null, status?: number): void;
   /** The sidebar, the theme, the colour or the reader has changed. */
   onPage(): void;
   /** The page gives the keyboard back to the strip, to the button of what closed last. */
@@ -56,7 +56,7 @@ interface Host {
   agents?(): void;
 }
 
-export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
+export type SessionState = "ready" | { status?: number } | Exclude<Trouble, "loading" | "ended">;
 
 export interface ServerView {
   baseUrl: string;
@@ -172,10 +172,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   let whole = false;
   /** The steps Back and Forward that wait for a page, added up. */
   let steps = 0;
-  const set = (next: Trouble | null) => {
-    if (next === trouble) return;
+  const set = (next: Trouble | null, status?: number) => {
+    if (next === trouble && next !== "down") return;
     trouble = next;
-    onTrouble(next);
+    onTrouble(next, status);
   };
   const show = () => {
     if (!drawn || !answered) return;
@@ -190,7 +190,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     }
     answered = false;
     turn++;
-    set(result);
+    if (typeof result === "object") set("down", result.status);
+    else set(result);
   }
   /** The session cookie after the last check, and until when the app does not check it again. */
   let sure = { cookie: "", until: 0 };
@@ -218,7 +219,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     const mine = turn, result = await check();
     if (!asksWho || !whole || !result || result === "ready") return result !== "signed-out";
     // The page stays when it gets no answer. Without a connection it says so itself. A page that has loaded meanwhile has asked for itself.
-    if (result !== "down" && mine === turn) settle(result);
+    if (result !== "down" && typeof result !== "object" && mine === turn) settle(result);
     return false;
   }
   let told = "", read: string | undefined;
