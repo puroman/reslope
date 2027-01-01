@@ -15,6 +15,7 @@ import { Initial } from "@/screens/comment-parts";
 import { useInbox, type Row } from "@/screens/inbox";
 import { List } from "@/screens/list";
 import { noticePage, wordsOf } from "@/screens/mail";
+import { seen } from "@/theme";
 
 const nothing = { title: t("Nothing new"), text: t("Mentions and replies appear here.") };
 

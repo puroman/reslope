@@ -17,7 +17,7 @@ export const FolderRow = memo(function FolderRow({ folder, first, last, onPress,
     <View className={rowClass({ first, last })}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${many}`} onPress={() => onPress(folder)}
         className="flex-1 flex-row items-center gap-3 py-2 active:opacity-60 android:py-2.5">
-        <View className="size-10 items-center justify-center rounded-lg bg-bg-active android:rounded-xl"><Icon name="collections" size={22} color="text-secondary" /></View>
+        <View className="size-10 items-center justify-center rounded-lg bg-bg-active android:rounded-xl"><Icon name="collections" size={24} color="text-secondary" /></View>
         <View className="flex-1">
           <Text numberOfLines={2} className="text-base/5.25 font-medium text-foreground">{name}</Text>
           <Text className="text-sm/4.75 text-muted-foreground">{many}</Text>
@@ -32,7 +32,7 @@ function PinButton({ name, pinned, onPin }: Pick<Props, "pinned" | "onPin"> & { 
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={pinned ? t("Unpin {name} from sidebar", { name }) : t("Pin {name} to sidebar", { name })}
       aria-selected={pinned} onPress={onPin} className="size-12 items-center justify-center rounded-full active:bg-bg-active">
-      <Icon name={pinned ? "pin-off" : "pin"} size={21} color={pinned ? "accent-text" : "muted-foreground"} />
+      <Icon name={pinned ? "pin-off" : "pin"} size={20} color={pinned ? "accent-text" : "muted-foreground"} />
     </Pressable>
   );
 }
@@ -60,7 +60,7 @@ export const FolderCard = memo(function FolderCard({ folder, onPress, pinned, on
   }, [readArtifacts, library, id, count, asks, round]);
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${many}`} onPress={() => onPress(folder)} className="active:opacity-70">
+      <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${many}`} onPress={() => onPress(folder)} className="active:opacity-60">
         <View style={{ aspectRatio: 16 / 9.4 }}>
           {lie.slice(3 - sheets).map((style, place) => {
             const artifact = count ? shown[sheets - 1 - place] : undefined;
