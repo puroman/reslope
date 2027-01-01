@@ -69,6 +69,17 @@ Keep the token in your private settings, never in a repository or a chat. Tokens
 
 It takes the address from `--base`, then `RESLOPE_URL`, then the CLI's saved settings, and the token from `RESLOPE_TOKEN`, then a saved `reslope login`. Without them it lists the tools it was built with and each call explains how to sign in. It does not read files from paths. To publish a local folder, `reslope publish` is simpler.
 
+### Several servers
+
+You can connect more than one Reslope, for example your own and your company's. They offer the same tools, so help the agent choose:
+
+- **Give each connection its own name** in the client, such as `home` and `acme`, and each server its own `RESLOPE_INSTANCE_DISPLAY_NAME`.
+- **Say what belongs where** in the rules your agent always reads, such as `AGENTS.md` or `CLAUDE.md`: "Acme work goes to acme, everything else to home. If the right one is not connected, stop and tell me."
+
+Every server gives its name and address when it connects and at the start of each tool that can change something. It tells the agent to use the library you named, then the one in a link, then the one your rules choose, and never to replace a missing one with another.
+
+Wherever a tool asks for a `slug`, the address of the artifact works too. A `version` in the address counts unless the call names one. An address on another server is refused with the code `other_server` before anything is read or changed.
+
 ### Use it in a Claude scheduled task
 
 An owner of a Claude Team or Enterprise organization can add the `/mcp` address as an [organization connector](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Each member then connects their own Reslope account and selects the connector in the task's settings. A task that updates a page should read its current version first and pass it as `expected_version`.
@@ -181,7 +192,7 @@ Administrators can change the last three with `reslope admin config set`.
 
 ### Your rules for agents
 
-`RESLOPE_AGENT_POLICY` holds up to 1,500 characters of your own rules, for example "Offer to share pages the team can use. Give the team access by default." The server adds it to its instructions, the guide and `/for-agents.md`.
+`RESLOPE_AGENT_POLICY` holds up to 1,500 characters of your own rules, for example "Offer to share pages the team can use. Give the team access by default." The server adds it to its instructions, the guide and `/for-agents.md`. People may have other libraries connected, so say which work belongs in yours.
 
 ### Claude auto-connect
 
