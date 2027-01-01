@@ -46,7 +46,7 @@ const defaults = {}, palettes = {
   ios: new WeakMap<InstanceLook, ReturnType<typeof phonePalette>>(),
   android: new WeakMap<InstanceLook, ReturnType<typeof phonePalette>>(),
 };
-let applied: InstanceLook = defaults;
+let applied: InstanceLook = defaults, owner = 0;
 function apply(look: InstanceLook = defaults) {
   if (applied === look) return;
   const system = Platform.OS === "ios" ? "ios" : "android";
@@ -62,10 +62,16 @@ export function useLibraryLook(library?: Library) {
   const { accounts } = useData(), focused = useIsFocused();
   const look = library && accounts.looks?.get(library.baseUrl);
   useLayoutEffect(() => {
-    if (focused) apply(look);
+    if (!focused) return;
+    owner++;
+    apply(look);
   }, [focused, look]);
   useLayoutEffect(() => {
-    if (focused) return () => apply();
+    // The next screen of the same server takes over at once. Without this the whole palette would change twice.
+    if (focused) return () => {
+      const mine = owner;
+      queueMicrotask(() => { if (owner === mine) apply(); });
+    };
   }, [focused]);
 }
 
