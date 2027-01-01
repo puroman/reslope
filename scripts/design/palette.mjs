@@ -409,7 +409,7 @@ const phoneText = {
 };
 const nativeRadii = { sm: -4, md: -2, lg: 0, xl: 4, "2xl": 8 };
 /** The corners that only the phone apps have, by what they are on. */
-const phoneRadii = { file: 10, logo: 13, field: 14, note: 18, group: 20, "3xl": 24, bubble: 25, panel: 26, bar: 28 };
+const phoneRadii = { file: 10, field: 14, note: 18, group: 20, "3xl": 24, bubble: 25, panel: 26, bar: 28 };
 /** React Native takes one family, not a list. These are the names of each system's own fonts. Android has none for sans:
     there React Native draws a named family in regular or bold only, and text without a family is Roboto in every weight. */
 const nativeFonts = { ios: { sans: "system-ui", mono: "ui-monospace" }, android: { mono: "monospace" } };
@@ -419,14 +419,14 @@ const phoneColors = modes => ({
   light: { "accent-text": { L: .48, C: Math.min(.12, modes.light.brand.C * .86), H: modes.light.brand.H }, sheet: modes.light.card, grouped: hexToOklch("#f2f2f6"), tone: modes.light.popover },
   dark: { "accent-text": modes.dark.brand, sheet: modes.dark.card, grouped: modes.dark.muted, tone: modes.dark.popover },
 });
-/** Colors that nobody reads text by a theme on: the white behind a page's picture and what is drawn over one, the app's own mark, the glass over
+/** Colors that nobody reads text by a theme on: the white behind a page's picture and what is drawn over one, the glass over
     a dark page, the drawer's two ends, and the mark around a place in an artifact, which has no dark mode. */
 const phoneFixed = modes => {
   const both = { paper: white, ink: black, "on-light": zinc[900], glass: { ...hexToOklch("#1c1c1e"), A: .702 }, mark: modes.light.ring };
   const ends = (near, far, solid) => Object.fromEntries(Object.entries({ near, far, solid }).map(([name, [hex, A]]) => [`drawer-${name}`, { ...hexToOklch(hex), A }]));
   return {
-    light: { ...both, logo: zinc[900], ...ends(["#dcdede", .788], ["#f9fbfb", .439], ["#f5f6f6", .937]) },
-    dark: { ...both, logo: zinc[800], ...ends(["#101112", .851], ["#090a0b", .529], ["#131415", .937]) },
+    light: { ...both, ...ends(["#dcdede", .788], ["#f9fbfb", .439], ["#f5f6f6", .937]) },
+    dark: { ...both, ...ends(["#101112", .851], ["#090a0b", .529], ["#131415", .937]) },
   };
 };
 /** Android's own surfaces. The quietest text is a little stronger here, to reach WCAG AA on them. */
