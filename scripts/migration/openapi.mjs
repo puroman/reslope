@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../packages/contracts/", import.meta.url));
 const document = {
   openapi: "3.1.0",
-  info: { title: "Reslope API", version: "0.6.0" },
+  info: { title: "Reslope API", version: "0.6.1" },
   paths: { ...templatePaths },
   components: { schemas: { ...templateSchemas }, securitySchemes: {} },
 };
