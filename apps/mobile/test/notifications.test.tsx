@@ -421,7 +421,9 @@ describe("the notifications", () => {
     await swipe("a");
     assert.match(text(), /team didn’t mark it as read/);
     says.marks = 200;
-    await act(async () => { cardActions[rows()[0]!]!.choose("Mark as read"); await settled(); });
+    const row = rows().find(label => label?.includes("Text of a"));
+    assert.ok(row);
+    await act(async () => { cardActions[row]!.choose("Mark as read"); await settled(); });
     assert.deepEqual([unreadOnes(), phone.went], [[], []]);
   });
 

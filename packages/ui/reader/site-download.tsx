@@ -10,7 +10,7 @@ import { downloadSite } from "./download";
 import { call } from "./site-data";
 
 /* The look of the design dialog. This one stays native: it opens above a side panel and has to stay on top of it. */
-const dialogClass = cn("m-auto w-[min(27.5rem,calc(100vw-2rem))] rounded-2xl border border-border bg-popover p-0 text-base/6 text-popover-foreground backdrop:bg-(--color-scrim) sm:text-sm/5",
+const dialogClass = cn("m-auto w-[min(--spacing(110),calc(100vw_-_--spacing(8)))] rounded-2xl border border-border bg-popover p-0 text-base/6 text-popover-foreground backdrop:bg-(--color-scrim) sm:text-sm/5",
   "shadow-[0_32px_72px_-24px_--theme(--color-black/42%),0_4px_14px_-4px_--theme(--color-black/10%)]",
   "dark:shadow-[0_32px_72px_-24px_--theme(--color-black/100%),0_4px_14px_-4px_--theme(--color-black/60%)]");
 const labelClass = "grid gap-1.5 text-note font-medium text-(--color-text-secondary) sm:text-xs/4";

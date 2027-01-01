@@ -31,10 +31,10 @@ const buttonVariants = cva([
 ], {
   variants: {
     size: {
-      xs: "min-h-7 gap-1 rounded-md px-[7px] text-note sm:min-h-6 sm:text-xs/4",
-      sm: "min-h-8 gap-1.5 px-[9px] sm:min-h-7",
-      md: "min-h-9 gap-2 px-[11px] sm:min-h-8",
-      lg: "min-h-10 gap-2 px-[13px] sm:min-h-9",
+      xs: "min-h-7 gap-1 rounded-md px-(--control-pad-xs) text-note sm:min-h-6 sm:text-xs/4",
+      sm: "min-h-8 gap-1.5 px-(--control-pad-sm) sm:min-h-7",
+      md: "min-h-9 gap-2 px-(--control-pad-md) sm:min-h-8",
+      lg: "min-h-10 gap-2 px-(--control-pad-lg) sm:min-h-9",
     },
     variant: {
       primary: "bg-primary text-primary-foreground shadow-xs not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] hover:bg-primary/90 active:shadow-none active:inset-shadow-[0_1px_--theme(--color-black/12%)]",

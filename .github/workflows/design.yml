@@ -1,0 +1,67 @@
+name: Design
+# What keeps every screen on the design system. Quick, and apart from check.yml, so that it also runs while that one is off.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: design-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  E2E_CHROME: /usr/bin/google-chrome
+  E2E_CHROME_NO_SANDBOX: 1
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check:tokens
+      - run: bun run lint
+      - run: bun --bun vitest run test/design-lint.test.ts test/design-catalogue.test.ts
+      - run: bun test ./apps/desktop/test/style.test.mts
+      - run: bun test ./test/theme.test.mts
+        working-directory: apps/mobile
+  components:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # The pictures were taken with this Chrome. Another one places the letters differently. Change it together with the pictures.
+      - run: echo "E2E_CHROME=$(bunx @puppeteer/browsers install chrome-headless-shell@159.0.8154.112 --path "$RUNNER_TEMP/chrome" --format '{{path}}')" >> "$GITHUB_ENV"
+      - run: bun run check:gallery
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery
+          path: test-results/gallery
+          if-no-files-found: ignore
+  panels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd apps/web build
+      - run: bun test --timeout 120000 ./apps/web/test/contrast.test.mts
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # People react with emoji in the pictures of the app.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-color-emoji
+      - run: bun run --cwd apps/mobile types && bun node_modules/typescript-compiler/bin/tsc -p website/app/phone
+      - run: bun run website
+      - run: bun run check:website
+      # The folder that gets published, to look at.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website
+          path: website/dist
+          include-hidden-files: true

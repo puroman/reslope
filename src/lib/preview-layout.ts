@@ -1,3 +1,4 @@
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { config } from "@/lib/config";
 import { PREVIEW_HTML_CSP, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from "@/lib/thumbnails";
 
@@ -31,7 +32,7 @@ var keys=Object.keys(lines).map(Number).sort(function(a,b){return a-b;}),widths=
 if(keys.length>1&&widths[widths.length-1]<0.25*Math.max.apply(null,widths))add("large text wraps onto a stray short line: "+label);}
 for(var a=el;a&&a!==document.body&&a!==document.documentElement;a=a.parentElement){
 var as=getComputedStyle(a),clips=/hidden|clip/.test(as.overflow+as.overflowX+as.overflowY),
-boxed=as.backgroundColor!=="rgba(0, 0, 0, 0)"||as.backgroundImage!=="none"||parseFloat(as.borderTopWidth)>0;
+boxed=as.backgroundColor!==${JSON.stringify(tokens.clearPixel)}||as.backgroundImage!=="none"||parseFloat(as.borderTopWidth)>0;
 if(!clips&&!boxed)continue;
 var ar=a.getBoundingClientRect();if(ar.width>=W-1&&ar.height>=H-1)break;
 if(box.left<ar.left-1||box.right>ar.right+1||box.top<ar.top-1||box.bottom>ar.bottom+1)add("text "+(clips?"is clipped":"spills out of its box")+": "+label);
