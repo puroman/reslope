@@ -1,6 +1,6 @@
 // Signs in to a real Reslope server. The test plays the person and the system browser.
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { build } from "../build.mjs";
+import { buildWithApi } from "./build.mts";
 import { startReslope } from "./reslope.mts";
 import { listen } from "./server.mts";
 import { quietElectron } from "../parts/quiet-electron.mts";
@@ -136,9 +136,7 @@ async function checked() {
 }
 
 before(async () => {
-  await build();
-  const { status, stderr } = spawnSync(process.execPath, ["run", "build"], { cwd: join(import.meta.dirname, "../../api"), encoding: "utf8" });
-  assert.equal(status, 0, stderr);
+  await buildWithApi();
   server = await startReslope();
 });
 afterEach(() => assert.deepEqual(faults.splice(0), []));

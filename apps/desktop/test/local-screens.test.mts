@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { build } from "../build.mjs";
+import { buildDesktop } from "./build.mts";
 import { openApp, type App } from "../parts/open-app.mts";
 import { pretend, release } from "./local-programs.mts";
 import { answerApi, listen, pathOf, sendJson } from "./server.mts";
@@ -17,7 +17,7 @@ let profile = "", parts = "", address = "", app: App;
 const set = (file: string, text = "") => writeFileSync(join(parts, file), text), unset = (file: string) => rmSync(join(parts, file));
 
 before(async () => {
-  await build();
+  await buildDesktop();
   address = await listen(team);
 });
 after(() => { team.closeAllConnections(); team.close(); });
