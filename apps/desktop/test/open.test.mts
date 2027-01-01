@@ -1807,6 +1807,8 @@ it("asks again for an icon with each account and after a sign-out, and takes not
   await press("Sign out");
   await until(() => run(0, `document.body.innerText.includes("Signed out of")`), "It does not sign out");
   await acme.ask("/artifacts/" + icon.slug, { method: "DELETE" });
+  // Signing out of one account must leave the other account’s cache alone.
+  assert.deepEqual([await picture(colleague.view, icon), askedFor(acme, icon)], [red, [200, 200]]);
   await signInAgain(acme);
   await go(acme, "/");
   assert.deepEqual([await picture(acme.view, icon), askedFor(acme, icon)], ["nothing", [200, 200, 404]]);
