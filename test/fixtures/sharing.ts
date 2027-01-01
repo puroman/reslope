@@ -1,3 +1,4 @@
+import { __resetStorageForTests } from "@/lib/storage";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ export function isolatedSharing(env: Record<string, string> = {}) {
     return async () => {
       vi.restoreAllMocks();
       await closeDbForTests();
+      __resetStorageForTests();
       vi.unstubAllEnvs();
       __resetRateLimitForTests();
       rmSync(directory, { force: true, recursive: true });
