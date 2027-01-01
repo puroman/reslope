@@ -95,6 +95,11 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* What lies on a layer that lets presses through: see through() in shims/react-native.tsx. */
+  [data-through] > * {
+    pointer-events: auto;
+  }
+
   .rn-text {
     display: inline;
     box-sizing: border-box;
