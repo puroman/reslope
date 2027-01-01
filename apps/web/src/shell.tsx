@@ -18,6 +18,7 @@ import { AdministrationPage } from "./administration-page";
 import { AccountLanding, AccountPage } from "./account-page";
 import { AgentPage } from "./agent-page";
 import { PageProgress } from "./page-progress";
+import { AppAlertDelivery } from "./app-alert-controls";
 import { PageToasts } from "./page-toasts";
 import { Collection } from "./collection";
 import { ForgetUnavailableVisit } from "./recent-directory";
@@ -111,6 +112,7 @@ function Screen({ data }: { data: ShellPage }) {
       <a className="skip-link" href="#main">{t("Skip to content")}</a>
       <PageProgress />
       <PageToasts />
+      {artifact?.uses?.includes("alerts") && <AppAlertDelivery artifact={artifact} />}
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
       {(error || recovery) && ofArtifact && <BackFromStrip basePath={basePath} />}
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}

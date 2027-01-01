@@ -36,3 +36,8 @@ export function viewerEditSql(user: string, environment: "edit" | "view") {
 }
 
 export const publicDiscoverySql = `COALESCE(s.visibility, 'public') = 'public' AND s.taken_down_at IS NULL AND ${mainSharingActiveSql}`;
+
+/** A named role or accepted invitation, never just a visit through an independent link. */
+export const collaboratorSql = (user: string) => `(EXISTS (SELECT 1 FROM authorization_site_members c
+  WHERE c.site_id=s.id AND c.subject_type<>'everyone' AND c.user_id=${user})
+  OR EXISTS (SELECT 1 FROM app_members am WHERE am.site_id=s.id AND am.user_id=${user}))`;

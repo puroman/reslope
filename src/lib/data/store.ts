@@ -18,6 +18,7 @@ import {
 } from "./engine";
 import { exportDataSqlite } from "./export";
 import { scheduleDataRetention } from "./retention";
+import { personalLinks } from "./personal-snapshot";
 import { restoreSnapshot } from "./restore-snapshot";
 import { openImmutableSnapshot, readSnapshotMetadata, retainedSnapshots, sha256, SnapshotCache } from "./snapshot";
 import { applyRequests, prepareRequest, type DataWriteRequest, type DataWriteResult, type PreparedRequest } from "./write-snapshot";
@@ -129,6 +130,18 @@ export class ArtifactDataStore {
     });
   }
 
+  personalData(siteId: string, viewerId: string) {
+    const prefix = `data/users/${viewerId}/`;
+    return this.#read(siteId, (engine, pointer, db) => {
+      const links = personalLinks(db);
+      const sources = Array.from(engine.documents(path => path.startsWith(prefix)), document => {
+        const target = links?.target(document.path);
+        return { document, shared: target ? engine.get(target) : null };
+      });
+      return { sources, generation: pointer?.generation ?? 0 };
+    });
+  }
+
   exportCollection(siteId: string, collection: string, canRead: (path: string) => boolean) {
     return this.#read(siteId, (engine, pointer) => ({
       collection, generation: pointer?.generation ?? 0, documents: [...engine.documents(canRead, collection)],
@@ -140,18 +153,24 @@ export class ArtifactDataStore {
   }
 
   describeCopy(siteId: string, canRead: (path: string) => boolean) {
-    return this.#read(siteId, (engine, pointer) => ({
-      sourceKey: pointer?.objectKey ?? null,
-      collections: engine.describe({ canRead }).collections,
-    }));
+    return this.#read(siteId, (engine, pointer, db) => {
+      const links = personalLinks(db);
+      return {
+        sourceKey: pointer?.objectKey ?? null,
+        collections: engine.describe({ canRead: path => canRead(path) && !links?.protected(path) }).collections,
+      };
+    });
   }
 
   async stageCopy(sourceId: string, siteId: string, canRead: (path: string) => boolean) {
-    const { sourceKey, writes } = await this.#read(sourceId, (engine, pointer) => ({
-      sourceKey: pointer?.objectKey ?? null,
-      writes: Array.from(engine.documents(canRead), ({ path, data }) =>
-        prepareDocumentBatch([{ action: "set", path, data }])[0]),
-    }));
+    const { sourceKey, writes } = await this.#read(sourceId, (engine, pointer, db) => {
+      const links = personalLinks(db);
+      return {
+        sourceKey: pointer?.objectKey ?? null,
+        writes: Array.from(engine.documents(path => canRead(path) && !links?.protected(path)), ({ path, data }) =>
+          prepareDocumentBatch([{ action: "set", path, data }])[0]),
+      };
+    });
     if (!writes.length) return { sourceKey, snapshot: null };
 
     const workDir = mkdtempSync(path.join(tmpdir(), "artifact-data-fork-"));
@@ -317,7 +336,24 @@ export class ArtifactDataStore {
   }
 
   async write(siteId: string, input: DataWriteRequest): Promise<DataWriteResult> {
-    const request = prepareRequest(input);
+    return this.#enqueue(siteId, prepareRequest(input), input);
+  }
+
+  async changePersonal(siteId: string, input: {
+    updatedBy: string; ifGeneration: number; authorizeCommit: () => Promise<void>;
+    change: { action: "share"; source: string; path: string; data: unknown } | { action: "withdraw"; path: string }
+      | { action: "delete"; paths: string[] };
+  }) {
+    const { change, updatedBy } = input;
+    // The server selects these paths from one generation. A whole journal can exceed the public batch limit.
+    const writes = change.action === "delete"
+      ? change.paths.map(path => prepareDocumentBatch([{ action: "delete", path }])[0])
+      : prepareDocumentBatch([change.action === "withdraw" ? { action: "delete", path: change.path }
+        : { action: "set", path: change.path, data: change.data }]);
+    return this.#enqueue(siteId, { writes, updatedBy, personal: change }, input);
+  }
+
+  #enqueue(siteId: string, request: PreparedRequest, input: Pick<DataWriteRequest, "authorizeCommit" | "ifGeneration">): Promise<DataWriteResult> {
     return new Promise((resolve, reject) => {
       const entry = {
         request, resolve, reject, ifGeneration: input.ifGeneration, authorizeCommit: input.authorizeCommit,

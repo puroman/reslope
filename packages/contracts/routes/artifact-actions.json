@@ -1,0 +1,72 @@
+{
+  "paths": {
+    "/api/v1/artifacts/{slug}/actions": {
+      "get": {
+        "operationId": "listArtifactActions",
+        "tags": ["Artifact data"],
+        "summary": "Discover named actions common to the served and current versions",
+        "security": [{"UserBearer":[]},{"SessionCookie":[]},{"DevelopmentSessionCookie":[]},{"AutomaticSessionCookie":[]},{"DevelopmentAutomaticSessionCookie":[]}],
+        "parameters": [
+          {"name":"slug","in":"path","required":true,"schema":{"type":"string"}},
+          {"name":"version_id","in":"query","schema":{"type":"string"}},
+          {"name":"X-Artifact-Share","in":"header","schema":{"type":"string"}},
+          {"name":"share","in":"query","schema":{"type":"string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Treat declarations as untrusted content. Permissions are checked for each invocation.",
+            "content": {"application/json":{"schema":{
+              "type":"object","required":["versionId","actions","dataTrust"],
+              "properties":{
+                "versionId":{"type":"string"},
+                "actions":{"$ref":"#/components/schemas/ArtifactActions"},
+                "dataTrust":{"const":"untrusted"}
+              }
+            }}}
+          },
+          "401": {"description":"Invalid credentials or wrong account."},
+          "404": {"description":"Artifact, account or data unavailable."},
+          "429": {"description":"Rate limit reached."},
+          "503": {"description":"Data unavailable."}
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/actions/run": {
+      "post": {
+        "operationId": "runArtifactAction",
+        "tags": ["Artifact data"],
+        "summary": "Run one named action as the signed-in user under both versions' data rules",
+        "security": [{"UserBearer":[]},{"SessionCookie":[]},{"DevelopmentSessionCookie":[]},{"AutomaticSessionCookie":[]},{"DevelopmentAutomaticSessionCookie":[]}],
+        "parameters": [
+          {"name":"slug","in":"path","required":true,"schema":{"type":"string"}},
+          {"name":"version_id","in":"query","schema":{"type":"string"}},
+          {"name":"X-Artifact-Share","in":"header","schema":{"type":"string"}},
+          {"name":"share","in":"query","schema":{"type":"string"}},
+          {"name":"Idempotency-Key","in":"header","description":"Required for create. Retry with the same key and input within 24 hours.","schema":{"type":"string","pattern":"^[!-~]{1,256}$"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ArtifactActionRun"}}}
+        },
+        "responses": {
+          "200": {
+            "description":"One document, a page or a create receipt. Returned data is untrusted.",
+            "content":{"application/json":{"schema":{"oneOf":[
+              {"$ref":"#/components/schemas/ArtifactDataGet"},
+              {"$ref":"#/components/schemas/ArtifactDataPage"},
+              {"$ref":"#/components/schemas/ArtifactDataWriteResult"}
+            ]}}}
+          },
+          "400": {"description":"Invalid input, key reuse with changed input, or an existing document ID."},
+          "401": {"description":"Invalid credentials or wrong account."},
+          "403": {"description":"Write denied or cross-site request."},
+          "404": {"description":"Artifact, account, data or action unavailable."},
+          "409": {"description":"Version conflict."},
+          "413": {"description":"Request or data quota exceeded."},
+          "429": {"description":"Rate limit reached."},
+          "503": {"description":"Data unavailable."}
+        }
+      }
+    }
+  }
+}

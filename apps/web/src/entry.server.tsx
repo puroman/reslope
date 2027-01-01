@@ -26,6 +26,7 @@ const manifest = JSON.parse(readFileSync(new URL(".vite/manifest.json", clientDi
   assets?: string[];
 }>;
 const entry = manifest["src/entry.client.tsx"];
+const offlineWorker = launchWorker(readFileSync(new URL("launch-unlock.js", clientDir), "utf8"));
 const assetTypes: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -175,7 +176,7 @@ export function createWebHandler({
             return new Response(null, { status: 303, headers: responseHeaders });
           }
         }
-        if (localPath === "/launch/offline.js") return send(200, "text/javascript; charset=utf-8", launchWorker);
+        if (localPath === "/launch/offline.js") return send(200, "text/javascript; charset=utf-8", offlineWorker);
         const suffix = "/manifest.webmanifest";
         if (localPath.endsWith(suffix)) {
           url.pathname = path.slice(0, -suffix.length);
@@ -250,7 +251,7 @@ export function createWebHandler({
         if (page.share.kind === "read") {
           responseHeaders.delete("X-Frame-Options");
           responseHeaders.delete("Content-Security-Policy");
-        } else if (page.share.kind === "login" || page.share.kind === "passcode") {
+        } else if (page.share.kind === "login" || page.share.kind === "passcode" || page.share.kind === "invitation" || page.share.kind === "forbidden") {
           responseHeaders.set("X-Frame-Options", "DENY");
           responseHeaders.set("Content-Security-Policy", "frame-ancestors 'none'");
           if (page.share.kind === "passcode") responseHeaders.set("Referrer-Policy", "same-origin");

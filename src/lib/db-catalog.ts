@@ -5,7 +5,7 @@ import { clockSql, rbacQuery } from "./db";
 import { discoveryStatusSql, lifecycleRankSql } from "./discovery-status";
 import type { Row } from "./metadata-model";
 import { listedSharingSql } from "./sharing/listing";
-import { sharingJoin, teamReadableSql, publicDiscoverySql, viewerEditSql } from "./sharing-sql";
+import { collaboratorSql, sharingJoin, teamReadableSql, publicDiscoverySql, viewerEditSql } from "./sharing-sql";
 import { listPinnedSlugs } from "./user-pins";
 
 const live = `s.current_version_id IS NOT NULL AND s.deleted_at IS NULL AND
@@ -13,8 +13,7 @@ const live = `s.current_version_id IS NOT NULL AND s.deleted_at IS NULL AND
 const owner = `(s.owner_id=$1 AND EXISTS (SELECT 1 FROM users u JOIN authorization_tenant_members m ON u.id=m.user_id
   WHERE u.disabled_at IS NULL AND u.id=$1 AND m.tenant_id=s.tenant_id))`;
 const collaborator = (joined = false) => `(s.owner_id IS DISTINCT FROM $1 AND
-  (${teamReadableSql("$1", joined)} OR EXISTS (SELECT 1 FROM authorization_site_members a
-    WHERE a.user_id=$1 AND a.site_id=s.id AND a.subject_type<>'everyone')))`;
+  (${teamReadableSql("$1", joined)} OR ${collaboratorSql("$1")}))`;
 const member = `(${owner} OR ${collaborator()})`;
 const accessiblePin = `(${member} OR (${publicDiscoverySql}))`;
 const pinned = "EXISTS (SELECT 1 FROM user_site_pins p WHERE p.user_id=$1 AND p.site_id=s.id)";

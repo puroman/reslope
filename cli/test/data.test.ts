@@ -200,3 +200,18 @@ it("writes JSON exports as JSON and refuses failed, mislabeled and pre-existing 
     await expect(readFile(missing)).rejects.toMatchObject({ code: "ENOENT" });
   }
 });
+
+it("lists named actions and forwards a JSON input and operation key", async () => {
+  const requests: unknown[] = [];
+  const send: typeof fetch = async (url, opts) => {
+    requests.push([String(url), new Headers(opts?.headers).get("Idempotency-Key"), opts?.body && JSON.parse(String(opts.body))]);
+    return Response.json(opts?.body ? { generation: 1, writes: [] } : { actions: {} });
+  };
+  for (const args of [["ls", "log"], ["run", "log", "logWorkout", "--input", '{"id":"a"}', "--operation-key", "workout-1"]]) {
+    const code = await run(["--base", base, "--json", "actions", ...args], { out() {}, err() {}, stdin: async () => "" },
+      (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: send }));
+    expect(code).toBe(0);
+  }
+  const url = base + "/api/v1/artifacts/log/actions";
+  expect(requests).toEqual([[url, null, undefined], [url + "/run", "workout-1", { name: "logWorkout", input: { id: "a" } }]]);
+});

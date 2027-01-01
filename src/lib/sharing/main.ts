@@ -184,6 +184,7 @@ export async function changeMainLink(q: RbacQuery, site: Site, change: MainLinkC
   } else if (change.action === "stop") {
     await q("DELETE FROM role_bindings WHERE resource_site_id=$1", [site.id]);
     await revokeLinks(q, site.id, context.now);
+    await q("DELETE FROM app_invitations WHERE site_id=$1", [site.id]);
     await setMainLink(q, site, CLOSED, MANUAL, context);
   } else if (change.action === "follow") {
     if (!site.ownerId) throw new SharingRuleError("Account-owned documents are required");

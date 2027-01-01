@@ -1,11 +1,17 @@
 import { dataRuntimeRequest, runtimePublishRequest } from "@reslope/contracts/artifact-data-http";
-import { dataRuntimeProtocol, downloadLimits, validateDownload, type RuntimeAction, type RuntimeCapability, type RuntimeReply, type RuntimeResult, type RuntimeRpcError } from "@reslope/contracts/artifact-data-runtime";
+import { dataRuntimeProtocol, downloadLimits, validateDownload, type AlertRequest, type AlertStatus, type RuntimeAction, type RuntimeCapability, type RuntimeReply, type RuntimeResult, type RuntimeRpcError } from "@reslope/contracts/artifact-data-runtime";
 import { commentComposerTargetSchema, type CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { z } from "zod";
-import { accessLost, downloadErrors, errors, record, writeError, writeRequest, writeResult, type Fields, type SiteReply } from "./messages";
+import { accessLost, downloadErrors, errors, record, writeError, writeRequest, writeResult, type Fields, type SiteReply, type WriteTarget } from "./messages";
 import type { Task, TaskList } from "./tasks";
 
+const alertId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const alertRequest = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("status") }),
+  z.strictObject({ action: z.literal("cancel"), id: alertId }),
+  z.strictObject({ action: z.literal("schedule"), id: alertId, kind: z.enum(["rest", "group", "reminder"]), at: z.int().positive() }),
+]);
 const composerRequest = z.strictObject({ target: commentComposerTargetSchema.optional() });
 const { writeTimeoutMs, connectorTimeoutMs } = dataRuntimeProtocol;
 
@@ -14,6 +20,8 @@ export type SiteRequest = {
   path: string; signal: AbortSignal; body?: string; timeoutMs?: number; write?: { key: string; binding: string };
   /** Discovery needs only the status and headers. */
   headersOnly?: boolean;
+  /** Recheck the current version before sending a locally stored operation. */
+  current?: boolean;
   /** The failures whose body the caller reads. Any other failure is reported as soon as its headers arrive. */
   explained?: (status: number) => boolean;
 };
@@ -21,13 +29,15 @@ export type SiteRequest = {
 type Outcome = { answer?: Extract<RuntimeReply, { id: number }> extends infer Reply ? Omit<Reply, "id"> : never; refused?: SiteReply };
 
 type Calls = {
+  offlineChecks?: Set<string>;
   tasks: TaskList;
   site: (request: SiteRequest) => Promise<SiteReply | null>;
   send: (message: RuntimeReply) => void;
   refused: (reply: SiteReply) => void;
   /** The page is still shown and has not lost its access. */
   live: () => boolean;
-  showWrite: (path: string, collection: string) => Promise<void>;
+  showWrite: (targets: WriteTarget[]) => Promise<void>;
+  saveBatch?: (key: string, body: string) => Promise<RuntimeRpcError | undefined>;
   staleBinding: (binding: string) => void;
   published: () => void;
   newKey: () => string;
@@ -35,6 +45,7 @@ type Calls = {
   save: (data: Blob, filename: string) => void | Promise<boolean>;
   /** The signal says that the page no longer waits. */
   commentComposer?: { readonly current: ((target: CommentComposerTarget | undefined, signal: AbortSignal) => boolean | Promise<boolean>) | null };
+  alerts?: (input: AlertRequest, signal: AbortSignal) => Promise<AlertStatus | boolean>;
   confirmDownload?: ConfirmRuntimeDownload;
 };
 
@@ -42,6 +53,7 @@ type Calls = {
 export function pageCalls(host: Calls) {
   const { tasks, site, send } = host;
   let download: Task | undefined;
+  const changingAlerts = new Map<string, { id: number; task: Task }>();
   const fail = (id: number, error: RuntimeRpcError) => send({ id, error });
 
   async function run(id: number, kind: Task["kind"], work: (task: Task) => Promise<Outcome>) {
@@ -70,6 +82,7 @@ export function pageCalls(host: Calls) {
   function offered(data: Fields) {
     const grants = { ...data };
     if (!host.commentComposer?.current) delete grants.comments;
+    if (!host.alerts) delete grants.alerts;
     if (!host.confirmDownload) delete grants.downloads;
     return grants;
   }
@@ -84,6 +97,9 @@ export function pageCalls(host: Calls) {
       }
       if (reply && accessLost(reply)) return { refused: reply };
       if (reply?.status !== 200) return { answer: { error: errors.unavailable } };
+      if (input.action === "can" && input.operation === "write" && host.offlineChecks && host.offlineChecks.size < 8 && reply.data === true) {
+        host.offlineChecks.add(input.path);
+      }
       const data = input.action === "permissions" && record(reply.data) ? offered(reply.data) : reply.data;
       return { answer: { result: name ? record(data) && data[name] === "granted" : data as RuntimeResult } };
     });
@@ -103,20 +119,24 @@ export function pageCalls(host: Calls) {
       if (tasks.full()) { fail(id, errors.limit); return; }
       const write = writeRequest(params);
       if (write.error) { fail(id, write.error); return; }
-      const { action, path, collection, body } = write;
+      const { action, targets, body } = write;
       void run(id, "data", async ({ signal }) => {
+        if (action === "batch" && write.operationKey && host.saveBatch) {
+          const error = await host.saveBatch(write.operationKey, body);
+          return { answer: error ? { error } : { result: true } };
+        }
         // The key lets the server recognise the second attempt as the same write.
-        const attempt = { path: "/write", body, signal, write: { key: host.newKey(), binding }, explained: (status: number) => status === 403 };
+        const attempt = { path: "/write", body, signal, write: { key: write.operationKey ?? host.newKey(), binding }, explained: (status: number) => status === 403 };
         let reply = await site(attempt);
         if ((!reply || reply.status >= 500) && !signal.aborted) reply = await site(attempt);
         if (signal.aborted) return {};
-        const result = writeResult(action, path, reply);
+        const result = writeResult(action, targets, reply);
         if (result === undefined) {
           const error = writeError(reply);
           if (error.data?.refreshBinding) host.staleBinding(binding);
           return { answer: { error }, refused: reply && accessLost(reply) && reply.status !== 403 ? reply : undefined };
         }
-        if (result === true || result.acquired) await host.showWrite(path, collection);
+        if (result === true || result.acquired) await host.showWrite(targets);
         return { answer: { result } };
       });
     },
@@ -135,6 +155,26 @@ export function pageCalls(host: Calls) {
         if (typeof code !== "string" || typeof error !== "string") return { answer: { error: errors.unavailable } };
         return { answer: { error: { code: -32000, message: error, data: { code } } } };
       }).then(host.published);
+    },
+
+    alert(id: number, params: unknown) {
+      const { alerts } = host;
+      if (!alerts) { fail(id, errors.unavailable); return; }
+      const input = alertRequest.safeParse(params);
+      if (!input.success) { fail(id, errors.invalid); return; }
+      void run(id, "runtime", task => {
+        // A slow permission check must never recreate a timer the app just cancelled or replaced.
+        if (input.data.action !== "status") {
+          const key = input.data.id, earlier = changingAlerts.get(key);
+          if (earlier) {
+            earlier.task.finish();
+            send({ id: earlier.id, result: false });
+          }
+          changingAlerts.set(key, { id, task });
+          task.signal.addEventListener("abort", () => changingAlerts.delete(key), { once: true });
+        }
+        return whenGranted("alerts", task, async () => ({ answer: { result: await alerts(input.data, task.signal) } }));
+      });
     },
 
     compose(id: number, params: unknown) {

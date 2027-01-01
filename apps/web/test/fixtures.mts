@@ -445,6 +445,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const requestedVersion = url.searchParams.get("version");
       let kind = "gone";
       if (token === "share-passcode") kind = admitted ? "read" : "passcode";
+      if (token === "app-invite") return response.end(JSON.stringify({ kind: "invitation", title: "Field club", inviter: "Lee",
+        accountId: "member", account: "maya@example.test", joined: false }));
       if (token === "share-login") kind = actor ? "read" : "login";
       if (token === "share-forbidden") kind = "forbidden";
       if (publicCard) kind = "read";
@@ -771,6 +773,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     /** Gives the artifact of the reader fixture other metadata, such as a status. */
     changeLaunch(state: typeof launchState, wait?: Promise<void>) { launchState = state; launchWait = wait; },
     changeReader(change: Record<string, unknown>) { readerChange = change; },
+    advanceReaderVersion() { readerVersions[0].id = "ver-next"; },
     /** Changes what the address of the reader fixture's page answers. */
     changePreview(answer?: PreviewAnswer) { previewAnswer = answer; },
     /** From now on nobody may read what the notifications are about. */

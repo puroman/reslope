@@ -1,5 +1,5 @@
 import type { RuntimeReply } from "@reslope/contracts/artifact-data-runtime";
-import { accessLost, backoff, errors, readResult, type ReadRequest, type SiteReply } from "./messages";
+import { accessLost, backoff, errors, readResult, type ReadRequest, type SiteReply, type WriteTarget } from "./messages";
 import type { Task } from "./tasks";
 
 const maxRefreshes = 4;
@@ -103,10 +103,10 @@ export function dataReads({ load, send, refused, idle }: Reads) {
       refreshNext();
     },
     /** Shows a write in the page's own snapshots before the write reports back, unless that takes too long. */
-    async showWrite(path: string, collection: string) {
+    async showWrite(targets: WriteTarget[]) {
       const shown: Promise<void>[] = [];
       for (const subscription of subscriptions.values()) {
-        if (subscription.read.path !== (subscription.read.action === "get" ? path : collection)) continue;
+        if (!targets.some(({ path, collection }) => subscription.read.path === (subscription.read.action === "get" ? path : collection))) continue;
         queue.add(subscription);
         shown.push(new Promise(resolve => subscription.waiting.add(resolve)));
       }

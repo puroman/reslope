@@ -10,6 +10,7 @@ import { RouterProvider } from "react-router/dom";
 import { DocumentContext, type DocumentState } from "./document";
 import { repeatEarlyPress } from "./early-press";
 import { localeFor } from "./i18n";
+import { savedCopy } from "./launch-copy";
 import { keepLibrary } from "./keep-library";
 import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
 import { routes } from "./routes";
@@ -48,7 +49,13 @@ const router = createBrowserRouter(routes(keepLibrary(async (request, page) => {
       errorStatus ??= 401;
       throw new Error("Missing web route data");
     }
-    return await response.json() as ShellPage;
+    const result = await response.json() as ShellPage;
+    // Finish disabling local access before the denial can be displayed. A
+    // reload straight from that screen may already be offline.
+    if (page === "launch" && result.page === "launch" && result.result.state === "denied") {
+      await savedCopy(location.origin + new URL(request.url).pathname, "disable").catch(() => {});
+    }
+    return result;
   } catch (error) {
     if (request.signal.aborted) throw error;
     if (page === "launch" && initial?.page === "launch") return { ...initial, result: { state: "offline" } } satisfies ShellPage;

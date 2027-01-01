@@ -54,13 +54,27 @@ The app that shows `index.html` has three things to do.
 
 ## Install an artifact
 
+After joining an app, open it from **Shared**. The first time you use a control, edit a field or save data, **Keep this app handy** offers **Pin** for your library and **Create shortcut** for this device. You can pin it and then create a shortcut. Dismiss the invitation to hide it for this account and app in this browser. Both actions remain in **More**.
+
+A web shortcut opens the app with one floating button. Tap **Show artifact actions** for **Back to library** or **Exit full screen**. On returning from a screen lock, the shortcut hides the app while it checks access. If the same account still has access, the running page can resume. A different account or a revoked grant cannot resume the running page.
+
+While you work in a joined or data-enabled app, publishing another version leaves the running page in place. Finish saving before choosing **Refresh to view**, or dismiss the notice and reopen the app later for the latest version. This holds the page in memory. A reload or a browser that discards the tab still needs the app to restore its saved draft.
+
 Sign in, open the menu on an artifact card or **More** in the reader, and choose **Create shortcut**. Check the preview and continue to the launch page. Install from that page so the icon opens the artifact directly.
 
 - On iPhone or iPad, use Safari → Share → Add to Home Screen. Choose **Open as Web App** when available. In Safari on Mac, choose **Add to Dock**.
 - In Chrome or Edge, use **Install** when offered or the browser's install menu. Browser and device policy determine whether you can install the site, create a link or just save a bookmark. A bookmark opens the URL in a browser tab.
 - Each artifact and account has a distinct web app identity on its original server and mount path. The manifest keeps a generic name and includes only bundled artwork. If you opted into a custom name, enter it when the browser lets you rename the shortcut. Some browsers keep the default.
 
-A new standalone app may ask you to sign in separately. Use the account that created the shortcut. If another account is open, access has changed or the device is offline, the launch page asks you to reconnect or retry. It does not cache the artifact. Remove the icon or uninstall the web app to remove the shortcut. The artifact and sidebar pin stay as they were.
+A new standalone app may ask you to sign in separately. Use the account that created the shortcut. By default, access requires a connection and the launch page keeps no copy. Remove the icon or uninstall the web app to remove the shortcut. The artifact and sidebar pin stay as they were.
+
+### Open a single-file app offline
+
+In **Finish in your browser**, choose **Enable offline access** on a trusted device. Enter a unique passphrase of at least 12 characters, choose **Save offline copy** and wait for confirmation. Open that shortcut in the same browser profile. A separate installed browser profile needs its own copy. HTTPS or loopback, a service worker, IndexedDB and WebCrypto are required. The saved HTML is limited to 4 MiB. Apps that depend on external files or live data may have limited functionality.
+
+When the network is unreachable, **Unlock offline** opens the saved version. For example, Activity Club can resume a workout and save it pending sync. Hiding the offline page locks it. Reconnect with the original account and choose **Unlock and sync**. The app has its own encrypted drafts, separate from the regular reader. Only keyed batches can sync. **Continue without offline work** leaves those edits locked.
+
+An offline device cannot detect a remote revocation until it reconnects. A local account change or a denied launch disables offline opening. With access restored, unlock online to recover pending work. To replace the saved version or passphrase, sync first, reopen the shortcut online, choose **Remove offline copy**, confirm deletion and create the shortcut again. Removing the icon alone can leave browser data behind. Losing the passphrase, clearing site data or browser eviction can permanently lose unsynced work.
 
 See [browser verification steps](test/shortcuts.md) for an isolated test with two artifacts.
 
