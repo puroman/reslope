@@ -409,7 +409,12 @@ async function start() {
     },
     show: async connection => {
       // The sign-out can have failed to clear it. Only now is nobody writing there who would lose something.
-      if (cleanUp.get(connection.id) === "sign-out") await forgetWork(connection.id).catch(() => {});
+      if (cleanUp.get(connection.id) === "sign-out") {
+        await forgetWork(connection.id).catch(() => {});
+        // The renderer can reuse decoded images even after the session cache was cleared.
+        const contents = views.get(connection.id)?.view.webContents;
+        if (contents && !contents.isDestroyed()) await endPage(contents);
+      }
       // Not earlier, because a sign-in that does not work out leaves the person signed out.
       await cleanUp.done(connection.id, "sign-out", "undo");
       views.get(connection.id)?.reload();
@@ -1008,17 +1013,19 @@ async function start() {
 
   /** Does what the clean-up list says about a connection. Once the tokens are gone, a sign-out asks the server nothing more. */
   async function finish(id: string, ending: Ending) {
-    await (ending === "remove" ? forget(id) : endSignIn(id));
+    await (ending === "remove" ? forget(id) : endSignIn(id, ending));
     if (ending !== "sign-out") await cleanUp.done(id, ending);
   }
 
   /** On the server, which is asked once, and here in any case, also if the keychain does not open. */
-  async function endSignIn(id: string) {
+  async function endSignIn(id: string, ending: "sign-out" | "undo") {
     await requests.signOut(id);
     await secrets.remove(id);
     const stored = session.fromPartition(partition({ id }, true));
     await stored.clearStorageData({ storages: ["cookies"] });
     await stored.cookies.flushStore();
+    // This account reuses its partition. Immutable icons can outlive the cookies.
+    if (ending === "sign-out") await stored.clearCache();
   }
 
   /**

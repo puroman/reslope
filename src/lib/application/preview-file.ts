@@ -16,7 +16,7 @@ const { readerBindingParam } = dataRuntimeProtocol;
 const VERSION = "__artifact_version", SHARE = "__artifact_share", IMAGE = "__artifact_image", RASTER = "?__artifact_raster=1";
 /** Controls that say who reads what. They end at the redirect to an address with a key. */
 const IDENTITY = [VERSION, SHARE, IMAGE, readerBindingParam], ENTRY_IDENTITY = ["v", "share", "t", "comment-image", "thumb"];
-const DISPLAY = ["__artifact_listing", "__artifact_thumb", "__artifact_download"];
+const DISPLAY = ["__artifact_inline", "__artifact_listing", "__artifact_thumb", "__artifact_download"];
 const PAGE_DESTINATIONS = ["document", "iframe", "frame", "object", "embed"];
 
 /** Drops our own parameters and keeps the artifact's exactly as they were written. */
@@ -76,7 +76,7 @@ async function open(request: Request, segment: string, path: string[]): Promise<
   const file = await servePreviewFile(slug, path, {
     versionId: access.versionId, root, reader, image: image || linked, download, thumbnail, raster,
     listing: on("__artifact_listing"),
-    navigation: PAGE_DESTINATIONS.includes(destination),
+    navigation: PAGE_DESTINATIONS.includes(destination), inlinePdf: on("__artifact_inline"),
     gallery: !thumbnail && on("__artifact_gallery") && Boolean(access.sessionId),
     forApp: access.forApp,
     readerBinding: thumbnail || download ? undefined : access.readerBinding,

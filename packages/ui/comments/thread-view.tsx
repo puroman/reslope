@@ -78,7 +78,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
   const remember = useNextRow(".comment-conversation", "[data-message-id]", busy);
 
   return <article className="comment-conversation comment-thread">
-    {thread.anchor.kind !== "document" && actions.locate
+    {thread.anchor.kind !== "document" && thread.anchor.kind !== "pdf" && actions.locate
       ? <Pressable className={cn(passageClass, "pointer-coarse:py-1")} title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>
         {/* The button itself must not cut off its touch area. */}
         <span className="block truncate">{passage}</span></Pressable>

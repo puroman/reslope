@@ -157,7 +157,6 @@
   @media (hover: none) and (pointer: coarse) {
     :where(#main):has(.fs-viewer[data-floating]) { width: 100%; margin: 0; }
     .fs-viewer[data-floating] { position: relative; width: 100%; height: 100lvh; }
-    /* A slide is as high as the frame, so there the frame ends where the controls begin. */
-    .fs-viewer[data-floating]:is([data-slideshow], [data-bar]) { height: 100dvh; }
+    .fs-viewer[data-floating][data-bar] { height: 100dvh; }
   }
 }

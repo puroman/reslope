@@ -10,7 +10,7 @@ import { listen } from "./server.mts";
 export interface Call { method: string; path: string; query: string; headers: IncomingHttpHeaders; status?: number; cookies: string[]; body: string; at: number }
 
 export async function startReslope() {
-  /** What reached the server, with its answers. `strays` asked for something else than the API and the parts of the PDF viewer. */
+  /** What reached the server, with its answers. `strays` asked for something else than the API. */
   const calls: Call[] = [], strays: string[] = [];
   /** Answers a request in place of the server. */
   let instead: ((path: string, response: ServerResponse, request: IncomingMessage) => boolean) | null = null;
@@ -18,7 +18,7 @@ export async function startReslope() {
   let slow: { path: string; ms: number } | null = null;
   const gateway = createServer(async (request, response) => {
     const url = request.url!, [path, query = ""] = url.split("?");
-    if (!/^\/(api|oauth|\.well-known|vendor\/pdfjs)\//.test(path) || path === "/oauth/authorize") {
+    if (!/^\/(api|oauth|\.well-known)\//.test(path) || path === "/oauth/authorize") {
       strays.push(url);
       return response.writeHead(503).end();
     }

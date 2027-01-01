@@ -10,8 +10,8 @@ This guide groups projects by the work they support. The [package inventory](doc
 | Agent and terminal clients | Model Context Protocol TypeScript SDK and client, Commander.js |
 | Desktop app | Electron, with Chromium and Node.js |
 | Storage | PostgreSQL, node-postgres, SQLite, AWS SDK for JavaScript and Git |
-| Documents | Mozilla PDF.js, Adobe CMaps, PDFium, Foxit and Liberation fonts, JBIG2, OpenJPEG and qcms |
-| Images and archives | sharp, libvips, @napi-rs/canvas, Skia, libarchive and fflate |
+| Documents | PDFium via @hyzyla/pdfium for server-side search |
+| Images and archives | sharp, libvips, libarchive and fflate |
 | Hosting and document conversion | Docker, Compose, Debian, Alpine Linux, Caddy, Gotenberg, Chromium and LibreOffice |
 | Optional analytics | PostHog JavaScript and Node.js clients |
 | Build and quality checks | GNU Make, Bash, TypeScript, DefinitelyTyped, Vite, Vitest, Puppeteer, jsdom, fake-indexeddb, ESLint, typescript-eslint, React Hooks ESLint plugin, Stylelint, stylelint-declaration-strict-value and color-name |

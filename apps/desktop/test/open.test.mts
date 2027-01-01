@@ -1,12 +1,11 @@
 /** Every kind of artifact opens inside the app, from wherever a person opens it. With two real servers that the person is signed in to. */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { build } from "../build.mjs";
+import { buildWithApi } from "./build.mts";
 import { openApp, type App } from "../parts/open-app.mts";
 import { contrast } from "../src/app/tint.ts";
 import { pretend } from "./local-programs.mts";
@@ -45,9 +44,7 @@ async function comment({ ask }: Pick<Place, "ask">, slug: string, versionId: str
 }
 
 before(async () => {
-  await build();
-  const { status, stderr } = spawnSync(process.execPath, ["run", "build"], { cwd: join(import.meta.dirname, "../../api"), encoding: "utf8" });
-  assert.equal(status, 0, stderr);
+  await buildWithApi();
   [acme, north] = await Promise.all([place(), place()]);
 });
 after(async () => { await Promise.all([acme?.server.stop(), north?.server.stop()]); });
@@ -526,6 +523,9 @@ it("asks which account opens the link, and takes the one that the page names", a
   assert.deepEqual([await front(), await app.ask("address", view)], [view, acme.server.address + "/"]);
 });
 
+// A link temporarily blocks the primary button so a press meant for another window cannot accept it.
+const continueReady = () => until(() => run(0, `document.querySelector(".btn.primary")?.ariaDisabled === null`), "Continue stays blocked");
+
 it("fills in the address of a server that is not in the app, and asks it nothing before the press", async () => {
   const { slug } = await publish(acme, "On a new server"), address = `${acme.server.address}/s/${slug}`;
   await restart(true);
@@ -546,8 +546,7 @@ it("fills in the address of a server that is not in the app, and asks it nothing
   await press("Continue");
   // The button shows that it does nothing yet.
   assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), "true");
-  await pause(1100);
-  assert.equal(await run(0, `document.querySelector(".btn.primary").ariaDisabled`), null);
+  await continueReady();
   assert.deepEqual(acme.server.calls, []);
   assert.deepEqual(opened, []);
   await press("Continue");
@@ -579,7 +578,7 @@ it("opens the artifact after its server was added, also when the link starts the
   const { slug } = await publish(acme, "From the start"), address = `${acme.server.address}/s/${slug}`;
   await restart(true, linkTo(address));
   await says("Add a server");
-  await pause(1100);
+  await continueReady();
   await press("Continue");
   await until(() => opened.length, "The browser does not open");
   assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
@@ -687,7 +686,7 @@ it("opens a link that comes while the app says that the person is signed in", as
   await restart(true);
   await app.ask("link", linkTo(first));
   await says("Add a server");
-  await pause(1100);
+  await continueReady();
   await press("Continue");
   await until(() => opened.length, "The browser does not open");
   assert.equal((await fetch(await acme.person.approve(opened.at(-1)!))).status, 200);
@@ -1132,86 +1131,6 @@ for (const end of ["ends", "ends while Share is open"]) it(`takes the reader's b
   await until(async () => await app.ask("hasKeyboard", view) && !await app.ask("hasKeyboard", 0), "The page does not have the keyboard");
 });
 
-/** Without a list of its parts, which PDF.js then makes itself. */
-const pdf = () => {
-  const pages = [1, 2, 3, 4], text = (page: number) => `BT /F 24 Tf 60 700 Td (Page ${page}) Tj ET`;
-  return ["%PDF-1.4", "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj", "3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
-    `2 0 obj << /Type /Pages /Count 4 /Kids [${pages.map(page => `${page * 2 + 2} 0 R`).join(" ")}] /MediaBox [0 0 612 792] /Resources << /Font << /F 3 0 R >> >> >> endobj`,
-    ...pages.map(page => `${page * 2 + 2} 0 obj << /Type /Page /Parent 2 0 R /Contents ${page * 2 + 3} 0 R >> endobj\n${page * 2 + 3} 0 obj << /Length ${text(page).length} >>\nstream\n${text(page)}\nendstream endobj`),
-    "trailer << /Root 1 0 R >>", "%%EOF"].join("\n");
-};
-/** The PDF with a comment on its page 3, open in the reader. */
-async function openPdf() {
-  const body = new FormData();
-  body.set("mode", "file");
-  body.set("file", new File([pdf()], "Tides.pdf", { type: "application/pdf" }));
-  const { slug, versionId } = await acme.ask("/artifacts", { method: "POST", body }), { discussion: { siteId } } = await acme.ask(`/artifacts/${slug}?view=metadata&controls=reader`);
-  await acme.ask(`/artifacts/${slug}/comments`, json({ body: "Is this tide right?", bodyFormat: "lightweight", clientRequestId: crypto.randomUUID(), scope: { siteId, versionId, entry: { kind: "main" } },
-    anchor: { kind: "pdf", schemaVersion: 1, filePath: "original/Tides.pdf", page: 3, region: { kind: "rect", rect: { x: .09, y: .08, width: .3, height: .05 } } } }));
-  await go(acme, "/s/" + slug);
-  await strips(...all);
-  await until(() => app.ask("runInUpload", acme.view, `!!document.querySelector(".textLayer")`).catch(() => false), "The PDF is not drawn");
-}
-const slide = (page: number) => until(() => app.ask("runInUpload", acme.view, `!document.querySelector("#show").hidden && document.querySelector("#shpg").textContent`).then(text => text === page + " / 4"), `Slide ${page} is not there`);
-const played = () => until(() => app.ask("runInUpload", acme.view, `document.querySelector("#show").hidden`), "Play does not end");
-const play = () => click(acme.view, `document.querySelector("#play")`, true);
-
-it("shows no comments beside a slide, and has them back after Play", async () => {
-  await openPdf();
-  // On the right the comments would cover Play.
-  await run(acme.view, `localStorage.setItem("reslope:activity-side", "left")`);
-  await inStrip("comments");
-  await click(acme.view, `document.querySelector(".activity-panel .comment-summary")`);
-  await until(() => run(acme.view, `document.querySelector(".activity-panel")?.innerText.includes("Is this tide right?")`), "The comment does not open");
-  await app.ask("runInUpload", acme.view, "scrollTo(0, 0)");
-  for (const end of ["Escape", "Exit"]) {
-    await play();
-    await slide(1);
-    await strips(...noneButBack);
-    await sees(acme, ".activity-panel", false);
-    await sees(acme, ".comment-pins", false);
-    for (const id of ["comments", "share", "more"]) await inStrip(id);
-    await pause(500);
-    assert.deepEqual(await open(), []);
-    assert.equal(await run(acme.view, `[...document.querySelectorAll(".activity-panel, .unified-share, [role=menu]")].some(part => part.checkVisibility())`), false);
-    if (end === "Exit") await click(acme.view, `document.querySelector("#shx")`, true);
-    else await app.ask("type", acme.view, end, 27);
-    await played();
-    await strips(...all);
-    assert.deepEqual(await open(), ["comments"]);
-    await sees(acme, ".activity-panel");
-    assert.ok(await run(acme.view, `document.querySelector(".activity-panel").innerText.includes("Is this tide right?")`));
-  }
-  await play();
-  await slide(1);
-  await inStrip("back");
-  await atHome(acme);
-});
-
-it("turns the slides with the keys also after a press on the strip, from the first to the last", async () => {
-  await openPdf();
-  /** To whatever has the keyboard, as the keys of a person. */
-  const type = async (key: string, code: number) => app.ask("type", await keyboardIn(), key, code);
-  await play();
-  await slide(1);
-  for (const page of [2, 3, 4]) {
-    // Opens the comments and closes them, where that works.
-    for (let press = 0; press < 2; press++) {
-      await inStrip("comments");
-      await pause(400);
-    }
-    await type("ArrowRight", 39);
-    await slide(page);
-  }
-  await inStrip("more");
-  await pause(400);
-  await type("ArrowLeft", 37);
-  await slide(3);
-  await type("Escape", 27);
-  await played();
-  await strips(...all);
-});
-
 it("takes the strip's part of the menu away with the last of the menu, and its colours with it", async () => {
   const { slug } = await publish(acme, "Orange", "<style>body { background: #ff5a00; min-height: 100vh; }</style>");
   await go(acme, "/s/" + slug);
@@ -1289,7 +1208,8 @@ it("does not bring the strip's part of the menu back when the page names a later
   const tell = (gone?: number) => app.ask("sendState", { ...state, number: 1e9, reader: { ...state.reader, said: { ...state.reader.said, tab: { left: 100, width: 270, ...gone && { gone } } } } });
   await tell();
   await until(joined, "The strip does not join the menu");
-  await tell(Date.now() + 200);
+  // Leave time for both IPC calls before the strip is due to disappear.
+  await tell(Date.now() + 3000);
   assert.equal(await joined(), true);
   await until(async () => !await joined(), "The strip's part stays");
   await tell(Date.now() + 5000);
@@ -1671,6 +1591,8 @@ it("leaves nothing of a signed-out person in a file after the next start, also w
   await says("Signed out of");
   acme.view = north.view + 1;
   await signInAgain(acme);
+  // The view is in front before its initial navigation has finished.
+  await atHome(acme);
   await go(acme, "/s/" + slug);
   assert.equal(await openField(acme), "");
 });
@@ -1806,6 +1728,8 @@ it("asks again for an icon with each account and after a sign-out, and takes not
   await press("Sign out");
   await until(() => run(0, `document.body.innerText.includes("Signed out of")`), "It does not sign out");
   await acme.ask("/artifacts/" + icon.slug, { method: "DELETE" });
+  // Signing out of one account must leave the other account’s cache alone.
+  assert.deepEqual([await picture(colleague.view, icon), askedFor(acme, icon)], [red, [200, 200]]);
   await signInAgain(acme);
   await go(acme, "/");
   assert.deepEqual([await picture(acme.view, icon), askedFor(acme, icon)], ["nothing", [200, 200, 404]]);
@@ -1889,6 +1813,16 @@ it("shows nothing of the account before, also when its page is still waiting for
   await inMenu(acme);
   await load(acme.view, "/?scope=owned");
   await inMenu(north);
+  // Only the app's own loading screen may precede the new server. Never wait past the previous account.
+  await until(async () => {
+    const view = await front();
+    if (view === 0) {
+      assert.doesNotMatch(await run<string>(0, "document.body.innerText"), /Of the owner|Secret plans/);
+      return false;
+    }
+    assert.equal(view, north.view);
+    return true;
+  }, "The other server did not come to the front");
   for (let n = 0; n < 12; n++) {
     assert.deepEqual([await front(), await pinnedIn(north.view)], [north.view, ["On the other server: 0,0,255"]]);
     await pause(300);
@@ -2076,12 +2010,16 @@ it("keeps the field for a search near the top of the sidebar in every window, wi
   const only = async () => assert.deepEqual(await run(acme.view, `[document.querySelectorAll("input[aria-label='Search artifacts']").length, [...document.querySelectorAll("button")].filter(({ innerText, ariaLabel }) => /^Search/.test(ariaLabel ?? innerText.trim())).length, document.querySelectorAll(".app-side-tools, .app-search, .app-brand, [aria-controls=feed-filters], #feed-filters [aria-label=Account]").length]`), [1, 0, 0]);
   const top = () => run<number | null>(acme.view, `(field => field?.closest("[inert]") ? null : Math.round(field.getBoundingClientRect().top))(${field})`);
   const typed = () => run<[string, boolean, number, number]>(acme.view, `(field => [field.value, document.activeElement === field, field.selectionStart, field.selectionEnd])(${field})`);
-  const sidebar = (open: boolean) => until(() => run(acme.view, `document.querySelector("#feed-filters").inert === ${!open}`), `The sidebar is not ${open ? "open" : "closed"}`);
+  const sidebar = async (open: boolean) => {
+    await until(() => run(acme.view, `document.querySelector("#feed-filters").inert === ${!open}`), `The sidebar is not ${open ? "open" : "closed"}`);
+    await until(() => run(0, `document.querySelector("#sidebar:enabled")?.ariaPressed === "${open}" && !document.documentElement.dataset.slide`), "The strip did not follow the sidebar");
+  };
   const find = async () => { await app.ask("focus", acme.view); await app.ask("key", acme.view, "K", [modifier]); };
   const inField = () => until(async () => (await typed())[1], "The field does not have the keyboard");
   for (const [width, height] of [[1200, 800], [900, 520], [480, 360]]) {
     await app.ask("size", width, height);
     await until(() => run(acme.view, `Math.abs(innerWidth - ${width}) < 40`), "The page does not have the size");
+    await run(acme.view, "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
     await only();
     for (const open of [true, false]) {
       if (await run(acme.view, `document.querySelector("#feed-filters").inert`) === open) await inStrip("sidebar");
@@ -2093,6 +2031,8 @@ it("keeps the field for a search near the top of the sidebar in every window, wi
       await until(async () => { const y = await top(); return y !== null && y >= 84 && y < 110; }, "The field is not right below the rows of the app");
       await only();
       await app.ask("key", acme.view, "Escape", []);
+      // Escape closes the drawer asynchronously. A second toggle would open it again.
+      await sidebar(width === 1200);
     }
   }
 

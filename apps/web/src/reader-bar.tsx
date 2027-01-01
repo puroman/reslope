@@ -67,6 +67,3 @@ export function ReaderBar({ full, onFull, title, sidebar, back, comments, share,
 
 /** How Versions stands at the bar. */
 export const popup = { side: "bottom", align: "end", sideOffset: 8 } as const;
-
-/** Whether Play puts the comments and all of the reader but Back out of use. In the browser it covers them, or they stay as they are. */
-export const aloneInPlay: boolean = false;

@@ -17,14 +17,14 @@ async function pages(): Promise<Record<string, string>> {
     const [documents, standalone, packages, page, card, { translatorFor }] = await Promise.all([
       "/src/lib/documents/pages.ts", "/src/lib/standalone-page.ts", "/src/lib/viewing/package-directory.ts", "/src/lib/viewing/page.ts", "/src/lib/site-preview.ts", "@reslope/contracts/i18n",
     ].map(path => vite.ssrLoadModule(path)));
-    const name = "Quarterly review.docx", [wrapper] = documents.buildDocumentWrapperFiles("/v", { format: "docx", originalName: name, originalRelpath: `original/${name}` }, 48_200, null, "The preview could not be made.");
+    const name = "Quarterly review.docx", [wrapper] = documents.buildDocumentWrapperFiles({ format: "docx", originalName: name, originalRelpath: `original/${name}` }, 48_200, null, "The preview could not be made.");
     const file = (path: string, size: number) => ({ path, size, mediaType: "text/plain", sha256: "0".repeat(64) });
     return {
       error: standalone.standaloneErrorPage({ title: "Sign-in error", heading: "Unable to sign in", message: "We couldn’t finish signing you in. Please try again.", actions: [{ href: "/a", label: "Retry sign-in", primary: true }, { href: "/", label: "Home" }] }),
       download: new TextDecoder().decode(wrapper.bytes),
-      viewer: documents.bundledPdfViewer("/v", "Quarterly review.pdf"),
-      "viewer-app": documents.bundledPdfViewer("/v", "Quarterly review.pdf", { forApp: true }),
-      poster: documents.bundledPdfViewer("/v", "Quarterly review.pdf", { thumbnail: true }),
+      viewer: documents.bundledPdfPage("Quarterly review.pdf"),
+      "viewer-app": documents.bundledPdfPage("Quarterly review.pdf", { forApp: true }),
+      poster: documents.bundledPdfPage("Quarterly review.pdf", { thumbnail: true }),
       missing: documents.missingPage("plan.html", "/"),
       text: page.textPage("# Plan\n\n1. Measure\n2. Decide\n"),
       directory: packages.directoryPage([file("README.md", 1200), file("data/sales.csv", 48_200), file("charts/year.svg", 9100)], ["charts", "data"], "Quarterly data", standalone.standaloneTokens, translatorFor("en")),
@@ -39,7 +39,7 @@ test("the pages of the server match their pictures and can be read in light and 
   const font = (await readFile(join(root, "website/public/inter.woff2"))).toString("base64");
   await each(THEMES.flatMap(theme => all.map(([name, html]) => ({ theme, name, html }))), async ({ theme, name, html }) => {
     const page = await browser.newPage({ type: "window" }), id = `${name}-${theme}`;
-    // The viewer is pictured as it is before its document arrives.
+    // Capture the server markup before any scripts run.
     await page.setJavaScriptEnabled(false);
     await page.setViewport(name === "card" ? { width: 1280, height: 800 } : { width: 800, height: 600 });
     await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }]);
