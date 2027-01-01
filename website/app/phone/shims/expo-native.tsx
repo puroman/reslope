@@ -1,6 +1,6 @@
 import { setClock } from "./expo-router";
 import React, { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { Platform, View } from "./react-native";
+import { Platform, through, useColorScheme, View } from "./react-native";
 
 // ---------- BlurDrawer native views (apps/mobile/src/parts/drawer.tsx) ----------
 const BlurDrawerView = ({ children, open, onNativeStateChange, gestureEnabled, blurRadius = 24, bottomFade = 0, tintNear, tintFar, style }: any) => {
@@ -86,7 +86,7 @@ export const useSafeAreaInsets = () => useContext(SafeAreaInsetsContext);
 
 // ---------- react-native-screens/experimental ----------
 export const ScrollToTopGuard = ({ children, style, pointerEvents }: any) => (
-  <div style={{ position: style?.position, inset: style === undefined ? undefined : 0, pointerEvents: pointerEvents === "box-none" ? "none" : undefined, ...style }}>
+  <div {...through(pointerEvents)} style={{ position: style?.position, inset: style === undefined ? undefined : 0, pointerEvents: pointerEvents === "box-none" ? "none" : undefined, ...style }}>
     {children}
   </div>
 );
@@ -197,7 +197,10 @@ export const ReanimatedSwipeable = forwardRef<any, any>(function ReanimatedSwipe
 
 // ---------- react-native-webview ----------
 export const WebView = forwardRef<any, any>(function WebView({ source, onLoad, onLoadStart, onLoadProgress, onPageEdges }, ref) {
-  const frameRef = useRef<HTMLIFrameElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null), theme = useColorScheme();
+  // On a phone an artifact follows the system. The sample pages wait to be told, as the reader in a browser does.
+  const sendTheme = () => frameRef.current?.contentWindow?.postMessage({ __artifactCanvas: theme }, "*");
+  useEffect(sendTheme, [theme]);
   useImperativeHandle(ref, () => ({
     injectJavaScript(_script: string) {},
   }), []);
@@ -229,6 +232,7 @@ export const WebView = forwardRef<any, any>(function WebView({ source, onLoad, o
       sandbox="allow-forms allow-modals allow-scripts allow-popups"
       style={{ border: 0, width: "100%", height: "100%", flex: 1, display: "block", background: "var(--color-background)" }}
       onLoad={() => {
+        sendTheme();
         onLoadProgress?.({ nativeEvent: { progress: 1 } });
         onLoad?.();
       }}
@@ -246,7 +250,7 @@ function rgbToHex(rgb: string): string {
 // ---------- Misc Expo modules ----------
 export const StatusBarExpo = ({ style }: { style?: string }) => { React.useEffect(() => { setClock(style); return () => setClock(); }, [style]); return null; };
 export const NavigationBarExpo = Object.assign(() => null, { setStyle() {} });
-export const ConstantsDefault = { expoConfig: { version: "0.6.0" } };
+export const ConstantsDefault = { expoConfig: { version: "0.6.1" } };
 export const Asset = { fromModule: () => ({ downloadAsync: async () => ({ localUri: null }) }) };
 export const setBackgroundColorAsync = async () => {};
 export const openAuthSessionAsync = async () => ({ type: "cancel" });

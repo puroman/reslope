@@ -5,7 +5,7 @@ import { createStage, lights, showLights, strip, type Form } from "../src/stage.
 
 interface View { name: string; bounds: { x: number; y: number; width: number; height: number }; webContents: { getZoomFactor(): number; isFocused(): boolean; focus(): void }; setBounds(bounds: View["bounds"]): void }
 /** A window with the app's own view and one page. `log` has what happens, each with the view that is in front at that moment. */
-function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "open" | "closed"; dialog?: boolean; full?: boolean; drawer?: boolean; away?: boolean }, zoom = 1, clear = false) {
+function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "open" | "closed"; dialog?: boolean; full?: boolean; drawer?: boolean; away?: boolean; reloads?: boolean }, zoom = 1, clear = false) {
   const log: string[] = [], alone: boolean[] = [];
   let stands = "", ready = 0;
   const view = (name: string): View => ({ name, bounds: { x: 0, y: 0, width: 0, height: 0 }, webContents: { getZoomFactor: () => zoom, isFocused: () => false, focus() {} }, setBounds(bounds) { this.bounds = bounds; } });
@@ -19,7 +19,7 @@ function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "ope
       toggle: async () => { note("toggle"); says.sidebar = says.sidebar === "open" ? "closed" : "open"; } } } as unknown as ServerView;
   const other = { ...page, sidebar: { ...page.sidebar, toggle: async () => { note("toggle of the other"); } } } as ServerView;
   const stage = createStage({ window: { isDestroyed: () => false, getContentBounds: () => ({ width: 1200, height: 800 }), contentView } as never,
-    own: { view: own as never, paint: async () => { note("paint " + (stage.rail() ?? (stage.full() ? "full" : "below"))); return stage.rail() ? { width: stage.rail() === "open" ? 243 : 44, height: stage.rail() === "open" ? 84 : strip } : null; } },
+    own: { view: own as never, paint: async () => { note("paint " + (stage.rail() ?? (stage.full() ? "full" : "below"))); if (says.reloads) stands = ""; return stage.rail() ? { width: stage.rail() === "open" ? 243 : 44, height: stage.rail() === "open" ? 84 : strip } : null; } },
     page: () => says.away ? other : page, front: () => server as never, views: () => [server] as never, state: async () => ({}) as never, ready: () => { ready++; }, alone: on => { alone.push(on); }, clear }, first);
   return { stage, log, says, alone, ready: () => ready, order: () => children.map(({ name }) => name), own: () => own.bounds, page: () => server.bounds };
 }
@@ -105,4 +105,12 @@ it("keeps everything while a page has not said what it shows", async () => {
   const at = draw("closed", { kind: "" });
   await at.stage.follow();
   assert.deepEqual([at.log, at.stage.rail(), at.ready()], [[], "closed", 0]);
+});
+
+it("says that a page is ready that took the place of another one while the strip was drawn", async () => {
+  const at = draw("open", { kind: "library", sidebar: "open" });
+  await at.stage.follow();
+  Object.assign(at.says, { sidebar: "closed", reloads: true });
+  await at.stage.follow();
+  assert.deepEqual([at.order(), at.ready()], [["page", "own"], 2]);
 });

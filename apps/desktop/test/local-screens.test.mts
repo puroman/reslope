@@ -248,7 +248,8 @@ it("asks before a new version opens the library without a copy, and offers the c
   app = openApp(profile, parts);
   await says("Your library is not open yet");
   assert.match(await text(), /makes a copy of the database\. There is too little space for it\./);
-  assert.match(await text(), /This disk has .+ left\. Without a copy, you cannot go back/);
+  // How much is left comes a moment after the rest.
+  await says(/This disk has .+ left\. Without a copy, you cannot go back/);
   // Every button is in reach in the smallest window, without scrolling.
   await app.ask("size", 480, 360);
   await until(() => app.ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), "The window does not get small");
@@ -422,8 +423,8 @@ it("cuts a long name in the strip, and no short one", async () => {
   const small = async () => {
     await app.ask("size", 480, 600);
     await until(async () => (await app.ask<{ now: { width: number } }>("place")).now.width === 480, "The window is not small");
-    // The name is on the sidebar, which is closed at first in a window this small.
-    await until(async () => await app.ask("run", 0, `!document.documentElement.dataset.rail || !!document.querySelector("#sidebar[aria-pressed=false]")`), "The page has not taken the size");
+    // The server can be in front before the strip has drawn anything. The name is on the sidebar, which is closed at first in a window this small.
+    await until(async () => await app.ask("run", 0, `!!document.querySelector("#sidebar[aria-pressed=false]") || !!document.querySelector(".switch") && !document.documentElement.dataset.rail`), "The page has not taken the size");
     await app.ask("run", 0, `document.querySelector("#sidebar[aria-pressed=false]")?.click()`);
     await until(async () => await app.ask("run", 0, `!!document.querySelector(".switch")?.checkVisibility()`), "There is no name");
   };
@@ -442,6 +443,8 @@ it("cuts a long name in the strip, and no short one", async () => {
   rmSync(join(profile, "window.json"));
   app = openApp(profile, parts);
   await until(async () => await inFront() === 1, "The server is not there");
+  // The server can be there before the app's own page.
+  await until(() => app.ask("ready").catch(() => false), "The app's own page is not there");
   await small();
   // Beside its address it gets half of the space, and alone all of it.
   assert.deepEqual(await strip(), { name: other, cut: true, fits: true });

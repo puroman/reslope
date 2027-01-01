@@ -14,6 +14,7 @@ import { routes } from "../../../apps/web/src/routes";
 import { DocumentContext } from "../../../apps/web/src/desktop/document";
 import { Loading } from "../../../apps/web/src/desktop/loading";
 import { sha256Hex } from "../../../apps/web/src/sha256";
+import { keepLinksInside } from "../shared/links";
 import { createMockReslopeApi, installMockEventSource } from "../shared/mock-api";
 
 // A page opened from a file has no address that history could change
@@ -102,6 +103,7 @@ document.addEventListener("click", event => {
   }
 }, true);
 
+keepLinksInside(PUBLIC_BASE, to => void router.navigate(to));
 listenForBackSteps();
 
 createRoot(document.getElementById("app")!).render(

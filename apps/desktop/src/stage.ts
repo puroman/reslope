@@ -125,10 +125,12 @@ export function createStage({ window, own, page, front, views, state, ready, alo
     if (window.isDestroyed()) return;
     low = to === "below";
     if (place === "below") layout();
+    // Not `stood`: the page can have loaded again while the strip was drawn.
+    const comes = !at.stands();
     await at.stand(place, zoom);
     raised = covers;
     layout();
-    if (!stood && at.stands()) ready();
+    if (comes && at.stands()) ready();
   }
 
   // One change after the other. A page can say the next thing while the window still follows the last one.

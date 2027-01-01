@@ -124,7 +124,7 @@ let state: State = {
   damaged: false,
   mac: true,
   here: { is: "running", since: Date.now() - 3 * 3_600_000 },
-  updates: { is: "newest", version: "0.5.1", on: true, at: Date.now() - 42 * 60_000 },
+  updates: { is: "newest", version: "0.6.0", on: true, at: Date.now() - 42 * 60_000 },
   move: undefined,
 };
 
@@ -247,7 +247,7 @@ const bridge: Bridge = {
           ...state.servers.map(s => ({ ...s, current: false })),
           { id, name: srv.name, address: srv.address, title: srv.name, account: "maya@" + srv.address, current: true, signedIn: true, saved: true, shared: false },
         ],
-        signingIn: { step: "done", name: srv.name, address: srv.address, account: "maya@" + srv.address, release: "0.5.1", isNew: true },
+        signingIn: { step: "done", name: srv.name, address: srv.address, account: "maya@" + srv.address, release: "0.6.0", isNew: true },
       });
     }, 1200);
   },
@@ -301,11 +301,11 @@ const bridge: Bridge = {
     if (!state.updates) return;
     emitState({ updates: { ...state.updates, is: "looking" } });
     setTimeout(() => {
-      emitState({ updates: { is: "ready", version: "0.5.1", next: "0.6.0", on: state.updates?.on ?? true } });
+      emitState({ updates: { is: "ready", version: "0.6.0", next: "0.6.1", on: state.updates?.on ?? true } });
     }, 900);
   },
   async getUpdate() {
-    emitState({ updates: { is: "newest", version: "0.6.0", on: state.updates?.on ?? true, at: Date.now() } });
+    emitState({ updates: { is: "newest", version: "0.6.1", on: state.updates?.on ?? true, at: Date.now() } });
   },
   async openAtLogin(on) {
     loginAtStart = on ? "on" : "off";
@@ -319,7 +319,7 @@ const bridge: Bridge = {
       emitState({
         servers: state.servers.map(s => s.id === id ? { ...s, signedIn: true, expired: false, current: true } : { ...s, current: false }),
         trouble: null,
-        signingIn: { step: "done", name: target.name, address: target.address, account: target.account, release: "0.5.1", isNew: false },
+        signingIn: { step: "done", name: target.name, address: target.address, account: target.account, release: "0.6.0", isNew: false },
       });
     }, 1000);
   },
