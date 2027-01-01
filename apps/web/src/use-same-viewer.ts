@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useUi } from "@reslope/ui/runtime";
-import { allowReload, nameAccount, reloadForAccount, watchAccount } from "./account-watch";
+import { allowReload, checkIdentity, nameAccount, reloadForAccount, watchAccount } from "./account-watch";
 
 /**
  * Loads the page again when someone else has signed in, or the viewer has signed out. It looks when the window gets the focus,
@@ -15,8 +15,7 @@ export function useSameViewer(viewer: { userId?: string | null } | null | undefi
     let active = true;
     nameAccount(userId);
     const check = async () => {
-      const answer = await request("/api/v1/auth/me", { cache: "no-store" }).catch(() => null);
-      const body = answer?.ok ? await answer.json().catch(() => null) : null; // A temporary failure changes nothing.
+      const body = await checkIdentity(request, "/api/v1/auth/me").catch(() => null);
       if (!active || !body) return;
       if ((body.user?.id ?? null) === userId) allowReload();
       else reloadForAccount();
