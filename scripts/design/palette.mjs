@@ -544,6 +544,35 @@ function renderNative(modes, themed) {
     "@utility font-sans {\n  @variant ios {\n    font-family: var(--font-sans);\n  }\n}\n";
 }
 
+/** Fixed colors and sizes for files and scripts that run without the application stylesheets.
+ * Computed colors use the browser's serialization because scripts compare them as strings. */
+const serverTokens = (modes, accent) => ({
+  paper: browserColors.previewLight, black: browserColors.themeDark, transparent: "#0000",
+  clearPixel: "rgba(0, 0, 0, 0)", whitePixel: "rgb(255, 255, 255)",
+  text: "#1b1b1f", lightText: "#e8e6e1", codeBackground: "#16181c", mediaBackground: "#f4f5f1",
+  viewer: {
+    canvas: "#22252a", lightCanvas: "#e4e4e6", panel: "#2c3037", border: "#3a3f47",
+    quiet: "#9aa0a8", lightQuiet: "#55555c", note: "#8a9098", link: "#9ec2e8", fallbackLink: "#8fc1f0",
+    buttonBorder: "#4a505a", button: "#343943", buttonHover: "#3d434e",
+    downloadBorder: "#5a80a8", download: "#33455c", downloadText: "#cfe0f2", downloadHover: "#3a4a5e",
+    action: "#4a6d96", actionHover: "#557aa6", linkHover: "rgba(60,120,200,.18)", focus: "#3c78c8",
+    selection: "rgba(85,115,65,.3)", wait: "rgba(30,32,36,.85)", toolbar: "rgba(30,32,36,.75)",
+    shadow: "rgba(0,0,0,.45)", lightShadow: "rgba(0,0,0,.15)",
+    small: "12px", metadata: "12.5px", body: "13px", label: "14px", title: "15px", filename: "16px",
+    posterTitle: "20px", glyph: "40px", posterGlyph: "56px",
+    linkRadius: "2px", buttonRadius: "6px", radius: "8px", cardRadius: "12px",
+  },
+  preview: {
+    accent: "#3d5afe", canvas: "#f6f5f1", text: "#1c1b19", quiet: "#55524b", border: "#e4e1d9",
+    label: "20px", summary: "30px", title: "68px", longTitle: "52px", tracking: ".08em", titleTracking: "-.02em",
+    pill: "999px", radius: "28px",
+  },
+  comment: {
+    mark: formatColor(modes.light.ring), tint: markColor(accent) + "40", paper: browserColors.previewLight, text: "#36502a",
+    shadow: "#0003", markRadius: "4px", radius: "18px", label: "14px",
+  },
+});
+
 export function generate({ accent = inputs.accent, theme: themed = inputs.theme } = {}) {
   const modes = Object.fromEntries(Object.entries(theme({ accent })).map(([mode, colors]) => [mode, tinted(colors, themed)]));
   const colors = renderColors(modes, themed);
@@ -555,6 +584,7 @@ export function generate({ accent = inputs.accent, theme: themed = inputs.theme 
   const files = { "tokens.css": css, "tokens.min.css": min, "native.css": renderNative(modes, themed), "window.css": renderWindow(), "window-colors.json": JSON.stringify(windowColors(modes), null, 2) + "\n" };
   return {
     files,
+    server: JSON.stringify(serverTokens(modes, accent), null, 2) + "\n",
     /** The part of `tokens.css` that depends on the choice. */
     colors,
     contrastFailures: checkPalettes(files).concat(checkPanels(modes, themed), checkWindow(modes, themed)),

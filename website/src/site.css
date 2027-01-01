@@ -6,53 +6,53 @@ html { background: var(--mkt-paper); scroll-behavior: smooth; -webkit-text-size-
 body { margin: 0; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 [id] { scroll-margin-top: 88px; }
-code { font-family: var(--font-mono); font-size: .92em; }
+code { font-family: var(--font-mono); font-size: var(--mkt-code-size); }
 
-.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: 12px 18px; border-radius: 12px; background: var(--on-ground); color: var(--ground); }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 30; padding: var(--space-3) var(--mkt-space-18); border-radius: var(--radius-lg); background: var(--on-ground); color: var(--ground); }
 .skip:focus { top: 12px; }
 
 .bar { position: sticky; top: 0; z-index: 20; background: color-mix(in oklab, var(--mkt-paper) 84%, transparent); backdrop-filter: blur(18px) saturate(1.5); }
-.bar nav { display: flex; align-items: center; gap: 6px; height: 64px; }
-.bar a:not(.mkt-pill) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; color: inherit; font: var(--mkt-type-action); text-decoration: none; }
-.brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; font: var(--mkt-type-action); text-decoration: none; }
+.bar nav { display: flex; align-items: center; gap: var(--space-1-5); height: 64px; }
+.bar a:not(.mkt-pill) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--mkt-space-10); color: inherit; font: var(--mkt-type-action); text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: var(--mkt-space-10); color: inherit; font: var(--mkt-type-action); text-decoration: none; }
 .bar nav .brand { margin-inline-end: auto; padding-inline-start: 0; }
 
 .section { padding-block: var(--mkt-section); }
 .card { border-radius: var(--mkt-radius-panel); }
-.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--mkt-space-10); }
 
-.hero { padding-top: clamp(48px, 6cqi, 88px); }
-.hero-words { display: grid; justify-items: center; gap: 20px; margin-bottom: clamp(32px, 3.6cqi, 52px); text-align: center; }
+.hero { padding-top: var(--mkt-hero-inset); }
+.hero-words { display: grid; justify-items: center; gap: var(--space-5); margin-bottom: var(--mkt-hero-gap); text-align: center; }
 .hero-words .mkt-lead { max-width: 38rem; }
-.stage { padding: clamp(16px, 4.4cqi, 60px) clamp(14px, 5cqi, 72px); }
-.hero-choices { display: flex; justify-content: center; margin-top: 14px; }
+.stage { padding: var(--mkt-stage-block) var(--mkt-stage-inline); }
+.hero-choices { display: flex; justify-content: center; margin-top: var(--mkt-space-14); }
 
-.mkt .features-title { margin-bottom: clamp(24px, 2.6cqi, 36px); }
+.mkt .features-title { margin-bottom: var(--mkt-features-gap); }
 .mkt-panel-art > .art { position: absolute; max-width: none; }
-.agent { display: grid; gap: 16px; justify-items: start; }
+.agent { display: grid; gap: var(--space-4); justify-items: start; }
 .agent .mkt-terminal { width: 100%; }
 /* The page goes on below the panel. */
-.agent .allow { margin-bottom: -300px; }
+.agent .allow { margin-bottom: var(--mkt-allow-overlap); }
 .mkt-panel.phones { overflow: clip; padding-bottom: 0; }
 @container (min-width: 860px) { .mkt-panel.phones { grid-column: span 5; } }
-.phones-pair { display: flex; flex: 1; align-items: flex-start; justify-content: center; gap: 20px; height: 372px; margin-top: 28px; overflow: hidden; }
+.phones-pair { display: flex; flex: 1; align-items: flex-start; justify-content: center; gap: var(--space-5); height: 372px; margin-top: var(--mkt-space-28); overflow: hidden; }
 .phones-pair .mkt-phone { zoom: .5; }
 
-.start { display: grid; gap: clamp(32px, 5cqi, 80px); align-items: center; padding-block: 12px; }
-.start > div:first-child { display: grid; gap: 20px; justify-items: start; }
+.start { display: grid; gap: var(--mkt-start-gap); align-items: center; padding-block: var(--space-3); }
+.start > div:first-child { display: grid; gap: var(--space-5); justify-items: start; }
 @container (min-width: 960px) { .start { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
-.links, .foot nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.links, .foot nav { display: flex; flex-wrap: wrap; gap: var(--space-1-5) var(--mkt-space-18); }
 
-.end { display: grid; justify-items: center; gap: 18px; padding: clamp(80px, 9cqi, 132px) 20px clamp(110px, 14cqi, 200px); text-align: center; }
+.end { display: grid; justify-items: center; gap: var(--mkt-space-18); padding: var(--mkt-end-top) var(--space-5) var(--mkt-end-bottom); text-align: center; }
 .end .mkt-lead { max-width: 36rem; }
 
-.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-block: 28px 40px; }
-.foot span { display: inline-flex; align-items: center; gap: 10px; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); padding-block: var(--mkt-space-28) var(--space-10); }
+.foot span { display: inline-flex; align-items: center; gap: var(--mkt-space-10); }
 .foot a { color: inherit; text-underline-offset: .14em; }
 
-.copy-by-hand { width: min(100% - 32px, 480px); padding: 24px; border: 0; border-radius: var(--mkt-radius-panel); background: var(--mkt-paper); color: var(--mkt-paper-ink); box-shadow: var(--mkt-lift); }
+.copy-by-hand { width: min(100% - 32px, 480px); padding: var(--space-6); border: 0; border-radius: var(--mkt-radius-panel); background: var(--mkt-paper); color: var(--mkt-paper-ink); box-shadow: var(--mkt-lift); }
 .copy-by-hand::backdrop { background: var(--color-scrim); }
-.copy-by-hand textarea { width: 100%; margin-block: 16px; padding: 12px; border: 0; border-radius: 12px; background: var(--mkt-sky); color: var(--mkt-sky-ink); font: var(--mkt-type-code); resize: none; }
+.copy-by-hand textarea { width: 100%; margin-block: var(--space-4); padding: var(--space-3); border: 0; border-radius: var(--radius-lg); background: var(--mkt-sky); color: var(--mkt-sky-ink); font: var(--mkt-type-code); resize: none; }
 
 /* Where two phones do not fit side by side, one is larger. */
 @container (width < 640px) or (860px <= width < 1340px) {

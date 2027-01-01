@@ -1,3 +1,4 @@
+import tokens from "@/lib/server-tokens.generated.json" with { type: "json" };
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -17,8 +18,8 @@ function badgeImage() {
 export async function composeCardImage(preview?: Uint8Array): Promise<Buffer> {
   const { width, height } = BRAND_CARD_SIZE;
   const image = preview
-    ? sharp(await sharp(preview).resize(width, height, { fit: "cover", position: "top" }).flatten({ background: "#ffffff" }).toBuffer())
-    : sharp({ create: { width, height, channels: 3, background: "#ffffff" } });
+    ? sharp(await sharp(preview).resize(width, height, { fit: "cover", position: "top" }).flatten({ background: tokens.paper }).toBuffer())
+    : sharp({ create: { width, height, channels: 3, background: tokens.paper } });
   const mark = await badgeImage().catch(() => null);
   if (mark) {
     if (preview) {
