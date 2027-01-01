@@ -97,7 +97,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Use and manage the template library | `template_search`, `template_get`, `template_use`, `template_source`, `template_save`, `template_update`, `template_delete` |
 | Organize | `tags`, `templates`, `folders`, `move`, `set_lifecycle`, `set_official`, `clear_official` |
 | Control access and ownership | `get_visibility`, `set_visibility`, `share`, `revoke_share`, `set_data_copy`, `transfer_ownership` |
-| Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status` |
+| Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status`, `likes`, `like` |
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |

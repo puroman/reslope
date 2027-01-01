@@ -238,7 +238,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` |  |
 | See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` |  |
 | Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` |  |
-| Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` |  |
+| Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` | `reslope_likes`, `reslope_like` |
 | See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
 | Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
 | Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |

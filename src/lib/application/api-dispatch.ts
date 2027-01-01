@@ -30,6 +30,8 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     comment_status: async () => ["PATCH", `${thread}/status`, (await import("./discussions/routes")).status.PATCH] as const,
     comment_reply: async () => ["POST", `${thread}/messages`, (await import("./discussions/routes")).messages.POST] as const,
     comment_context: async () => ["GET", `${thread}/agent-context`, (await import("./discussions/routes")).context.GET] as const,
+    likes: async () => ["GET", `${item}/likes`, (await import("./discussions/likes")).GET] as const,
+    like: async () => ["PUT", `${item}/likes`, (await import("./discussions/likes")).PUT] as const,
     operation_status: async () => ["GET", `/api/v1/operations/${encodeURIComponent(key)}`, (await import("./operation-status")).GET] as const,
     upload_retry: async () => ["POST", `/api/v1/uploads/${encodeURIComponent(versionId)}/retry`, (await import("./upload-retry")).POST] as const,
     upload_status: async () => ["GET", `/api/v1/uploads/${encodeURIComponent(versionId)}`, (await import("./upload-status")).GET] as const,

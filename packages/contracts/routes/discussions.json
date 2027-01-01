@@ -1501,7 +1501,7 @@
     "/api/v1/artifacts/{slug}/likes": {
       "get": {
         "operationId": "getDiscussionLikes",
-        "x-agent": {"exempt": {"reason": "CLI `reslope likes` covers this operation. No equivalent MCP tool.", "issue": 1250, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_likes", "cli": "likes"},
         "summary": "Read the likes of an artifact",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "OperatorBearer": [] }, { "EditToken": [] },
@@ -1537,7 +1537,7 @@
       },
       "put": {
         "operationId": "putDiscussionLikes",
-        "x-agent": {"exempt": {"reason": "CLI `reslope like` covers this operation. No equivalent MCP tool.", "issue": 1250, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_like", "cli": "like"},
         "summary": "Like an artifact, or take the like back",
         "security": [
           {}, { "AnonymousCookie": [] }, { "DevelopmentAnonymousCookie": [] }, { "OperatorBearer": [] }, { "EditToken": [] },
