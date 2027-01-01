@@ -1,6 +1,6 @@
 import namedColors from "color-name";
 
-const colorLiteral = /#[\da-f]{3,4}\b|#[\da-f]{6}(?:[\da-f]{2})?\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i;
+const colorLiteral = /#(?:[\da-f]{3,4}|[\da-f]{6}(?:[\da-f]{2})?)(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i;
 const colorProperty = /color|^(?:background|fill|stroke|border|outline|shadow)$/i;
 /** What a phone's style, and the systems' own parts, call a type step or a corner. */
 const sizeProperty = /^(?:fontSize|lineHeight|letterSpacing|cornerRadi(?:us|i)|border\w*Radius)$/;
@@ -290,6 +290,15 @@ export function designEslint(files, { catalogue = false } = {}) {
       "design-system/use-components": ["error", { catalogue }],
       "design-system/no-blocking-dialogs": "error",
     },
+  };
+}
+
+/** The rules for the window of the desktop app, which builds its few controls itself: test/design-gallery/desktop.test.mts holds them to the catalogue. */
+export function desktopEslint(files) {
+  return {
+    files,
+    plugins: { "design-system": plugin },
+    rules: { "design-system/no-raw-color": "error", "design-system/no-raw-size": "error", "design-system/no-raw-class": "error", "design-system/no-blocking-dialogs": "error" },
   };
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { discussions } from "@reslope/ui/comments/reader-actions";
 import { cn } from "@reslope/ui/cn";
-import { Pressable } from "@reslope/ui/design";
+import { overlaySurface, Pressable } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import type { ReaderBarProps } from "../reader-bar";
 import { menuClass as inPage } from "../reader-group";
@@ -12,8 +12,7 @@ export type { InPanel, MenuPlace, ReaderBarProps } from "../reader-bar";
 
 /* The menu comes out of the panel: in the panel's colour at the top, at its full width at once, and it only grows downwards. */
 const surfaceClass = cn("w-full overflow-hidden rounded-b-3xl text-popover-foreground shadow-lg outline-0 [interpolate-size:allow-keywords]",
-  "bg-(--menu-glass) bg-linear-to-b from-(--reader-tab,var(--card)) to-transparent to-[34px] backdrop-blur-md backdrop-saturate-200 [--menu-glass:color-mix(in_oklch,var(--card)_90%,transparent)]",
-  "forced-colors:border [@media(prefers-reduced-transparency:reduce)]:[--menu-glass:var(--card)]",
+  "bg-(--glass-strong) bg-linear-to-b from-(--reader-tab,var(--card)) to-transparent to-[34px] [backdrop-filter:var(--blur)] forced-colors:border",
   "[transition:height_calc(220ms*var(--motion-scale))_var(--ease-out)_calc(70ms*var(--motion-scale))] motion-reduce:transition-none",
   "data-starting-style:h-0 data-ending-style:h-0 data-ending-style:[transition-delay:0s] data-ending-style:duration-(--duration-fast)",
   "[&>div]:max-h-[calc(100dvh-var(--space-2))] [&>div]:overflow-y-auto [&>div]:overscroll-contain");
@@ -130,7 +129,7 @@ function Panel({ title, toggle, sidebar, news, back, menu: draw, first, comments
     {/* The artifact is a page of its own and would keep a press beside the menu to itself. */}
     {menu && <div className="fixed inset-0 z-(--layer-popover)" />}
     <div ref={setMenuBox} className="reader-panel-menu fixed top-0 left-[clamp(0px,var(--x),calc(100vw-17.125rem))] z-(--layer-popover) w-68.5 max-w-full" style={{ "--x": `${x}px` } as CSSProperties} />
-    <div role="status" className={news ? "fixed top-3 left-1/2 z-(--layer-popover) -translate-x-1/2 rounded-xl border border-border bg-popover px-4 py-2 text-sm/5 font-medium text-popover-foreground shadow-lg" : "sr-only"}>{news}</div>
+    <div role="status" className={news ? cn("fixed top-3 left-1/2 z-(--layer-popover) -translate-x-1/2 px-4 py-2 text-sm/5 font-medium", overlaySurface) : "sr-only"}>{news}</div>
   </>;
 }
 
