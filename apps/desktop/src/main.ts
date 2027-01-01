@@ -403,10 +403,7 @@ async function start() {
     openBrowser: address => void shell.openExternal(address),
     changed: () => void state().then(ownView.sendState),
     hold: ({ baseUrl }, work) => void leave(baseUrl, work),
-    open: async (connection, { name }, added) => {
-      if (added) await servers.kept.rename(connection.id, name);
-      return openSession(connection);
-    },
+    open: connection => openSession(connection),
     show: async connection => {
       // The sign-out can have failed to clear it. Only now is nobody writing there who would lose something.
       if (cleanUp.get(connection.id) === "sign-out") {
