@@ -17,7 +17,7 @@ const inEntry = /^(preview\.pdf|original\/.+)$/;
 /** The goal that shows a comment. A document artifact shows its PDF in its first page, and a comment on a whole file has no place in it. */
 export function goalOf({ thread: { id, anchor } }: CommentThreadDetail, { entry, packagePaths }: Pick<OlderVersion, "entry" | "packagePaths">): Goal {
   const path = anchor.kind === "pdf" && !packagePaths && inEntry.test(anchor.filePath) ? entry : anchor.filePath;
-  return { path, marker: anchor.kind === "document" ? null : { threadId: id, anchor }, opened: false };
+  return { path, marker: anchor.kind === "document" || anchor.kind === "pdf" ? null : { threadId: id, anchor }, opened: false };
 }
 
 /** What brings the preview closer to a goal. `lost`: nothing does. */
@@ -29,7 +29,7 @@ export function nextStep({ path, marker, opened }: Goal, { ready, unavailable, f
 }
 
 /** Whether a comment can be looked up in another version. A place without its words could be anything there. */
-export const carries = (anchor: CommentAnchor) => anchor.kind === "html" ? Boolean(anchor.quote?.exact) : anchor.kind !== "document";
+export const carries = (anchor: CommentAnchor) => anchor.kind === "html" ? Boolean(anchor.quote?.exact) : anchor.kind === "image";
 
 /** The comment that an address names. */
 export function linkedComment(hash: string, search: string): string | undefined {

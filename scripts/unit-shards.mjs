@@ -3,9 +3,6 @@ import { execFileSync } from "node:child_process";
 
 // Rounded seconds for the longest files in Check 53157581445. New files share the remaining slots.
 const slow = new Map([
-  ["test/document-viewer.browser.test.ts", 260],
-  ["test/page-place.browser.test.ts", 126],
-  ["test/comment-bridge.browser.test.ts", 119],
   ["test/discussion-placement.browser.test.ts", 86],
   ["test/discussion-composer.browser.test.ts", 75],
   ["test/upload-screen.browser.test.ts", 68],

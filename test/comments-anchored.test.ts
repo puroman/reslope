@@ -158,17 +158,8 @@ describe("PDF evidence", () => {
       region: { kind: "point", point: { x: 0.5, y: 0.5 } } } } as const;
     return { editor, payload, target, slug: site.slug };
   }
-  it("rejects a second page in a single-page map", async () => {
-    const { payload, editor, target } = await book(2);
+  it("rejects new pins even on an existing page", async () => {
+    const { payload, editor, target } = await book(1);
     expect((await threads.POST(editor.request({ body: payload }), target)).status).toBe(400);
-  });
-  it("checks a changed request even after replaying the original PDF comment", async () => {
-    const { payload, editor, slug } = await book(1);
-    const { detail } = await createComment(editor.request(), slug, payload);
-    const probe = vi.spyOn(getPublisher(), "sizeOf").mockRejectedValue(Error("File unavailable"));
-    const retry = (body: string) => createComment(editor.request(), slug, { ...payload, body });
-    await expect(retry(payload.body)).resolves.toMatchObject({ replayed: true, detail: { thread: { id: detail.thread.id } } });
-    await expect(retry("Other location")).rejects.toMatchObject({ statusCode: 409 });
-    expect(probe).not.toHaveBeenCalled();
   });
 });

@@ -25,13 +25,13 @@ const metadata = (format: DocumentFormat, originalName: string, originalRelpath 
   ({ format, originalName, originalRelpath });
 const markup = ([entry]: UploadFile[]) => new TextDecoder().decode(entry.bytes);
 const paths = (files: UploadFile[]) => files.map(item => item.relpath);
-const renderer = "/vendor/pdfjs/pdf.min.mjs";
+const renderer = "<iframe";
 const entry = "index.html";
 
 function viewer(html: string) {
   expect(html).toContain(renderer);
-  expect(html).toContain('id="play"');
-  expect(html).toContain('id="show"');
+  expect(html).not.toContain('id="play"');
+  expect(html).toContain("?__artifact_inline=1");
   expect(html).toContain("Download original");
   const record = html.match(/<script type="application\/json" id="doc-config">([^<]+)<\/script>/)?.[1];
   expect(record).toBeDefined();
@@ -40,7 +40,7 @@ function viewer(html: string) {
 
 function card(html: string) {
   expect(html).toContain("Download file");
-  expect(html).not.toContain("/vendor/pdfjs/");
+  expect(html).not.toContain("<iframe");
   expect(html).not.toContain('id="play"');
 }
 
@@ -129,33 +129,33 @@ describe("Generated files for streamed and in-memory uploads", () => {
   const standalone = metadata("pdf", "line.pdf", "line.pdf");
 
   it("leaves a streamed PDF in place and includes it last for a buffered upload", () => {
-    const generated = buildDocumentWrapperFiles("", standalone, 4096, null);
+    const generated = buildDocumentWrapperFiles(standalone, 4096, null);
     expect(paths(generated)).toEqual([entry]);
     expect(viewer(markup(generated))).toMatchObject({ file: "line.pdf", original: "line.pdf" });
     const bytes = Uint8Array.of(2, 7, 8, 9);
-    expect(buildDocumentFiles("", standalone, bytes, null)).toEqual([...generated, { relpath: "line.pdf", bytes }]);
-    const named = buildDocumentFiles("", metadata("pdf", "车站.pdf"), pdf, null);
+    expect(buildDocumentFiles(standalone, bytes, null)).toEqual([...generated, { relpath: "line.pdf", bytes }]);
+    const named = buildDocumentFiles(metadata("pdf", "车站.pdf"), pdf, null);
     expect(viewer(markup(named)).name).toBe("车站.pdf");
-    expect(hasViewer(paths(buildDocumentFiles("", metadata("pdf", "MAP.PDF"), pdf, null)))).toBe(true);
+    expect(hasViewer(paths(buildDocumentFiles(metadata("pdf", "MAP.PDF"), pdf, null)))).toBe(true);
   });
 
   it("displays the preview and downloads the original presentation", () => {
     const preview = Uint8Array.of(1, 2, 3);
-    const generated = buildDocumentWrapperFiles("", slides, 4096, preview);
+    const generated = buildDocumentWrapperFiles(slides, 4096, preview);
     expect(paths(generated)).toEqual([entry, "preview.pdf"]);
     expect(generated[1].bytes).toEqual(preview);
-    const full = buildDocumentFiles("", slides, office, pdf);
+    const full = buildDocumentFiles(slides, office, pdf);
     expect(paths(full)).toEqual([entry, "preview.pdf", slides.originalRelpath]);
     expect(hasViewer(paths(full))).toBe(true);
     expect(viewer(markup(full))).toEqual({ name: slides.originalName, original: slides.originalRelpath, file: "preview.pdf" });
   });
 
   it("puts the reason on the card when no preview exists", () => {
-    const generated = buildDocumentWrapperFiles("", slides, 4096, null, "转换失败");
+    const generated = buildDocumentWrapperFiles(slides, 4096, null, "转换失败");
     expect(paths(generated)).toEqual([entry]);
     card(markup(generated));
     expect(markup(generated)).toContain("转换失败");
-    const full = buildDocumentFiles("", slides, office, null, "Conversion timed out");
+    const full = buildDocumentFiles(slides, office, null, "Conversion timed out");
     card(markup(full));
     expect(hasViewer(paths(full))).toBe(false);
     expect(markup(full)).toContain("Conversion timed out");
@@ -169,15 +169,15 @@ const archived = (file = "preview.pdf") =>
   `<!doctype html><html><body><div id="stage"></div>${record(JSON.stringify({ ...archivedConfig, file }))}<script type="module">/* archived */</script></body></html>`;
 
 describe("Stored viewer upgrades", () => {
-  it("adds presentation mode while preserving the archived record", () => {
-    const upgraded = refreshDocumentWrapper("", archived());
+  it("embeds the PDF while preserving the archived record", () => {
+    const upgraded = refreshDocumentWrapper(archived());
     expect(viewer(upgraded!)).toEqual(archivedConfig);
     expect(upgraded).toContain(archivedName);
   });
 
   it("round-trips a newly generated viewer exactly", () => {
-    const source = markup(buildDocumentFiles("", metadata("pptx", archivedName), office, pdf));
-    expect(refreshDocumentWrapper("", source)).toBe(source);
+    const source = markup(buildDocumentFiles(metadata("pptx", archivedName), office, pdf));
+    expect(refreshDocumentWrapper(source)).toBe(source);
     expect(source).toContain(archivedConfig.original);
   });
 
@@ -185,7 +185,7 @@ describe("Stored viewer upgrades", () => {
     ["no record", "<html><body>Download card</body></html>"],
     ["invalid JSON", record("{invalid")],
     ["invalid fields", record('{"file":1}')],
-  ])("declines to rebuild a page with %s", (_, source) => expect(refreshDocumentWrapper("", source)).toBeNull());
+  ])("declines to rebuild a page with %s", (_, source) => expect(refreshDocumentWrapper(source)).toBeNull());
 
   it("upgrades an archived entry at read time and injects its base", async () => {
     const name = "渡轮.pdf";
@@ -194,7 +194,7 @@ describe("Stored viewer upgrades", () => {
     await getPublisher().writeFileToVersion(site.id, version.id, entry, u8(page));
     const response = await servePreviewFile(site.slug, undefined);
     expect(response.status).toBe(200);
-    expect(response.body.toString()).toContain('id="play"');
+    expect(response.body.toString()).toContain('src="original/' + encodeURIComponent(name) + '?__artifact_inline=1"');
     expect(response.body.toString()).toContain("<base href=");
     expect(await readVersionFile(site.id, version.id, entry)).toBe(page);
   });
@@ -211,12 +211,16 @@ describe("Reading a published document", () => {
     expect(page.status).toBe(200);
     expect(page.headers["content-type"]).toContain("text/html");
     expect(page.body.toString()).toContain("doc-config");
+    const inline = await servePreviewFile(site.slug, ["original", "环线.pdf"], { navigation: true, inlinePdf: true });
+    expect(inline.headers["content-type"]).toBe("application/pdf");
+    expect(inline.headers["content-disposition"]).toBeUndefined();
+    expect(new Uint8Array(inline.body as Uint8Array)).toEqual(pdf);
   });
 
   it.each([
     ["环线.pdf", pdf, "application/pdf"],
     ["tour.pptx", office, "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
-  ] as const)("sends %s as an attachment with its original MIME type", async (name, bytes, mime) => {
+  ] as const)("downloads %s on request with its original MIME type", async (name, bytes, mime) => {
     const { site } = await createSite(file(name, bytes));
     const response = await servePreviewFile(site.slug, ["original", name]);
     expect(response.status).toBe(200);

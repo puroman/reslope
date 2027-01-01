@@ -107,7 +107,7 @@ for (const mount of ["", "/migration"]) {
         await context.close();
       }
     });
-    app.route(mount || "/", previewRoutes(mount));
+    app.route(mount || "/", previewRoutes());
     const server = Bun.serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0, idleTimeout: 0 });
     try {
       const { origin } = server.url;

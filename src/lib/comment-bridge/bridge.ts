@@ -106,9 +106,8 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
   function target(event: MouseEvent) {
     const element = event.target;
     if (!(element instanceof Element) || overlay.layer.contains(element) || element === document.documentElement) return null;
-    const canvas = element.closest("[data-comment-text-page]")?.parentElement?.querySelector("canvas[data-comment-page]");
     const inside = (item: Element) => { const box = item.getBoundingClientRect(); return event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom; };
-    return canvas ?? [...element.querySelectorAll("iframe,embed,object")].find(inside) ?? element;
+    return [...element.querySelectorAll("iframe,embed,object")].find(inside) ?? element;
   }
   const take = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation(); };
   document.addEventListener("pointerdown", event => {

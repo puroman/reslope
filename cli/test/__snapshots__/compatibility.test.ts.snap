@@ -1361,9 +1361,8 @@ Options:
   --file <path>        the page, picture or PDF of a folder it is about
                        (default: the first page)
   --quote <text>       a passage of a web page, as the page shows it
-  --page <n>           a page of a PDF
-  --at <place>         a point X,Y or an area X,Y,WIDTH,HEIGHT in a picture or
-                       on a PDF page, in percent from the top left
+  --at <place>         a point X,Y or an area X,Y,WIDTH,HEIGHT in a picture, in
+                       percent from the top left
   --request-id <uuid>  a UUID of your own: the same command with the same ID
                        never writes a second comment
   --image <file>       a PNG, JPEG or WebP picture of at most 5 MB (repeatable,

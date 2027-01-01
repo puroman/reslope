@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CommentAnchor } from "@reslope/contracts/discussions/contracts";
 import { prepareCommentEvidence } from "@/lib/comments/evidence";
 import type { Site, Version } from "@/lib/types";
-import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 const files = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock("@/lib/storage", async original => ({
@@ -56,9 +54,9 @@ describe("The preview determines which files can supply evidence", () => {
     const anchor = { ...whole("picture.png"), kind: "html", selector: "body", viewport: { width: 1, height: 1 } } as const;
     await expect(inspect(anchor)).rejects.toThrow("HTML file");
   });
-  it("requires an Office selection to refer to the rendered PDF", async () => {
+  it("requires a whole-document comment on an Office file", async () => {
     save("Title");
-    await expect(inspect(element("Title"), { office: true })).rejects.toThrow(/PDF/);
+    await expect(inspect(element("Title"), { office: true })).rejects.toThrow(/whole-document/);
   });
 });
 
@@ -141,38 +139,4 @@ describe("A quote that nobody selected has to stand in the page once", () => {
     await expect(once("<div><span>Tide</span><span>Low</span></div><p>Tide Low</p>", "Tide Low")).rejects.toMatchObject({ count: 2 });
     await expect(once("<p>aaaaaaaa</p>", "aa")).rejects.toMatchObject({ count: 7, places: Array(5).fill("aaaaaaaa") });
   });
-});
-
-describe("Evidence on the displayed PDF page", () => {
-  function page(number: number, x = 0, y = 0, width = 1, height = 1) {
-    return { ...whole("preview.pdf"), kind: "pdf", page: number, region: { kind: "rect", rect: { x, y, width, height } } } as const;
-  }
-  it("binds the original Office file to the digest of the actual rendition", async () => {
-    const pdf = buildCommentPdf(2);
-    files.set("preview.pdf", pdf);
-    files.set("original/report.docx", new Uint8Array([1]));
-    save('<script type="application/json" id="doc-config">{"file":"preview.pdf","original":"original/report.docx"}</script>');
-    expect(await inspect(page(2), { office: true })).toMatchObject({
-      originalFilePath: "original/report.docx", excerpt: "Page 2 of 2",
-      rendition: { filePath: "preview.pdf", sha256: createHash("sha256").update(pdf).digest("hex") },
-    });
-  });
-  it.each([["Page 2", "Page 2"], ["Page 1", "Page 2 of 2"], ["invented text", "Page 2 of 2"]])("checks %s against only page two", async (exact, expected) => {
-    files.set("preview.pdf", buildCommentPdf(2));
-    expect((await inspect({ ...page(2), quote: { exact } })).excerpt).toBe(expected);
-  });
-  it("rejects an out-of-range page", async () => {
-    files.set("preview.pdf", buildCommentPdf(2));
-    await expect(inspect(page(3))).rejects.toThrow(/page does not exist/);
-  });
-  it("rejects unreadable PDF bytes", async () => {
-    save("no pages", "preview.pdf");
-    await expect(inspect(page(1))).rejects.toThrow(/could not be validated/);
-  });
-  it.each([[0, .1, .05], [90, .8, .1], [180, .7, .8], [270, .05, .7]] as const)(
-    "finds the heading only in the expected corner at %i degrees", async (angle, left, top) => {
-      files.set("preview.pdf", buildCommentPdf(1, angle));
-      expect((await inspect(page(1, left, top, .2, .15))).excerpt).toBe("Page 1 of 1");
-      expect((await inspect(page(1, .4, .4, .2, .15))).excerpt).toBeNull();
-    });
 });

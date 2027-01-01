@@ -48,12 +48,10 @@ artifact.
 | `document` | The file |
 | `html` | A selector, the window size and optionally a quote and a rectangle |
 | `image` | A point or a rectangle, as fractions of the image |
-| `pdf` | The page (from 1), a point or rectangle on the unrotated page, and optionally a quote |
 
 The server takes the quoted text from the stored file. A quote that is not in the file is dropped, and
 so is text inside forms and hidden elements. Of a long selection the comment keeps the beginning and the
-last words. PDFs above 40 MiB accept only `document` comments. A Word
-or PowerPoint comment points into the PDF made from it.
+last words. Use `document` for PDFs and Office files. Older `pdf` anchors and their evidence remain readable, but the reader no longer places pins on PDF pages.
 
 A client that did not get the quote from a selection on the page can send `uniqueQuote: true` with a new `html` comment. The
 server then starts the thread only if the page has `anchor.quote.exact` exactly once, with the same capital letters and
@@ -62,8 +60,7 @@ with the `count` and up to five `places`, each with the words around it. It read
 buttons, forms and hidden elements. It cannot see what a script writes, or what a stylesheet hides or moves to a line of its
 own, and it reads the first 2 MB of the file. Leave `prefix` and `suffix` empty: the reader compares them exactly.
 
-A comment belongs to the version it was written for. When its quoted text, or its place in an image or
-PDF, is still in a newer version, the reader shows the comment there too. If the text is gone, the reader
+A comment belongs to the version it was written for. When its quoted text, or its place in an image, is still in a newer version, the reader shows the comment there too. If the text is gone, the reader
 says so, shows the original quote and offers to open the original version.
 
 The artifact runs in a sandbox and never receives comment text, names or credentials. It gets the anchors

@@ -14,6 +14,7 @@ export function packageNotices(dirs, gnu = "/usr/share/common-licenses") {
       .filter(f => f.isFile() && /^(licen[sc]e|copying|notice|copyright)([._-]|$)/i.test(f.name))
       .map(f => dir + "/" + f.name).sort();
     const texts = files.map(read);
+    if (name === "@hyzyla/pdfium") texts.push(read(dir + "/THIRD_PARTY_NOTICES.md"));
     if (name === "pg-types" || name === "pgpass") {
       const terms = read(dir + "/README.md").match(/Copyright \(c\)[\s\S]*$/)?.[0];
       if (!terms?.includes("Permission is hereby granted")) throw Error(name);
@@ -22,7 +23,6 @@ export function packageNotices(dirs, gnu = "/usr/share/common-licenses") {
     if (name.startsWith("@img/sharp-libvips-") || name === "@img/sharp-wasm32") {
       texts.push(read(dir + "/README.md"), read(dir + "/versions.json"), read(gnu + "/LGPL-3"), read(gnu + "/GPL-3"));
     }
-    if (name.startsWith("@napi-rs/canvas-") && !texts.length) texts.push(read("node_modules/@napi-rs/canvas/LICENSE"));
     if (name.startsWith("@aws-sdk/") && license === "Apache-2.0" && !texts.length)
       texts.push(read("node_modules/@aws-sdk/client-s3/LICENSE"));
     if (name === "@posthog/browser-common")
