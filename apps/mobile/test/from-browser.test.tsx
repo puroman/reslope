@@ -320,11 +320,11 @@ describe("after \"Add server\" the link never covers", () => {
   it("a question that came while the server was asked", () => added(() => draw(<Alert open title="x" message="" action="x" onAction={() => {}} onCancel={() => {}} />)));
 
   it("a file from another app that has waited for the first sign-in, also before its page is there", async () => {
-    let waiting = [{ value: "file:///group/Lunch.pdf", mimeType: "" }];
+    const waiting = [{ value: "file:///group/Lunch.pdf", mimeType: "" }];
     const system = Platform.OS;
     Platform.OS = "ios";
     phone.files.set("group/Lunch.pdf", "%PDF");
-    phone.native.ExpoSharing = { getSharedPayloads: () => waiting, clearSharedPayloads() { waiting = []; } };
+    phone.native.ExpoSharing = { takeSharedPayloads: () => waiting.splice(0) };
     try {
       listenForShares()();
       await settle();

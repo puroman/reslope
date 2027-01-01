@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.CancellationSignal
 import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
@@ -15,6 +16,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,11 +29,18 @@ import kotlinx.coroutines.withContext
 class SharedFileModule : Module() {
   private val context: Context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
+  private val opening = AtomicReference<CancellationSignal?>()
+
   override fun definition() = ModuleDefinition {
     Name("SharedFile")
 
     // What was handed over since the last time, or null.
     AsyncFunction("take") Coroutine { -> ShareActivity.waiting.getAndSet(null)?.let { (number, intent) -> withContext(Dispatchers.IO) { look(intent) + ("number" to number) } } }
+
+    Function("cancel") {
+      opening.getAndSet(null)?.cancel()
+      Unit
+    }
 
     // Stops once there is more than `limit`, and says how much it wrote.
     AsyncFunction("copy") Coroutine { from: Uri, to: Uri, limit: Long -> withContext(Dispatchers.IO) { copy(from, File(to.path!!), limit) } }
@@ -67,7 +76,16 @@ class SharedFileModule : Module() {
   }
 
   private fun copy(address: Uri, to: File, limit: Long): Long {
-    val file = address.takeIf(::isForeign)?.let(::open)?.use { it.openTypedAssetFileDescriptor(address, "*/*", null) } ?: throw IOException("No file")
+    val signal = CancellationSignal()
+    // An older copy can reach the IO dispatcher after its replacement.
+    if (!to.parentFile!!.exists()) throw IOException("Dropped")
+    opening.getAndSet(signal)?.cancel()
+    val file = try {
+      if (!to.parentFile!!.exists()) throw IOException("Dropped")
+      address.takeIf(::isForeign)?.let(::open)?.use { it.openTypedAssetFileDescriptor(address, "*/*", null, signal) } ?: throw IOException("No file")
+    } finally {
+      opening.compareAndSet(signal, null)
+    }
     val source = arrayOf(StructPollfd().apply { fd = file.fileDescriptor; events = OsConstants.POLLIN.toShort() })
     var written = 0L
     file.createInputStream().use { from ->

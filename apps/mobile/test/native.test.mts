@@ -70,11 +70,11 @@ it("shares with its extension on an iPhone a folder, and never the secrets", asy
   assert.doesNotMatch(await readFile(join(app, "src/secrets.ts"), "utf8"), /accessGroup/);
 });
 
-it("says why the app and its extension read the settings that they share", async () => {
+it("declares shared settings for the app and the disk checks of its extension", async () => {
   // The build adds the app's other reasons to this one. The extension has only its own list, and there also the age of old files.
   assert.deepEqual(privacyManifests.NSPrivacyAccessedAPITypes, [{ NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons: ["1C8F.1"] }]);
   const said = await readFile(join(app, "plugins/share-extension/PrivacyInfo.xcprivacy"), "utf8");
-  assert.deepEqual([...said.matchAll(/Category(\w+)<|<string>(\w+\.\d)</g)].map(([, api, reason]) => api ?? reason), ["UserDefaults", "1C8F.1", "FileTimestamp", "C617.1"]);
+  assert.deepEqual([...said.matchAll(/Category(\w+)<|<string>(\w+\.\d)</g)].map(([, api, reason]) => api ?? reason), ["DiskSpace", "E174.1", "FileTimestamp", "C617.1"]);
 });
 
 it("lets the app's own code alone read what another app hands over", async () => {

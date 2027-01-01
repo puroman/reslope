@@ -33,9 +33,9 @@ const lunch = { number: 1, address: "content://other/lunch", several: false, rea
 /** The folder that an iPhone's extension shares with the app. */
 function iphone(...names: string[]) {
   Platform.OS = "ios";
-  let waiting = names.map(name => ({ value: name && `file:///group/1/${encodeURIComponent(name)}`, mimeType: name && "text/html" }));
+  const waiting = names.map(name => ({ value: name && `file:///group/1/${encodeURIComponent(name)}`, mimeType: name && "text/html" }));
   for (const { value } of waiting) if (value) phone.files.set(value.replace("file:///", ""), html);
-  phone.native.ExpoSharing = { getSharedPayloads: () => waiting, clearSharedPayloads() { asked.push("clear"); waiting = []; } };
+  phone.native.ExpoSharing = { takeSharedPayloads: () => waiting.splice(0) };
 }
 
 it("gives a file a plain name whose ending says what it is", () => {
@@ -66,6 +66,23 @@ it("takes a file from another app in, once", async () => {
   }
 });
 
+it("takes only the waiting iPhone share and leaves a new arrival for the next handoff", async () => {
+  iphone("First.html");
+  const first = takeShare();
+  iphone("Second.html");
+  assert.equal((await first as Share).name, "First.html");
+  assert.equal((await takeShare() as Share).name, "Second.html");
+  dropShares();
+});
+
+it("shows the extension’s refusal before trying to move a file", async () => {
+  Platform.OS = "ios";
+  for (const reason of ["large", "room"]) {
+    phone.native.ExpoSharing = { takeSharedPayloads: () => [{ value: "", mimeType: reason }] };
+    assert.equal(await takeShare(), reason);
+  }
+});
+
 it("takes a file whose size the other app does not know", async () => {
   for (const size of [null, 0, -1]) {
     android({ ...lunch, size });
@@ -88,7 +105,7 @@ it("keeps nothing of what it refuses, and says why", async () => {
   for (const [names, reason] of [[["a.html", "b.html"], "several"], [[""], "unreadable"]] as const) {
     iphone(...names);
     asked = [];
-    assert.deepEqual([await takeShare(), asked, kept()], [reason, ["clear"], []]);
+    assert.deepEqual([await takeShare(), asked, kept()], [reason, [], []]);
   }
 });
 
@@ -105,9 +122,13 @@ it("forgets a file that is still on its way when it is dropped", async () => {
   for (const ends of [() => html.length, () => { throw new Error("Gone"); }]) {
     let go!: () => void;
     android(lunch, async () => { phone.files.set("cache/shares/1/file", "x"); await new Promise<void>(done => { go = done; }); return ends(); });
+    let cancelled = false;
+    Object.assign(phone.native.SharedFile!, { cancel() { cancelled = true; } });
     const got = takeShare();
     await new Promise(done => setTimeout(done));
+    cancelled = false;
     dropShares();
+    assert.ok(cancelled);
     assert.deepEqual(kept(), []);
     go();
     assert.equal(await got, undefined);
@@ -161,6 +182,9 @@ describe("the file that the person has to deal with", () => {
     await settle();
     assert.deepEqual([name(), kept().length], ["Lunch.html", 1]);
     await front();
+    assert.deepEqual([name(), kept().length], ["Lunch.html", 1]);
+    listenForShares()();
+    await settle();
     assert.deepEqual([name(), kept().length], ["Lunch.html", 1]);
     const lunch = now;
     iphone("Dinner.html");
@@ -217,6 +241,6 @@ describe("the file that the person has to deal with", () => {
 it("finds nothing in a build that is in no share sheet", async () => {
   for (const system of ["ios", "android"] as const) { Platform.OS = system; assert.equal(await takeShare(), undefined); }
   Platform.OS = "ios";
-  phone.native.ExpoSharing = { getSharedPayloads() { throw new Error("No app group"); } };
+  phone.native.ExpoSharing = { takeSharedPayloads() { throw new Error("No app group"); } };
   assert.equal(await takeShare(), undefined);
 });
