@@ -1,5 +1,6 @@
 import { readSiteDataPointer } from "@/lib/site-data-pointer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isolatePostgres } from "./fixtures/isolated-postgres";
 import { postgresCommitProxy } from "./fixtures/postgres-commit-proxy";
 import { closeDbForTests } from "@/lib/db";
 import { restoreDeletedSite, softDeleteSite } from "@/lib/db-sites";
@@ -14,6 +15,10 @@ import { getCleanup, newDataGenerationKey } from "@/lib/storage";
 import { dataStoreFixture, deferred } from "./fixtures/artifact-data-store";
 
 describe.skipIf(!process.env.RESLOPE_DATABASE_URL)("artifact data coordinator with two real Postgres pools", () => {
+  // The retention sweep and deferred failure triggers must see only this suite's sites.
+  vi.stubEnv("RESLOPE_DB_DRIVER", "postgres");
+  isolatePostgres();
+
   let id: string;
   let primary: PostgresStore;
   let peer: PostgresStore;
