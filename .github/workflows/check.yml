@@ -33,6 +33,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
       - run: bun run build:archive && bun run build
       - run: bun run check:licenses
+        env:
+          # Use the actual PR head, excluding GitHub's synthetic merge commit.
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
   unit:
     strategy:
