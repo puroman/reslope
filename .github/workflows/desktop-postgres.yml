@@ -1,5 +1,9 @@
 name: Local library of the desktop app
 # Not on every push. The Linux builds run when their own files change, the one for macOS when the packaging does (desktop-mac.yml), and all of them for a release (desktop-release.yml).
+run-name: >-
+  ${{ github.event.action == 'edited' && !github.event.changes.base && 'Metadata only' ||
+      github.event_name == 'pull_request' && format('PR #{0} into main', github.event.number) ||
+      github.event.head_commit.message || github.ref_name }}
 on:
   workflow_dispatch:
   workflow_call:
@@ -9,6 +13,8 @@ on:
       runners:
         type: string
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
     paths:
       - apps/desktop/postgres/**
       - apps/desktop/keeper/**
@@ -31,16 +37,19 @@ on:
       - .github/workflows/desktop-*.yml
 permissions:
   contents: read
+concurrency:
+  group: desktop-library-${{ github.workflow }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     strategy:
       matrix:
         # The standard macOS runner is free for a public repository. The larger ones, with "large" in the name, never are.
         runner: >-
           ${{ fromJSON(inputs.runners ||
-              github.event_name != 'pull_request' && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]' ||
-              github.base_ref == 'main' && '["ubuntu-24.04", "ubuntu-24.04-arm"]' ||
-              '["ubuntu-24.04"]') }}
+              inputs.commit && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]' ||
+              '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
