@@ -184,6 +184,10 @@ it("sends no Origin and no cookie with the sign-in, and keeps the session cookie
 });
 
 it("opens a new session when the old one is lost, without the browser and without loading the page again", async () => {
+  // The page gets the keyboard a moment after it shows, and then asks by itself who is signed in. If the session went away between the app's check
+  // and that question, the answer would be nobody, and the interface would rightly load the page again.
+  await eventually(() => ask("hasKeyboard", 1), true);
+  await checked();
   await ask("run", 1, "void (window.doing = true)");
   const write = `fetch("/api/v1/uploads", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(answer => answer.status)`;
   const me = `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => !!user)`;
