@@ -2,6 +2,33 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.6.4 (2027-01-01)
+
+A server can have its own colors and icon, in the browser, on the desktop and on phones. The sidebar of the Mac app is see-through again, and every screen now follows the same design rules.
+
+### Added
+
+- **Give your library its own look.** Administrators can [set a server accent, theme and icon](SELFHOST.md#give-the-server-its-own-look) for the web app, sign-in page and browser tabs. ([#1163](https://github.com/puroman/reslope/pull/1163))
+- **Recognize each server on your desktop or phone.** The app switches colors and icons when you switch servers and remembers them offline.
+- **Choose a layout in shared collections.** Switch between Large grid, Small grid and Table. Your browser remembers the choice for each link, even when signed out.
+
+### Changed
+
+- **PDF and Office previews use your browser’s PDF reader.** If your browser blocks embedded PDFs, download the original. You can still read existing comments and comment on the whole document. Presentation mode and new page pins, including `comments add --page`, are unavailable. ([#1121 — Support documents natively instead of converting them to PDF](https://github.com/puroman/reslope/issues/1121))
+- **The desktop app's own screens look like the rest of Reslope.** Servers, settings, sign-in, menus and messages use the same colors, type, corners and controls as the web app.
+- **The app icon is now tinted glass.** On iPhone, iPad, Mac and Android the three shapes catch the light, and you see them bend where they overlap. The logo in the browser stays flat.
+- **The pages around a document look like the rest of Reslope.** The PDF and download pages, a text file, and the note about a missing page were dark blue in every theme. They are light or dark now, with the same buttons and colors. The cover that an artifact gets without a picture has the product's colors too.
+
+### Fixed
+
+- **The sidebar is see-through again.** In the Mac app it lets the window's material through, in the light or dark of the theme you chose. On tablets and phones the library's sidebar lets the page through, as the panels of an artifact do.
+- **The desktop app clears cached icons when you sign out.** A deleted icon could still appear after you signed back in.
+- **The server menu of the desktop app is easy to read.** The words of the sidebar no longer show through it, and each shortcut stands on the line of its server.
+- **A company look without a theme works again.** A look file that names no `theme` takes `neutral`. An unknown name stops with the list of themes.
+- **The Mac app follows the system appearance again** when you switch back to System from Light or Dark.
+- **The phone apps keep the same measures everywhere.** Icons, pressed and switched-off buttons look the same on every screen. On Android the template cards stand out from the page again, and the shadow of the server's button is round. The first screen shows today's mark and not the old ring.
+- **Search for longer phrases on SQLite.** Searches with several terms, including Chinese phrases, could fail when checking access to shared apps.
+
 ## 0.6.3 (2027-01-01)
 
 Invite friends to a private app, save progress from your phone or chat, and choose which results to share. Start with Saturday Club, a weekly activity challenge. ([#1115](https://github.com/puroman/reslope/pull/1115))
