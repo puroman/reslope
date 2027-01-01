@@ -94,13 +94,14 @@
     "type": "git",
     "url": "https://github.com/puroman/reslope.git"
   },
-  "description": "Open, self-hosted workspace where people and AI agents publish, share and continue pages, documents and small tools",
+  "description": "The open-source, self-hosted alternative to Claude Artifacts — for any AI agent.",
   "homepage": "https://reslope.dev",
   "bugs": {
     "url": "https://github.com/puroman/reslope/issues"
   },
   "keywords": [
     "artifacts",
+    "claude-artifacts",
     "static-hosting",
     "self-hosted",
     "sandbox",
