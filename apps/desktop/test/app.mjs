@@ -430,7 +430,9 @@ const actions = {
   /** The views from back to front, without hidden ones. The app's own view counts as the one behind while it is only as large as its strip on the page. */
   order: () => {
     const { contentView } = BaseWindow.getAllWindows()[0], { width, height } = contentView.getBounds();
-    const order = contentView.children.filter(view => view.webContents && view.getVisible()).map(view => ({ view: views.indexOf(view.webContents), small: view.getBounds().width < width || view.getBounds().height < height }));
+    // Before the first layout no view has a size, and the app's own one is in front.
+    const isSmall = bounds => bounds.width > 0 && (bounds.width < width || bounds.height < height);
+    const order = contentView.children.filter(view => view.webContents && view.getVisible()).map(view => ({ view: views.indexOf(view.webContents), small: isSmall(view.getBounds()) }));
     return [...order.filter(({ view, small }) => !view && small), ...order.filter(({ view, small }) => view || !small)].map(({ view }) => view);
   },
   /** The number that macOS gives the window. */
