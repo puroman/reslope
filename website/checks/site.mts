@@ -21,6 +21,11 @@ for (const path of files.filter(path => path.startsWith("public/"))) {
   // Folders have one address, without index.html at its end.
   if (!(status === 200 || status === 301 && address.endsWith("/index.html"))) wrong.push(`${address} answers ${status}`);
 }
+// Pages has no directory listing. Preserve the response at both addresses without a redirect.
+for (const address of ["/app/", "/img/"]) {
+  const { status } = await fetch(new URL(address, server.url), { redirect: "manual" });
+  if (status !== 404) wrong.push(`${address} answers ${status} instead of 404`);
+}
 const browser = await launch(), pages = ["/blog", "/blog/hello", ...files.filter(path => /^public\/.*\.html$/.test(path)).map(path => path.slice(6))];
 await each(pages, async address => {
   const page = await browser.newPage({ type: "window" }), say = (text: string) => { const line = `${address}: ${text.split("\n")[0].slice(0, 300)}`; if (!wrong.includes(line)) wrong.push(line); };

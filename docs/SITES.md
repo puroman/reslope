@@ -124,6 +124,26 @@ upload, the publication and the activation. Addresses that Reslope itself uses, 
 Every page gets a strict `Content-Security-Policy`. The `csp` field can open what the page needs, but never
 inline scripts. `"inlineStyles": "hashes"` allows the styles written into a page.
 
+### Rules reference for version 1
+
+Put one JSON object in `reslope.site.json` at the root of the version. The file can be up to 1 MiB.
+Set `schemaVersion` to `1`. The optional `$schema` points editors to the
+[JSON Schema](../packages/sites/schemas/reslope.site.v1.json). Unknown keys fail validation.
+The schema describes the fields. The server also checks the files, route conflicts and redirects.
+
+| Field | How to use it |
+| --- | --- |
+| `site` | Set `name`, `description`, `image` and `canonicalHost` for links and metadata. Use a lowercase host without a port. `trailingSlash` defaults to `never`. Choose `always` or `ignore`, or keep selected paths with `preserveTrailingSlash`. Set `language` for one language or `locales` with `default`, `others` and an optional `fallback`. |
+| `static` | `root` defaults to `public` and `index` to `index.html`. Keep private files and templates outside the static root. |
+| `routes` | Give each path exactly one `file`, `template` or `dir`. Use `:name` for one path segment and a final `*` for the rest. For a collection, use `lookup` for one record or `filter`, `orderBy` and `pagination.pageSize` (1–100) for a list. |
+| `collections` | Declare `fields` by name and type. Each collection starts private. Set `public` and list `publicFields` explicitly. The optional `json` path exposes only published public fields. |
+| `redirects`, `redirectHosts` | Map `from` to `to`. The default status is 301. Alternatives are 302, 307 and 308. List allowed external target hosts in `redirectHosts`. |
+| `gone`, `notFound` | List retired paths in `gone` for a 410. Supply a `file` or `template` in `notFound` for a custom 404. |
+| `headers`, `csp`, `inlineStyles` | Set `Referrer-Policy`, `X-Frame-Options` or `Permissions-Policy`. Give each CSP directive an array of sources. Workers stay disabled. Inline styles default to `off`. |
+| `cache` | Set `html`, `assets` and `feeds` in seconds. Defaults are 0, 300 and 0. Use route-level `"cache": "immutable"` only for files whose URL changes with their contents. |
+| `seo`, `indexing` | Reslope generates the sitemap and robots file. A conflicting file fails validation by default. Set `seo.staticFiles` to `replace` to generate over it or `static` to keep it. Add feeds under `seo.rss` with a path and collection. Use `indexing.noindex` for paths to omit from search. |
+| `plugins` | List up to ten plugins enabled on the instance in the order they should run. |
+
 ## Templates
 
 Templates use [Liquid](https://liquidjs.com). They cannot read other files, reach the network or run code.
@@ -162,6 +182,13 @@ pages. A route with `"preserveHead": true` keeps its head. With `site.locales`, 
 `"locales": true` exists in each language: `/blog` and `/de/blog`.
 
 ## Records
+
+When a declared collection already holds Artifact Data, Reslope checks the documents against the
+collection fields and imports them as PostgreSQL drafts on adoption. This can happen on the first
+write, before a site goes live. If the answer is `documents_do_not_fit`, correct the listed documents
+and retry. The failed import leaves the original data in place. Other collections stay in SQLite.
+Check the drafts and their public fields before you publish them. Turning Sites off does not copy
+subsequent record changes back to SQLite.
 
 Records are the articles, showcases and other content that changes without a new version.
 

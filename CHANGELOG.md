@@ -2,6 +2,40 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.7.0 (2027-01-02)
+
+Publish an artifact on your own domain. Agents can set up the site, preview drafts, schedule articles and roll back a publication through HTTP, MCP or the CLI.
+
+### Breaking changes
+
+- **Pages of Reslope can no longer be shown inside another site.** This protects people from being tricked into clicking in a hidden frame. It also applies to shared links, which could be embedded before.
+- **Every change made in the browser proves where it comes from.** A write signed with the session cookie now needs the exact address of the server and a token of that session. Nobody has to sign in again, and apps and programs that send a token work as before. A script that signs its writes with a copied cookie has to send the token too. ([details](docs/API.md#writes-with-a-session-cookie))
+
+### Added
+
+- **Administer a server from an agent.** Nine `reslope_admin_` MCP tools read the state of the server, change settings, accounts and any artifact, and run maintenance. They need the operator token or an administrator's token with the same powers as the command line. ([details](docs/MCP.md#administer-a-server))
+- **Agents read your notifications.** MCP tools list them, say where each one leads and mark them as read, and `reslope notifications show` names the discussion behind one. ([details](docs/COMMENTS.md#notifications))
+- **Agents can wait for changes, open shared folders and find people.** New MCP tools cover what the command line already did, including server information and administrator actions on your artifact. ([details](docs/MCP.md))
+- **Agents can manage your tokens and connected apps.** New MCP tools list, create and end personal tokens, sign out, and list and disconnect apps. They need a token with the power `sign-ins`, which now also creates ordinary tokens. Such a token has no extra powers and ends no later than the one that made it. ([details](docs/MCP.md#tokens-and-connected-apps))
+- **Agents can claim work published without an account.** Through `reslope mcp`, `reslope_claim_list` shows what this computer published and `reslope_claim` moves it into your account. ([details](cli/README.md#publish-without-an-account))
+- **Agents and the command line can set up Live connectors.** The owner allows it with `reslope login --allow connectors`. Then `reslope connectors set-key`, `approve` and `connect`, and the matching MCP tools, store keys, approve changes and start connections to Google Docs and Linear. ([details](docs/LIVE-ARTIFACTS.md#with-a-command-or-an-agent))
+- **Agents can back up and restore artifact data over MCP.** New tools show when the data last changed, list earlier states, export the data and restore a state. ([details](docs/ARTIFACT-DATA.md#agents))
+- **Agents can create, delete and import folders over MCP.** Use `reslope_folder_create`, `reslope_folder_delete` and `reslope_folder_import`. Deleting a folder keeps its artifacts. ([details](docs/MCP.md))
+- **Agents can manage sharing for folders and several artifacts at once.** New MCP tools read and set sharing defaults, share a folder or the whole library, change access to up to 12 artifacts and move up to 100. Changes to existing artifacts are previewed first. ([details](docs/API.md#preview-and-confirm-changes))
+- **Your agent can manage your own records in an app.** Review, export, share, withdraw or delete them with `reslope data personal` or `reslope_data_personal`, and see what an app lets you do with `reslope data runtime` or `reslope_data_runtime`. Both work with a token. ([details](docs/ARTIFACT-DATA.md#your-own-records))
+- **An artifact can be a website on your own domain.** Agents build it end to end through MCP, the command line or HTTP: pages, templates, blog posts and pictures, several languages, feeds, redirects, private previews, scheduling and going back to an earlier state. Each agent gets its own token with only the rights, sites and host names that you choose. Sites is off until the operator sets `RESLOPE_SITES=on`. ([details](docs/SITES.md))
+- **Move a website without losing an address.** `reslope sites compare` checks every page and file of an existing website against the new site before the DNS moves. ([details](docs/SITES.md#move-an-existing-website-here))
+- **Sites tell other programs what happened.** Signed webhooks report publications, host names, reviews and comments. Administrators can install small plugins that run in a sandbox, and a site can take its articles from the API of another CMS. ([details](docs/SITES.md#webhooks))
+- **A shared page can have a short address of its own.** With `RESLOPE_PUBLIC_SHARE_DOMAIN` an owner can open one exact version of a public artifact outside the reader. The address closes for good when the link changes, ends or is revoked. ([details](docs/SITES.md#shared-pages-without-the-reader))
+- **Reslope Cloud runs sites for many customers.** With `RESLOPE_CLOUD=on` each workspace has its own address, quotas and domains. Administrators can review new sites, suspend a workspace and handle reports of abuse. ([details](SELFHOST.md#sites))
+- **An agent can connect a program or an app for you.** With a token that may manage your sign-ins, use `reslope tokens approve`, `reslope apps approve` or the new agent tools. What it approves gets no more powers than that token has and ends no later. ([details](docs/API.md#approve-a-device-or-an-app-with-a-token))
+
+### Upgrade steps
+
+1. **Back up before upgrading.** Run `make backup`, save the current environment and both images, and back up S3 separately if you use it. Upgrade the API and web together. From the release checkout run `make doctor`, `make build` and `make up`. The API applies `0012-app-approval-end` for app approval expiry and `0013-hosted-sites` on startup, including the new `site.publish` permission. Verify an existing login, a write and a share before enabling Sites.
+2. **Keep the current app URL.** Sites and Cloud are off by default. To serve websites, set `RESLOPE_SITES=on`, an HTTPS `RESLOPE_PUBLIC_URL`, its host in `RESLOPE_DOMAIN` and distinct random values for `RESLOPE_INTERNAL_TOKEN` and `RESLOPE_SITES_ASK_TOKEN`. Keep the internal port private. See [Sites settings and TLS](SELFHOST.md#sites) for optional domains, DNS-01, management credentials, storage limits and Cloud.
+3. **Check existing collections.** Declared Artifact Data collections move to PostgreSQL as drafts. If validation returns `documents_do_not_fit`, correct the listed documents and retry. Other collections stay in place. Check public fields and publish the drafts you want visitors to see. Reverting images does not move edits back to SQLite. For a full rollback, restore the matching [backup](SELFHOST.md#backups) and files with the previous release.
+
 ## 0.6.6 (2027-01-02)
 
 Every server has its own icon in the apps, phones open artifact links in the app, and agents can do much more over MCP: pins, uploads, sharing, roles, comments, likes and workspaces.

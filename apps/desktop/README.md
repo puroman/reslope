@@ -7,7 +7,7 @@ One window for your Reslope servers, built on Electron. The interface ships with
 Look for desktop installers in the [release assets](https://github.com/puroman/reslope/releases) for 0.6.2 or later. If the version you want has no installer, you can [start from source](#start-from-source).
 
 - **Mac with Apple silicon and macOS 13 or later.** Open the disk image ending in `-mac-arm64.dmg` and drag Reslope into Applications.
-- **Debian 12 or later and Ubuntu 22.04 or later.** Run `dpkg --print-architecture` and download the matching `amd64` or `arm64` package. From the download folder, run `sudo apt install ./reslope_0.6.6_amd64.deb` with the filename you downloaded. Open Reslope from the application menu or run `reslope-app`.
+- **Debian 12 or later and Ubuntu 22.04 or later.** Run `dpkg --print-architecture` and download the matching `amd64` or `arm64` package. From the download folder, run `sudo apt install ./reslope_0.7.0_amd64.deb` with the filename you downloaded. Open Reslope from the application menu or run `reslope-app`.
 
 There are no installers for Intel Macs or Windows. To use an existing server, select **Add a server** and enter its address. It needs Reslope 0.3.1 or later. To work locally, choose **This Mac** or **This computer**.
 
