@@ -15,9 +15,9 @@ const system = Platform.OS, text = () => document.body.textContent!, kept = () =
 const settle = () => act(() => new Promise(done => setTimeout(done)));
 /** Another app hands these over, and the person comes to Reslope. */
 async function hand(...names: string[]) {
-  let waiting = names.map(name => ({ value: `file:///group/${name}`, mimeType: "" }));
+  const waiting = names.map(name => ({ value: `file:///group/${name}`, mimeType: "" }));
   for (const name of names) phone.files.set(`group/${name}`, "%PDF");
-  phone.native.ExpoSharing = { getSharedPayloads: () => waiting, clearSharedPayloads() { waiting = []; } };
+  phone.native.ExpoSharing = { takeSharedPayloads: () => waiting.splice(0) };
   listenForShares()();
   await settle();
 }
