@@ -16,12 +16,12 @@ Other libraries can have the same tools. Use the one the user named, then the li
 - `reslope_publish` accepts `html`, `files` with `index.html`, or an `upload_id` for a folder or archive.
 - For larger files, `reslope_upload_start` with `shell: true` gives `pack` and `curl` commands. `reslope_upload_link` renews the 15-minute ticket. Without a shell, use `reslope_upload_write`. Publish with `upload_id`; poll `reslope_upload_status`.
 - Example:
-  `{"title":"Q3 churn review","description":"Why churn rose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-1"}`
+  `{"title":"Churn review","description":"Why churn rose","files":[…],"tags":["project:cloud","type:report"],"visibility":"team","operation_key":"churn-1"}`
 - Lost response: reuse `operation_key`; check `reslope_operation_status`.
 - Find text with `reslope_grep`, read its range, then `reslope_edit` with `edits` and `expected_version`. `reslope_update` replaces the tree. Metadata edits add no version.
 - `reslope_get_artifact`: metadata and status. For current guidance, `reslope_read` the exact `version_id` from `status.recommended`. Export: `reslope_export`. Restore: `reslope_restore_version`. Delete on request: `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
 - Folders: `reslope_folders`, `reslope_folder_*`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`. Claim work: `reslope_claim_list`, `reslope_claim`.
-- Launchers: `reslope_shortcut_prepare`, `reslope_shortcut_resolve`.
+- Launchers: `reslope_shortcut_*`.
 - `reslope_connection`: identity and limits. Host supplies credentials. On request: `reslope_sign_in_*`, `reslope_app_review`, `reslope_app_decide`.
 - Also: `reslope_server_info`, `reslope_collection`, `reslope_wait`, `reslope_people_search`, `reslope_admin_activity`.
 
@@ -31,12 +31,13 @@ Other libraries can have the same tools. Use the one the user named, then the li
 
 | Access | Who can open the main link | Use when |
 | --- | --- | --- |
-| `private` | Owner and people granted access | Default unless the agent policy sets another |
-| `team` | Organization members, or everyone who can sign in if limited to the company domain | User agreed to share |
+| `private` | Owner and people granted access | Default unless agent policy sets another |
+| `team` | Organization members, or all who can sign in if limited to the company domain | User agreed to share |
 | `unlisted` | Anyone with the link; not in search | User asks for an open link |
 | `public` | Everyone; listed and searchable | On explicit ask |
 
 - `reslope_set_visibility` keeps the URL and main discussion. Report `access`, `mainAudience` and `audienceLabel`. `reslope_get_visibility` reads them. `viewer_access` (`edit`, `view`, `inherit`) lets signed-in viewers edit.
+- Bulk, defaults: `reslope_sharing_*`, `reslope_set_sharing_*`. Send `confirmation` after approval.
 - Fork someone else's artifact unless the user asks to change it.
 - Only on request, `reslope_share` makes an independent link. Manage: `reslope_update_share`, `reslope_share_invite`, `reslope_share_uninvite`, `reslope_revoke_share`. `private` does not revoke it.
 - `reslope_open_share` inspects a `/v/` link. `reslope_unlock` turns a passcode into `unlock_proof`.
@@ -46,10 +47,10 @@ Other libraries can have the same tools. Use the one the user named, then the li
 
 ## preview
 
-- New prototypes, reports and galleries need a feed visual: follow `reslope://preview-skill`. Use root `preview.png`, static `preview.html` (1280×800) or `reslope_set_preview`.
+- New work needs a feed visual: follow `reslope://preview-skill`. Use root `preview.png`, static `preview.html` (1280×800) or `reslope_set_preview`.
 - Pass any `previewNextStep` arguments to `reslope_set_preview` with `png` or static `html`. Keep newer previews.
 - `reslope_preview_address`: temporary secret address.
-- Quick uploads can keep auto capture. Documents use covers. Keep previews on routine updates. `mode: "page"` shows the first screen; `mode: "default"` the root preview or auto capture.
+- Quick uploads can keep auto capture, documents their covers, routine updates their preview. `mode: "page"` shows the first screen; `mode: "default"` the root preview or auto capture.
 
 ## templates
 
@@ -60,7 +61,7 @@ Other libraries can have the same tools. Use the one the user named, then the li
 - `reslope_find` ranks passages. Pass `matches[].at` to `reslope_read`. Omit query for yours with `nextCursor`.
 - `reslope_fork` makes an independent copy. Pass `title`, `tags`, `folder_id`, `visibility`. If the agent policy sets a default, follow it; otherwise set it `private`. `reslope_fork_options` checks data.
 - Only on request: `reslope_set_data_copy`, `reslope_transfer_ownership`, `reslope_access_*` (roles).
-- Label `relationship` separately from visibility; never present others' work as the user's.
+- Report `relationship`; never present others' work as the user's.
 
 ## comments
 

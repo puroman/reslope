@@ -342,9 +342,10 @@ curl -sS -X PUT "$BASE/api/v1/me/folders/assignments" \
 
 Choose one destination. Use `--json` for structured output or `folderId:null` over HTTP to unfile. This changes
 only your filing in flat personal folders. Content, ownership and access stay the same. If either folder is
-shared, `reslope_move` and this HTTP call answer 409. `reslope set --folder` then shows how access changes: `--dry-run`
-only shows it, `--confirm` applies it once the owner agrees. To share a
-folder, use `reslope folders share <folder-id> --audience team`. Unknown or inaccessible targets fail without a
+shared, `reslope_move` and this HTTP call answer 409. `reslope_sharing_move` and `reslope set --folder` then show how
+access changes. Apply it once the owner agrees: repeat the tool call with the returned `confirmation`, or use `--confirm`
+(`--dry-run` only shows it). To share a folder, use `reslope_set_sharing_scope`, which previews the same way, or
+`reslope folders share <folder-id> --audience team`. Unknown or inaccessible targets fail without a
 fallback. Report a failed move separately and retry only the move. The CLI also manages folders and pins, and files
 several artifacts at once: see `reslope folders --help`, `reslope pins --help` and `reslope set --help`.
 `reslope fork --help` explains copies with their shared data, and `reslope transfer --help` a new owner.
