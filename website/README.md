@@ -10,8 +10,8 @@ bun run website          # makes website/dist, the folder that reslope.dev serve
 bun run check:website    # all checks below
 ```
 
-Open `website/dist/index.html` to look at it. A release puts the contents of `website/dist` on the `gh-pages`
-branch, with `CNAME` and `.nojekyll`. For work on the page alone, `bun website/build.mts --keep-pictures` keeps the
+Open `website/dist/index.html` to look at it. Since 2 January 2027 reslope.dev is [a site of Reslope](#as-a-site-of-reslope),
+so a push to the `gh-pages` branch no longer changes it. For work on the page alone, `bun website/build.mts --keep-pictures` keeps the
 pictures of the last build.
 
 ## As a site of Reslope
@@ -31,10 +31,17 @@ and a staging name. Compare the addresses of all files in `/tmp/published`, beca
 
 - **For a first move without any other change,** put `SITE=/tmp/published` in front of the second command. The site then has exactly the published pages.
 - **These differences are right:** pages below `/app/` and `traffic.html` are hidden from search engines, and the directory paths
-  `/app/` and `/img/` keep their original `404` without a redirect. The sitemap and `robots.txt` are written by the server.
+  `/app/` and `/img/` keep their original `404` without a redirect. An address without `.html`, such as `/traffic`, redirects to the page. The sitemap and `robots.txt` are written by the server.
 - **The visit counter** runs only on `https://reslope.dev`, so look at it after the DNS has moved.
 - Articles are records of the collection `posts`. The pages of the blog are in [blog](blog).
 - Keep the `gh-pages` branch. Pointing the DNS back at it is the way back.
+
+**To publish a change** after the move, make `website/dist.site` and check it as above. `reslope sites list` shows the slug.
+
+```sh
+reslope sites upload <slug> website/dist.site     # prints the new version
+reslope sites publish <slug> --version-id <version>
+```
 
 ## What is where
 
