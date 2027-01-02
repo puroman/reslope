@@ -1,9 +1,186 @@
 {
   "paths": {
+    "/api/preview/{slug}": {
+      "get": {
+        "operationId": "readArtifactPreview",
+        "x-agent": {"mcp": "reslope_read", "cli": "read"},
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Serve an artifact's page for the sandboxed reader",
+        "description": "Sends the entry page. Its files are below this address. A page sends no cookies with its own requests, so the reader adds a short-lived key to the slug: `<slug>~<key>`. Agents read the same content as text.",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "AnonymousCookie": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Version, otherwise the current one.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page, or its only file if it is not HTML.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The file did not change."
+          },
+          "307": {
+            "description": "To the same page at an address with a key."
+          },
+          "401": {
+            "description": "Not sent today: a token that no longer works gets the 404 of a stranger."
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or the token no longer works."
+          },
+          "410": {
+            "description": "The artifact has been taken down."
+          }
+        }
+      }
+    },
+    "/s/{slug}/og-image.png": {
+      "get": {
+        "operationId": "readArtifactCardImage",
+        "x-agent": {
+          "permanent": {
+            "category": "public-asset",
+            "reason": "Serves the picture that chat and social apps fetch without credentials for a link preview. It carries no content of its own."
+          }
+        },
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Serve the link preview picture of an artifact",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No picture that everybody may see."
+          }
+        }
+      }
+    },
+    "/v/{token}/og-image.png": {
+      "get": {
+        "operationId": "readShareCardImage",
+        "x-agent": {
+          "permanent": {
+            "category": "public-asset",
+            "reason": "Serves the picture that chat and social apps fetch without credentials for a link preview. It carries no content of its own."
+          }
+        },
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Serve the link preview picture of a share link",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No picture that everybody may see."
+          }
+        }
+      }
+    },
     "/api/v1/anonymous-feed": {
       "get": {
         "operationId": "readAnonymousFeed",
-        "x-agent": {"exempt": {"reason": "CLI `reslope find` covers this operation. No equivalent MCP tool.", "issue": 1254, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_find", "cli": "find"},
         "summary": "List artifacts published with this browser's anonymous cookie",
         "responses": {
           "200": {
@@ -103,7 +280,7 @@
     "/api/v1/users/search": {
       "get": {
         "operationId": "searchWorkspacePeople",
-        "x-agent": {"exempt": {"reason": "CLI `reslope people search` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_people_search", "cli": "people search"},
         "summary": "Find people in a shared workspace by name or verified email prefix",
         "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
         "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string", "minLength": 2 }, "description": "The start of a name or of a verified email address. Spaces around it do not count." }],
@@ -119,7 +296,7 @@
     "/api/v1/artifacts/{slug}/admin-activity": {
       "get": {
         "operationId": "readArtifactAdminActivity",
-        "x-agent": {"exempt": {"reason": "CLI `reslope audit` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_admin_activity", "cli": "audit"},
         "summary": "Read administrator actions on an artifact without identifying the administrators",
         "security": [
           {
@@ -250,7 +427,7 @@
     "/api/v1/artifacts/{slug}/events": {
       "get": {
         "operationId": "watchArtifact",
-        "x-agent": {"exempt": {"reason": "CLI `reslope versions wait` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_wait", "cli": "versions wait"},
         "summary": "Watch for changes to the current version or visible shared data",
         "security": [{}, { "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
         "parameters": [
@@ -445,13 +622,14 @@
     "/api/v1/notifications/{id}": {
       "get": {
         "operationId": "readNotificationTarget",
-        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Open a notification in the recipient's browser without marking it read”.", "issue": 1245, "expires": "2027-04-01"}},
-        "summary": "Open a notification in the recipient's browser without marking it read",
-        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }],
+        "x-agent": {"mcp": "reslope_notification_target", "cli": "notifications show"},
+        "summary": "Find where a notification leads without marking it read",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": {
           "200": {"description": "Where to go.", "content": {"application/json": {"schema": {"type": "object", "required": ["slug", "title", "scope", "filePath", "packagePaths", "threadId", "messageId"], "properties": {"slug": {"type": "string"}, "title": {"type": "string"}, "scope": {"$ref": "#/components/schemas/CommentScope"}, "filePath": {"type": "string", "description": "The entry file."}, "packagePaths": {"type": "boolean"}, "threadId": {"type": "string"}, "messageId": {"type": "string"}}}}}},
-          "401": {"description": "A browser session is required. A token does not count. Also another account than the request names.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
+          "401": {"description": "Not signed in. Also a token or session that has ended, or another account than the request names.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
+          "403": {"description": "An app without the artifacts:read scope: `insufficient_scope`.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}},
           "404": {"description": "No such notification, or its discussion cannot be opened now.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccountError"}}}}
         }
       }

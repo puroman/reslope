@@ -13,16 +13,20 @@ const who: Record<Power, string> = {
   "admin": "An administrator of the server can use {command}: a person approves it in the browser, and it lasts 30 days.",
   "workspaces": "An administrator of the workspace can use {command}: a person approves it in the browser, and it lasts 30 days.",
   "sign-ins": "A person can allow it with {command} in the browser.",
+  "connectors": "The owner of the artifact can allow it with {command} in the browser, and it lasts 30 days.",
   "artifacts": "An administrator of the artifact's workspace can use {command}: a person approves it in the browser, and it lasts 30 days.",
 };
+/** What the server refuses to the operator token, because it is about what belongs to a person. */
+const ownOnly = (power: Need) => power === "sign-ins" || power === "connectors";
 const ways = (power: Power, command: string, personal?: true) =>
-  t(who[power], { command }) + (personal || power === "sign-ins" ? "" : " " + t("The other way is the operator token: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN."));
+  t(who[power], { command }) + (personal || ownOnly(power) ? "" : " " + t("The other way is the operator token: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN."));
 const withoutArtifacts = "This sign-in does not include downloading anybody's artifact or changing who can open it. One where the power admin is approved now does.";
 const withoutSharing = "This sign-in does not include changing who can open the artifacts of others.";
 /** Who can give the role that is missing. */
 const giver: Record<Power, string> = { "admin": "This account does not administer the server. Whoever runs the server can add its verified address to RESLOPE_ADMIN_EMAILS.",
   "workspaces": "This account does not administer the workspace. An administrator of the workspace or of the server can give it that role.",
   "sign-ins": "Only the owner of the artifact can do this.",
+  "connectors": "Only the owner of the artifact can do this.",
   "artifacts": "This account administers neither the server nor a workspace. An administrator of the workspace or of the server can give it that role." };
 /** The most rows the server sends at once, and the most characters it searches for. */
 export const PAGE = 200;
@@ -92,7 +96,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login, make, 
     const { allow, way, why } = await lacking(power, personal, scopes), lines = [scoped ? t(why ?? "This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], way];
     if (process.env.RESLOPE_TOKEN && (scoped || refused)) lines.push(t("RESLOPE_TOKEN goes first: replace it, or unset it to use a sign-in."));
     return new CliError(lines.join("\n"), refused || scoped ? EXIT.signIn : EXIT.failed,
-      { cause: error, code: refused ?? (scoped ? code : power === "sign-ins" ? "personal_sign_in_required" : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
+      { cause: error, code: refused ?? (scoped ? code : ownOnly(power) ? "personal_sign_in_required" : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
   }
   /** Runs a command that needs a power. The token is the one with extra powers, or RESLOPE_TOKEN; the everyday sign-in is never sent. Only the server decides who may. `personal` is for what the server refuses to the operator token. */
   async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Need = "admin", personal?: true) {

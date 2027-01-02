@@ -16,7 +16,7 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const fits = (instance: unknown) => new AjvJsonSchemaValidator().getValidator(contract.schemas.PublicInstance as never)(instance).valid;
 
 /** They change how other addresses behave, and have their own tests. */
-const abilities = ["app-sign-in-phone", "comments-unique-quote", "exact-account", "expected-access", "expected-account", "new-names", "preview-frame", "publication-file", "sharing-confirmation", "start-private", "token-notifications", "token-read", "token-scopes", "workspace-admin-sharing"] as const satisfies ServerFeature[];
+const abilities = ["app-sign-in-phone", "comments-unique-quote", "exact-account", "expected-access", "expected-account", "new-names", "preview-frame", "publication-file", "sharing-confirmation", "start-private", "token-approvals", "token-notification-target", "token-notifications", "token-read", "token-scopes", "workspace-admin-sharing"] as const satisfies ServerFeature[];
 
 /** A new name needs its address here, and the address needs a route. */
 const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> = {
@@ -28,6 +28,7 @@ const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> =
   "artifact-launch": "GET /api/v1/artifacts/:slug/launch",
   "collection-entries": "GET /api/v1/feed",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
+  "connector-tokens": "POST /api/v1/artifacts/:slug/connectors/:name/approve",
   "folder-tags": "PATCH /api/v1/me/folders/:id",
   "library-search": "GET /api/v1/feed",
   "mixed-feed": "GET /api/v1/feed",

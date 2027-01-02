@@ -5,8 +5,9 @@ import { errorResponse, privateJson, readBodyWithinUploadLimit } from "@/lib/api
 import { AuthError, EditForbiddenError, isAdmin } from "@/lib/auth";
 import { requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { runConnector } from "@/lib/application/connector-runner";
-import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { assertSessionCurrent, sessionIsCurrent } from "@/lib/authorized-commit";
 import { backgroundSession } from "@/lib/background-session";
+import { appPath } from "@/lib/app-path";
 import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
@@ -14,8 +15,8 @@ import { getSiteBySlug } from "@/lib/db-sites";
 import { toSite } from "@/lib/metadata-model";
 import { BadRequestError } from "@/lib/errors";
 import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
-import { googleAuthorizationUrl, googleDocsOAuthConfig, googleDocsToken } from "@/lib/google-docs-oauth";
-import { linearAuthorizationUrl, linearOAuthConfig, linearToken } from "@/lib/linear-oauth";
+import { googleAuthorizationUrl, googleDocsCallbackPath, googleDocsOAuthConfig, googleDocsToken } from "@/lib/google-docs-oauth";
+import { linearAuthorizationUrl, linearCallbackPath, linearOAuthConfig, linearToken } from "@/lib/linear-oauth";
 import { isGuestUser } from "@/lib/guest";
 import { requestBase } from "@/lib/public-base";
 import { isTokenSession, presentsToken } from "@/lib/publish-token";
@@ -27,7 +28,7 @@ import { isSameOrigin, resolveSession } from "@/lib/session";
 import { couldReadSite } from "@/lib/share";
 import { RoleRequiredError } from "@/lib/sign-in/errors";
 import { approveConnectorDeclaration, connectorStatus, readSiteConnectors, removeConnectorKey, storeConnectorKey } from "@/lib/site-connectors";
-import { auditor, personalTokenId, powerSession } from "@/lib/token-powers";
+import { auditor, personalTokenId, powerSession, tokenHas } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 const approvalBody = z.strictObject({
@@ -38,6 +39,8 @@ const secretBody = approvalBody.extend({ key: z.string().max(4096) });
 const siteNotFound = () => privateJson({ error: "site not found" }, 404);
 const lockSite = () => config.dbDriver === "postgres" ? " FOR UPDATE" : "";
 const oauthAttemptTtl = 10 * 60_000;
+/** `sign-ins` may take a key away. Everything that gives an artifact access to a service needs `connectors`. */
+type ConnectorPower = "sign-ins" | "connectors";
 
 /** Connectors run with the owner's credentials, so being allowed to edit as a viewer is not enough. */
 function refuseViewer({ viewerEdit }: { viewerEdit?: true }) {
@@ -71,33 +74,39 @@ async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
   return result.data;
 }
 
-async function requireOwnerBrowserSession(request: Request, sameOrigin = true) {
-  if (presentsToken(request) || backgroundSession(request)) throw new AuthError("Browser session required");
-  const session = await resolveSession(request);
-  if (!session || isTokenSession(session)) throw new AuthError("Browser session required");
-  if (sameOrigin && !isSameOrigin(request)) throw new AuthError("Cross-site request rejected");
+/** A token speaks for an agent, never for the person at a browser, also when a cookie comes along. */
+const withoutBrowser = (request: Request) => presentsToken(request) || Boolean(backgroundSession(request));
+
+/** The owner at a browser here, or a personal token that its person gave this power. Apps and the operator token are refused. */
+async function requireOwnerSession(request: Request, power: ConnectorPower) {
+  const granted = await powerSession(request, power);
+  if (granted) return granted;
+  const message = `This needs a browser session or a personal token with the scope "${power}"`;
+  const session = withoutBrowser(request) ? null : await resolveSession(request);
+  if (!session || isTokenSession(session)) throw new AuthError(message);
+  if (!isSameOrigin(request)) throw new AuthError("Cross-site request rejected");
   return session;
 }
 
-async function assertConnectorOwner(site: Site, session: Session) {
+async function assertConnectorOwner(site: Site, session: Session, power: ConnectorPower = "connectors") {
   if (site.takenDownAt != null || await accountSiteRole(site, session) !== "owner") {
-    if (personalTokenId(session)) throw new RoleRequiredError("sign-ins");
+    if (personalTokenId(session)) throw new RoleRequiredError(power);
     throw new EditForbiddenError("Active artifact owner required");
   }
 }
 
 const oauthProviders = {
-  google: { config: googleDocsOAuthConfig, authorize: googleAuthorizationUrl, token: googleDocsToken,
+  google: { config: googleDocsOAuthConfig, authorize: googleAuthorizationUrl, token: googleDocsToken, callback: googleDocsCallbackPath,
     label: "Google Docs", resultParam: "google_docs" },
-  linear: { config: linearOAuthConfig, authorize: linearAuthorizationUrl, token: linearToken,
+  linear: { config: linearOAuthConfig, authorize: linearAuthorizationUrl, token: linearToken, callback: linearCallbackPath,
     label: "Linear", resultParam: "__artifact_linear_oauth" },
 };
 type OAuthProvider = keyof typeof oauthProviders;
 
 async function mutate(request: Request, slug: string, name: string, action: "put" | "delete" | "approve" | OAuthProvider): Promise<Response> {
   try {
-    // Taking a key away is the one thing a token may do here.
-    const session = action === "delete" && await powerSession(request, "sign-ins") || await requireOwnerBrowserSession(request);
+    const power = action === "delete" ? "sign-ins" : "connectors";
+    const session = await requireOwnerSession(request, power);
 
     const input = action === "put" ? await readBody(request, secretBody) : null;
     const approval = action === "approve" || action === "google" || action === "linear" ? await readBody(request, approvalBody) : input;
@@ -113,7 +122,7 @@ async function mutate(request: Request, slug: string, name: string, action: "put
       if (!row) return siteNotFound();
       const site = toSite(row);
       if (!await couldReadSite(request, site, session)) return siteNotFound();
-      await assertConnectorOwner(site, session);
+      await assertConnectorOwner(site, session, power);
       // Always allow disconnection, including credentials left by an older release.
       if (action !== "delete") await assertNotWorkspaceSnapshot(q, site.id);
       const current = await readSiteConnectors(q, site.id);
@@ -178,9 +187,11 @@ export const startGoogle = (request: Request, slug: string, name: string) => mut
 export const startLinear = (request: Request, slug: string, name: string) => mutate(request, slug, name, "linear");
 
 async function currentOAuthConnector(q: RbacQuery, session: Session, provider: OAuthProvider, attempt: {
-  siteId: string; name: string; declarationHash: string;
+  siteId: string; name: string; declarationHash: string; startedBy: string;
 }) {
   await assertSessionCurrent(q, session);
+  // A token that ended meanwhile takes what it started with it.
+  if (!await sessionIsCurrent(q, { id: attempt.startedBy, userId: session.userId })) return null;
   const [row] = await q(`SELECT * FROM sites WHERE id=$1 AND deleted_at IS NULL${lockSite()}`, [attempt.siteId]);
   if (!row) return null;
   const site = toSite(row);
@@ -201,16 +212,28 @@ async function finishOAuth(request: Request, provider: OAuthProvider): Promise<R
   const state = query.get("state");
   if (request.method !== "GET" || !state || !/^[A-Za-z0-9_-]{43}$/.test(state)) return noAttempt();
   try {
-    const session = await requireOwnerBrowserSession(request, false);
     const stateHash = sha256hex(state);
     const [pending] = await rbacQuery(
-      `SELECT site_id, name, declaration_hash, verifier FROM connector_google_oauth
-       WHERE state_hash=$1 AND session_id=$2 AND expires_at>$3 AND claimed=0`,
-      [stateHash, session.id, Date.now()],
+      `SELECT site_id, name, session_id, declaration_hash, verifier FROM connector_google_oauth
+       WHERE state_hash=$1 AND expires_at>$2 AND claimed=0`,
+      [stateHash, Date.now()],
     );
     if (!pending) return noAttempt();
+    const startedBy = String(pending.session_id), byToken = personalTokenId({ id: startedBy }) !== null;
+    const session = withoutBrowser(request) ? null : await resolveSession(request);
+    if (!session) {
+      if (!byToken) return noAttempt();
+      // An agent started it, so the person may not be signed in here yet. Signing in leads back to this address.
+      const back = appPath(service.callback) + new URL(request.url).search;
+      return new Response(null, { status: 303, headers: {
+        location: new URL(requestBase(request)).origin + appPath("/api/auth/login?return_to=" + encodeURIComponent(back)),
+        "cache-control": "private, no-store", "referrer-policy": "no-referrer",
+      } });
+    }
+    // Only the browser that started it may finish, or a browser of the person whose token did. Nobody else's account gets connected.
+    if (byToken ? !await tokenHas({ id: startedBy, userId: session.userId }, "connectors") : startedBy !== session.id) return noAttempt();
     const attempt = {
-      siteId: String(pending.site_id), name: String(pending.name), declarationHash: String(pending.declaration_hash),
+      siteId: String(pending.site_id), name: String(pending.name), declarationHash: String(pending.declaration_hash), startedBy,
     };
     const claimed = await rbacTransaction(async q => {
       const current = await currentOAuthConnector(q, session, provider, attempt);
@@ -218,7 +241,7 @@ async function finishOAuth(request: Request, provider: OAuthProvider): Promise<R
       const [row] = await q(
         `UPDATE connector_google_oauth SET claimed=1
          WHERE state_hash=$1 AND session_id=$2 AND expires_at>$3 AND claimed=0 RETURNING name`,
-        [stateHash, session.id, Date.now()],
+        [stateHash, startedBy, Date.now()],
       );
       return row ? current : null;
     });
@@ -260,7 +283,7 @@ async function finishOAuth(request: Request, provider: OAuthProvider): Promise<R
       const [consumed] = await q(
         `DELETE FROM connector_google_oauth
          WHERE state_hash=$1 AND session_id=$2 AND expires_at>$3 AND claimed=1 RETURNING name`,
-        [stateHash, session.id, Date.now()],
+        [stateHash, startedBy, Date.now()],
       );
       if (!consumed) return false;
       const { site, connector } = current;

@@ -32,3 +32,11 @@ export function artifactTarget(base: string, value: string): { slug: string; ver
   }
   return { slug, version };
 }
+
+/** Takes the token of a shared folder or library, or its address on this server. */
+export function collectionToken(base: string, value: string): string {
+  const path = /^https?:/i.test(value) ? onThisServer(base, value).path : "/c/" + value;
+  const token = /^\/c\/([\w-]+)\/?$/.exec(path)?.[1];
+  if (!token) throw new BadRequestError("This is not the link of a shared folder or library. It ends with /c/ and a token.");
+  return token;
+}

@@ -102,4 +102,9 @@ CREATE TABLE upload_receipts (
   position INTEGER NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(version_id,position));`,
     },
   },
+  {
+    // A personal token can approve an app, for no longer than it lives itself. Null for a person at a browser.
+    id: "0012-app-approval-end",
+    sql: "ALTER TABLE oauth_authorizations ADD COLUMN grant_expires_at BIGINT;",
+  },
 ];

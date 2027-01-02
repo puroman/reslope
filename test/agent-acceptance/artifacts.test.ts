@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { member } from "../remote-mcp/session";
+import { GET as permissionsOverHttp } from "@/lib/application/site-permissions";
+import { POST as issue } from "@/lib/application/identity/tokens";
+import { bearer, member, open, origin, tokenUrl } from "../remote-mcp/session";
 
 async function publish() {
   const owner = await member("author");
@@ -24,6 +26,46 @@ it("grants and withdraws another reader's access through MCP", async () => {
   expect((await reader.ok("read", { slug })).text).toContain("Marsh orchids");
   await owner.ok("set_visibility", { slug, visibility: "private" });
   await reader.refused("read", { slug });
+});
+
+it("tells each account what it may do, and the answer holds when it acts", async () => {
+  const { owner, slug } = await publish();
+  const reader = await member("reader");
+  const mine = async ({ ok }: typeof owner) => (await ok("access_explain", { slug })).permissions;
+  expect(await mine(owner)).toMatchObject({ canEditContent: true, canManageSharing: true, canDelete: true, reason: null });
+  // A hidden artifact looks the same as a missing one.
+  expect((await reader.refused("access_explain", { slug })).error).toContain("Resource not found");
+
+  await owner.ok("set_visibility", { slug, visibility: "public", viewer_access: "view" });
+  expect(await mine(reader)).toMatchObject({ canEditContent: false, canDelete: false, reason: expect.stringContaining("edit access") });
+  const { versionId } = await reader.ok("read", { slug });
+  const change = { slug, expected_version: versionId, html: "<h1>Reader's orchids</h1>" };
+  expect((await reader.refused("update", change)).error).toContain("edit access");
+
+  await owner.ok("set_visibility", { slug, viewer_access: "edit" });
+  expect(await mine(reader)).toMatchObject({ canEditContent: true, canManageSharing: false, canDelete: false, reason: null });
+  await reader.ok("update", change);
+  await reader.refused("delete", { slug });
+  expect((await owner.ok("read", { slug })).text).toContain("Reader's orchids");
+});
+
+it("tells a read-only token that it may change nothing, even for the owner", async () => {
+  const { owner, slug } = await publish();
+  const issued = await issue(new Request(tokenUrl, { method: "POST", headers: owner.headers, body: JSON.stringify({ name: "look", access: "read" }) }));
+  expect(issued.status).toBe(201);
+  const look = await open((await issued.json()).token);
+  expect((await look.ok("access_explain", { slug })).permissions).toMatchObject({ canReadSource: true, canEditContent: false, canManageSharing: false, canDelete: false });
+  await expect(look.invoke("delete", { slug })).rejects.toThrow("insufficient_scope");
+  await owner.ok("read", { slug });
+});
+
+it("gives a Bearer token the same permissions over MCP and HTTP", async () => {
+  const { owner, slug } = await publish();
+  const request = new Request(origin + "/api/v1/artifacts/" + slug + "/permissions", { headers: bearer(owner.token) });
+  const response = await permissionsOverHttp(request, { params: Promise.resolve({ slug }) });
+  expect(response.status).toBe(200);
+  const { permissions } = await owner.ok("access_explain", { slug });
+  expect(await response.json()).toEqual({ permissions });
 });
 
 it("updates the same address and keeps the previous version readable", async () => {

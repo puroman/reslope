@@ -6,7 +6,7 @@ import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
 import type { CommentMention } from "../src/mention-types.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRequest, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
@@ -161,12 +161,17 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "artifact-launch"];
+  features = ["connector-tokens", "folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "token-notification-target", "token-approvals", "artifact-launch"];
   apps: AppRow[] = [];
+  /** The app that asks at /oauth/authorize, and what was decided. */
+  appRequest: AppRequest = { kind: "invalid", title: "Unknown application", message: "The server could not verify this application." };
+  decision?: string;
   /** Newest first. */
   notifications: Notification[] = [];
   /** The connectors of each artifact. */
   connectors = new Map<string, ConnectorKey[]>();
+  /** The keys that were stored, in order. */
+  connectorKeys: string[] = [];
   /** The addresses that administer the server. A token needs the power too. */
   administrators = new Set<string>();
   /** What the server gives instead of the powers that were asked for. */
@@ -1445,10 +1450,10 @@ export class Library {
     return json(this.binding(old));
   }
 
-  /** Only a token with the power sign-ins. */
-  private mine(identity?: Identity) {
+  /** Only a token with this power. */
+  private mine(identity?: Identity, scope = "sign-ins") {
     if (!identity) fail(401, "Sign in with a browser to continue");
-    if (!identity.scopes?.includes("sign-ins")) fail(403, "This token was not given the power", { code: "insufficient_scope", scope: "sign-ins" });
+    if (!identity.scopes?.includes(scope)) fail(403, "This token was not given the power", { code: "insufficient_scope", scope });
     return identity;
   }
   private signIns(request: Request, identity: Identity | undefined, kind: string, id?: string) {
@@ -1463,10 +1468,18 @@ export class Library {
     found[1].ended = "token_revoked";
     return json({ ok: true });
   }
-  private connectorKey(request: Request, identity: Identity | undefined, slug: string, name: string) {
-    const { id } = this.mine(identity), row = this.connectors.get(slug)?.find(row => row.name === name) ?? fail(404, "connector not found");
-    if (this.sites.get(slug)?.owner !== id) fail(403, "This account does not have the role", { code: "role_required", scope: "sign-ins" });
-    Object.assign(row, { addedAt: null, state: "needs_key" });
+  private async connectorKey(request: Request, identity: Identity | undefined, slug: string, name: string, action: string) {
+    const scope = request.method === "DELETE" ? "sign-ins" : "connectors", { id } = this.mine(identity, scope), row = this.connectors.get(slug)?.find(row => row.name === name) ?? fail(404, "connector not found");
+    if (this.sites.get(slug)?.owner !== id) fail(403, "This account does not have the role", { code: "role_required", scope });
+    if (request.method === "DELETE") Object.assign(row, { addedAt: null, state: "needs_key" });
+    else {
+      const { declarationHash, confirmedHost, key } = await request.json();
+      if (declarationHash !== "0".repeat(64)) fail(409, "Connector declarations have changed. Reload them and try again.", { code: "declaration_conflict" });
+      if (action === "google" || action === "linear") return json({ authorizationUrl: `https://${action}.example/consent?state=one` });
+      if (row.declaration?.type === "http" && confirmedHost !== row.host) fail(400, "Confirm the HTTPS host that issued the connector key.", { code: "confirm_host" });
+      if (action === "secret") this.connectorKeys.push(key);
+      Object.assign(row, { state: "live", ...action === "secret" && { addedAt: 1000 } });
+    }
     return new Response(null, { status: 204 });
   }
   /** Pages of three. */
@@ -1507,6 +1520,20 @@ export class Library {
         return json({ device_code, user_code: "ABCD-EFGH", verification_url_manual: origin + "/activate",
           verification_url: origin + "/activate?code=ABCD-EFGH", user_message: "Open " + origin + "/activate and enter ABCD-EFGH", expires_in: 600, interval: 1 });
       }
+      case "POST /api/v1/device/approve": {
+        const person = this.mine(identity), { user_code, scopes } = await request.json(), grant = [...this.grants.values()].at(-1);
+        if (user_code !== "ABCD-EFGH" || grant?.status !== "pending") return fail(404, "No pending device matches this code", { code: "code_invalid" });
+        const asked = grant.scopes ?? [], lacking = asked.find(scope => scope !== "read" && !person.scopes!.includes(scope));
+        if (lacking) fail(403, "A token can only hand on powers that it has", { code: "insufficient_scope", scope: lacking });
+        if (JSON.stringify(scopes) !== JSON.stringify(asked)) fail(409, "Show these powers and send them back", { code: "confirm_scopes", name: grant.name ?? null, scopes: asked, expiresAt: person.expiresAt });
+        grant.status = "approved";
+        return json({ ok: true });
+      }
+      case "GET /api/v1/oauth/authorize": this.mine(identity); return json(this.appRequest);
+      case "POST /oauth/decision":
+        this.mine(identity);
+        this.decision = (await request.json()).decision;
+        return json({ location: "http://127.0.0.1:4510/complete?" + (this.decision === "allow" ? "code=once" : "error=access_denied") });
       case "POST /api/v1/device/poll": return this.authorize((await request.json()).device_code);
       case "GET /api/v1/me/artifacts":
         if (!identity) fail(401, "Please sign in first");
@@ -1536,7 +1563,14 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "me" && ["tokens", "connections"].includes(id)) return this.signIns(request, identity, id, action);
-    if (area === "launch") return identity ? json({ id, account: action, slug: id.replace("site_", ""), versionId: "ver_1" }) : fail(401, "Please sign in first");
+    if (area === "notifications" && id) {
+      if (!identity) fail(401, "Sign in to see your notifications");
+      const row = this.notifications.find(row => row.id === id);
+      if (!row?.available) fail(404, "Notification not available");
+      const { siteTitle: title, artifact, threadId, messageId } = row;
+      return json({ slug: artifact?.slug ?? "report", title, scope: { siteId: "site_1", versionId: artifact?.versionId ?? "ver_1", entry: row.shared ? { kind: "share", shareId: "shr_1" } : { kind: "main" } },
+        filePath: "index.html", packagePaths: false, threadId, messageId });
+    }
     if (area === "notifications") return this.inbox(request, url, identity);
     if (area === "authorization" && id === "effective") {
       const page = this.sites.get(url.searchParams.get("resourceId")!) ?? fail(404, "Resource not found");
@@ -1548,7 +1582,7 @@ export class Library {
       const q = url.searchParams.get("q")!.toLowerCase();
       return json({ users: this.people.filter(row => !row.gone && [row.name, row.confirmed === false ? undefined : row.email].some(word => word?.toLowerCase().startsWith(q))).slice(0, 10).map(({ id, name = null, email, confirmed }) => ({ id, displayName: name, email: confirmed === false ? null : email })) });
     }
-    if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
+    if (area === "artifacts" && action === "connectors" && ["secret", "approve", "google", "linear"].includes(tail[1])) return this.connectorKey(request, identity, id, tail[0], tail[1]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
     if (area === "shares") return this.shared(request, url, identity, id, action);
     if (area === "artifacts" && action === "main-sharing" && tail[0] === "unlock") {

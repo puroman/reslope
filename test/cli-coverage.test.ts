@@ -10,15 +10,10 @@ import { listedAddresses } from "./fixtures/api-contract";
 
 const TABLE = "cli/test/abilities.txt", GAPS = "cli/test/ability-gaps.txt", PAGE = "docs/CLI-COVERAGE.md";
 
-// What gives an agent more power needs a person. The owner approved these nine; each stands for one ability.
+// What gives an agent more power needs a person. The owner approved these four; each stands for one ability.
 const exceptions: Record<string, string> = {
-  E1: "A token could otherwise create more tokens.",
-  E2: "A token could otherwise let more programs in.",
   E3: "The identity provider needs the person.",
   E4: "Only that browser holds the proof.",
-  E5: "Storing the key also approves the connector.",
-  E6: "It lets an artifact call an outside service with the owner's key.",
-  E7: "The consent page belongs to the provider.",
   E8: "It needs eyes.",
   E10: "They are stored only in that browser.",
 };

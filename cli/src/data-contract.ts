@@ -64,3 +64,15 @@ export type DataWriteResult = { generation: number; writes: { path: string; vers
 export type DataExportOptions = DataReadOptions & ({ format: "sqlite" } | { format: "json"; collection: string });
 export type DataSnapshots = { generation: number; snapshots: { generation: number; updated_at: number }[] };
 export type DataRestore = { generation: number; restored_from: number; updated_at: number };
+
+/** What `data runtime` asks. A connector runs at its own address. */
+export type RuntimeQuestion =
+  | { action: "permissions" | "roles" | "metadata" | "me" | "connector_status" }
+  | { action: "can"; operation: "read" | "write"; path: string }
+  | { action: "profiles"; ids: string[] }
+  | { action: "search"; query: string };
+
+type PersonalSummary = { path: string; data: DataObject };
+export type PersonalRecord = { path: string; review: string; preview: PersonalSummary | null; shared: PersonalSummary | null };
+export type PersonalReview = { records: PersonalRecord[]; review: string; writable: boolean };
+export type PersonalChange = { action: "share" | "withdraw" | "delete"; path: string; review: string } | { action: "delete_all"; review: string };

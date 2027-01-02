@@ -68,6 +68,11 @@ const detail = template.extend({
 });
 
 export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> = {
+  reslope_sign_in_start: loose({ device_code: text.describe("Keep it: sign_in_poll needs it."), user_code: text, verification_url: text, verification_url_manual: text, user_message: text, interval: num.describe("Seconds between two polls."), expires_in: num.describe("Seconds."), scopes: strings }),
+  reslope_sign_in_poll: loose({ status: text.describe("pending, expired or approved."), token: text.describe("A secret, given once."), access: text, scopes: strings, expiresAt: num, user: loose({ email: text, displayName: text }).nullish() }),
+  reslope_sign_in_approve: loose({ approved: z.boolean(), review: loose({ name: text, scopes: strings, expiresAt: num.describe("When the new token ends, in milliseconds.") }).optional() }),
+  reslope_app_review: loose({ kind: text.describe("consent, invalid or redirect."), requestId: text, clientName: text, clientHost: text, returnHost: text, returnKind: text, scopes: strings, accountEmail: text, title: text, message: text, location: text }),
+  reslope_app_decide: loose({ location: text.describe("The app's address with its single-use code or the denial.") }),
   reslope_publish: written.extend({ previewNextStep }),
   reslope_upload_status: loose({ status: text, versionId: text, result: written.extend({ previewNextStep }).optional() }),
   reslope_update: written,
@@ -76,6 +81,11 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   }),
   reslope_export: loose({ versionId: text, files: strings, capabilities, capabilityWarnings }),
   reslope_find: loose({ scope: text, query: text, notice: text, omitted: z.fromJSONSchema(findAnswerSchema.properties.omitted).optional(), results: z.array(ranked).nullish(), sites: z.array(listed).nullish().describe("The public catalog (scope public)."), owned: z.array(listed).nullish(), collaborating: z.array(listed).nullish(), nextCursor: text.describe("Listing continuation; pass as cursor."), next: text.describe("Same continuation as nextCursor."), hasMore: flag, total: num.describe("Total listed artifacts across all pages.") }),
+  reslope_claim_list: loose({
+    artifacts: z.array(loose({ id: z.string().describe("Pass in artifact_ids."), slug: z.string(), title: z.string() })),
+    workspace: loose({ id: z.string(), name: z.string() }).nullable().describe("Where a claim puts them. Null: pass tenant_id."), notice: text,
+  }),
+  reslope_claim: loose({ claimed: z.number(), slugs: z.array(z.string()), workspace: loose({ id: z.string(), name: z.string() }) }),
   reslope_get_artifact: loose({
     slug: text, url: text, title: text, kind: text, description: text, preview, status, currentVersionId: text, files: strings, file: text,
     version: loose({ id: text, fileCount: num, byteSize: num, createdAt: num, capabilities, capabilityWarnings }).nullish(),
@@ -104,9 +114,29 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
     folder: loose({ id: text, name: text, tags: strings }).nullish(),
     newTags: strings,
   }),
+  reslope_server_info: loose({ displayName: text, release: text, apiVersions: strings, signInEnabled: flag, signInProvider: text, signInDomains: strings, guestSignInEnabled: flag, features: strings }),
+  reslope_collection: loose({
+    state: z.enum(["ready", "empty", "login", "unavailable"]), name: text, owner: text, dataTrust: text,
+    items: z.array(loose({ slug: text, folderId: text, title: text, tenantName: text, updatedAt: num, comments: flag })),
+    folders: z.array(loose({ id: text, name: text, count: num })).nullish(),
+  }),
+  reslope_people_search: loose({ users: z.array(loose({ id: text, displayName: text, email: text.describe("Only a verified address.") })) }),
+  reslope_admin_activity: loose({ entries: z.array(loose({ id: text, action: text, at: num, reason: text })), truncated: flag, limit: num }),
+  reslope_wait: loose({ changed: z.enum(["version", "data"]).nullable(), versionId: z.string().describe("The current version."), after: z.string(), dataUpdatedAt: num.describe("With data: when the shared data that you can read last changed.") }),
   reslope_comments_list: loose({ dataTrust: text, slug: text, scope: z.looseObject({}).nullish(), items: z.array(thread).nullish(), nextCursor: text, hasMore: flag, total: num }),
   reslope_likes: likes.extend({ activity: z.array(loose({ id: text, name: text.describe("Null if hidden or unset."), createdAt: num, own: flag })).optional() }),
   reslope_like: likes,
+  reslope_notifications_list: loose({
+    items: z.array(loose({
+      id: z.string(), createdAt: z.number(), readAt: num, available: z.boolean(), mentioned: flag.describe("A mention; otherwise a reply."),
+      author: text, agent: flag, excerpt: text, siteTitle: text, artifact: loose({ slug: text, versionId: text }).nullish(), threadId: text, messageId: text,
+    })),
+    nextCursor: loose({ time: z.number(), id: z.string() }).nullable(),
+  }),
+  reslope_notification_target: loose({
+    slug: z.string(), title: z.string(), scope: loose({ siteId: z.string(), versionId: z.string(), entry: z.looseObject({}) }),
+    filePath: z.string(), packagePaths: z.boolean(), threadId: z.string(), messageId: z.string(),
+  }),
   reslope_feedback: loose({ dataTrust: text, slug: text, versionId: text, latestVersionId: text.describe("expected_version for update/edit."), canEditContent: flag, threads: z.array(thread).nullish(), nextCursor: text, hasMore: flag, checklist: text }),
 };
 

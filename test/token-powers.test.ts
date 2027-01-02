@@ -46,8 +46,9 @@ async function appToken({ id: userId }: Member, scope: string): Promise<Headers>
  * `?` marks what is asked about a workspace; the same address about an artifact stays closed.
  */
 const opened = {
-  "sign-ins": ["GET /api/v1/me/tokens", "DELETE /api/v1/me/tokens/:id", "GET /api/v1/me/connections", "DELETE /api/v1/me/connections/:id",
+  "sign-ins": ["GET /api/v1/me/tokens", "POST /api/v1/me/tokens", "DELETE /api/v1/me/tokens/:id", "GET /api/v1/me/connections", "DELETE /api/v1/me/connections/:id",
     "DELETE /api/v1/artifacts/:slug/connectors/:name/secret"],
+  connectors: ["PUT /secret", "POST /approve", "POST /google", "POST /linear"].map(name => name.replace(" ", " /api/v1/artifacts/:slug/connectors/:name")),
   workspaces: ["GET /api/v1/workspaces/:workspaceId", "PATCH /api/v1/workspaces/:workspaceId", "GET /api/v1/workspaces/:workspaceId/artifacts", "GET /api/v1/workspaces/:workspaceId/members", "PUT /api/v1/workspaces/:workspaceId/members",
     "GET /api/v1/workspaces/:workspaceId/sharing-defaults", "PUT /api/v1/workspaces/:workspaceId/sharing-defaults",
     "GET /api/v1/workspaces/:workspaceId/viewer-access", "PUT /api/v1/workspaces/:workspaceId/viewer-access",
@@ -83,7 +84,7 @@ function calls(binding: string, user: string): Call[] {
     ...["PATCH", "DELETE"].map(method => ({ name: `${method} /api/v1/authorization/bindings/:id?`, method, path: "/api/v1/authorization/bindings/" + binding, data: { expectedRevision: 99, ...(method === "PATCH" && { roleId: "tenant-admin" }) } })),
   ];
 }
-const refusal = ({ text }: Answer) => /"code":"(insufficient_scope|role_required)","scope":"(sign-ins|workspaces|admin|artifacts)"/.exec(text)?.slice(1).join(" ");
+const refusal = ({ text }: Answer) => /"code":"(insufficient_scope|role_required)","scope":"(sign-ins|workspaces|admin|artifacts|connectors)"/.exec(text)?.slice(1).join(" ");
 
 type Roles = { workspace?: boolean; server?: boolean; own?: boolean; reason?: boolean };
 it.each<[string, Roles]>([
@@ -106,7 +107,8 @@ it.each<[string, Roles]>([
   const expected = (scope: string, scopes: string[], name: string) => {
     if (["workspaces", "admin"].includes(scope) && server && scopes.includes("admin")) return undefined;
     if (!scopes.includes(scope)) return "insufficient_scope " + scope;
-    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && (server || workspace && !/\/(download|versions)$/.test(name))) ? undefined : "role_required " + scope;
+    // The body is read before the artifact, so the empty one is what is wrong here.
+    return scope === "sign-ins" || scope === "connectors" || (scope === "workspaces" && workspace) || (scope === "artifacts" && (server || workspace && !/\/(download|versions)$/.test(name))) ? undefined : "role_required " + scope;
   };
   const list = calls(String(binding), ben.id), seen = new Set<string>();
   expect(list.length).toBeGreaterThan(160);
@@ -169,23 +171,55 @@ async function everything() {
   return { ada, ...await token(ada, every) };
 }
 
-describe("never, with every scope and every role", () => {
-  it("creates a token, approves anything or stores a key", async () => {
-    const { ada, headers } = await everything(), key = await connected(ada);
-    const { user_code } = await made("POST", "/api/v1/device/start", {}, { scopes: ["admin"] });
-    const count = () => rbacQuery("SELECT id, scopes, expires_at FROM publish_tokens ORDER BY id"), before = await count();
-    for (const sent of [headers, { ...headers, origin: home }, { ...ada.headers, ...headers }]) {
-      for (const [method, path, data] of [
-        ["POST", "/api/v1/me/tokens", { name: "Another" }], ["POST", "/api/v1/device/approve", { user_code, scopes: ["admin"] }],
-        ["PUT", key.path + "/secret", key.store], ["POST", key.path + "/approve", key.store],
-        ["POST", key.path + "/google", key.store], ["POST", key.path + "/linear", key.store],
-      ] as const) expect((await send(method, path, sent, data)).status, path).toBe(401);
-    }
-    expect((await send("POST", "/oauth/decision", { ...headers, origin: home }, "request=x&decision=allow")).status).toBeGreaterThanOrEqual(400);
-    expect(await count()).toEqual(before);
-    expect((await made("POST", "/api/v1/device/approve", ada.headers, { user_code, scopes: ["admin"] })).ok).toBe(true);
+describe("approving with a token", () => {
+  const approve = (headers: Headers, user_code: string, scopes?: string[]) => send("POST", "/api/v1/device/approve", headers, { user_code, scopes });
+  const ask = (scopes?: string[]) => made("POST", "/api/v1/device/start", {}, { name: "Printer", scopes });
+  const collect = (device_code: string) => made("POST", "/api/v1/device/poll", {}, { device_code });
+
+  it("needs sign-ins, a confirmation each time, and ends the new token with its own", async () => {
+    const ada = await member(), until = Date.now() + 3_600_000, { headers, id } = await token(ada, "sign-ins", until);
+    const { user_code, device_code } = await ask();
+    expect(brief(await approve((await token(ada)).headers, user_code, []))).toEqual([403, "insufficient_scope"]);
+    expect((await approve(await appToken(ada, "artifacts:read artifacts:write"), user_code, [])).status).toBe(401);
+    expect((await approve(headers, user_code)).json).toMatchObject({ code: "confirm_scopes", name: "Printer", scopes: [], expiresAt: until });
+    expect(await collect(device_code)).toEqual({ status: "pending" });
+    expect((await approve(headers, user_code, [])).json).toEqual({ ok: true });
+    const fresh = await collect(device_code);
+    expect(fresh).toMatchObject({ status: "approved", access: "full", scopes: [], expiresAt: until, user: { email: ada.email } });
+    expect(await made("GET", "/api/v1/auth/me", bearer(fresh.token))).toMatchObject({ user: { id: ada.id }, token: { name: "Printer", expiresAt: until } });
+    expect(await rbacQuery("SELECT target_id, token_id, reason FROM rbac_audit WHERE actor_id=$1 AND action='device.approve'", [ada.id]))
+      .toEqual([{ target_id: user_code, token_id: id, reason: '{"name":"Printer"}' }]);
+    const reader = await ask(["read"]);
+    expect((await approve(headers, reader.user_code, ["read"])).status).toBe(200);
+    expect(await collect(reader.device_code)).toMatchObject({ access: "read", expiresAt: until });
+    await rbacQuery("UPDATE publish_tokens SET expires_at=$1 WHERE name='Printer'", [Date.now() - 1]);
+    expect(brief(await send("GET", "/api/v1/me/artifacts", bearer(fresh.token)))).toEqual([401, "token_expired"]);
   });
 
+  it("hands on only powers that the token has, while the person still has the role", async () => {
+    const ada = await member(), { headers } = await token(ada, "sign-ins"), both = await token(ada, "sign-ins workspaces");
+    serverAdmins(ada);
+    await administers(ada);
+    const admin = await ask(["admin"]), workspaces = await ask(["workspaces"]);
+    for (const sent of [headers, both.headers, { ...ada.headers, ...headers }]) expect((await approve(sent, admin.user_code, ["admin"])).json).toMatchObject({ code: "insufficient_scope", scope: "admin" });
+    expect(await collect(admin.device_code)).toEqual({ status: "pending" });
+    expect((await approve(both.headers, workspaces.user_code, [])).json).toMatchObject({ code: "confirm_scopes", scopes: ["workspaces"] });
+    expect((await approve(both.headers, workspaces.user_code, ["workspaces"])).status).toBe(200);
+    expect(await collect(workspaces.device_code)).toMatchObject({ scopes: ["workspaces"] });
+    const eve = await member(), plain = await token(eve, "sign-ins workspaces");
+    expect((await approve(plain.headers, (await ask(["workspaces"])).user_code, ["workspaces"])).json).toMatchObject({ code: "role_required", scope: "workspaces" });
+    expect((await approve(ada.headers, admin.user_code, ["admin"])).json).toEqual({ ok: true });
+  });
+
+  it("approves nothing when the token ends meanwhile", async () => {
+    const ada = await member(), { headers, end } = await token(ada, "sign-ins"), { user_code, device_code } = await ask();
+    hook.writing = () => end();
+    expect((await approve(headers, user_code, [])).status).toBe(401);
+    expect(await collect(device_code)).toEqual({ status: "pending" });
+  });
+});
+
+describe("never, with every scope and every role", () => {
   it("opens or changes the artifacts and comments of somebody else, also with a reason", async () => {
     const { ada, headers } = await everything(), ben = await member(), { slug, versionId } = await library(ben.headers), path = `/api/v1/artifacts/${slug}`;
     const [{ id: siteId }] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]);
@@ -262,6 +296,20 @@ it("takes a connector's key away only for the artifact's owner, also where other
   expect(await stored()).toBe(true);
 });
 
+it("stores and approves only for the artifact's owner, and never for an app or the operator token", async () => {
+  const [ada, ben] = [await member(), await member()], { path, store } = await connected(ben), { headers } = await token(ada, every);
+  await made("PUT", path.replace("/connectors/events", "/sharing"), ben.headers, { visibility: "team" });
+  vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator-of-this-test");
+  const before = await rbacQuery("SELECT * FROM site_connectors"), consent = { declarationHash: store.declarationHash };
+  for (const [method, action, data] of [["PUT", "/secret", store], ["POST", "/approve", consent], ["POST", "/google", consent], ["POST", "/linear", consent]] as const) {
+    expect(brief(await send(method, path + action, headers, data)), action).toEqual([403, "role_required"]);
+    for (const refused of [await appToken(ben, "artifacts:read artifacts:write"), bearer("operator-of-this-test")]) {
+      for (const extra of [{}, ben.headers]) expect((await send(method, path + action, { ...refused, ...extra }, data)).status, action).toBe(401);
+    }
+  }
+  expect(await rbacQuery("SELECT * FROM site_connectors")).toEqual(before);
+});
+
 it("asks again before a maintenance job when the request took its time", async () => {
   const ada = await member();
   serverAdmins(ada);
@@ -287,9 +335,10 @@ it("needs admin to enable or disable a workspace", async () => {
 });
 
 /** One write of each kind: where its log entry is, and how the person loses the role for it. */
-type Write = { scope: string; method: string; path: string; data?: unknown; log?: "server" | "workspace" | "artifact"; lose?: () => Promise<unknown> };
+type Write = { scope: string; method: string; path: string; data?: unknown; log?: "server" | "workspace" | "artifact"; entry?: string; lose?: () => Promise<unknown> };
 const writes: Record<string, (ada: Member) => Promise<Write>> = {
   "revoking a token": async ada => ({ scope: "sign-ins", method: "DELETE", path: "/me/tokens/" + (await token(ada)).id, log: "workspace" }),
+  "creating a token": async () => ({ scope: "sign-ins", method: "POST", path: "/me/tokens", data: { name: "Robot" }, log: "workspace" }),
   "disconnecting an app": async ada => {
     const now = Date.now(), grantId = createId("grant");
     await insertOauthTokens([{ id: createId("refresh"), kind: "refresh", grantId, userId: ada.id, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope: "artifacts:read",
@@ -299,6 +348,17 @@ const writes: Record<string, (ada: Member) => Promise<Write>> = {
   "removing a connector's key": async ada => {
     const { path, slug } = await connected(ada), ben = await member();
     return { scope: "sign-ins", method: "DELETE", path: path.slice(7) + "/secret", log: "artifact", lose: () => rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug=$2", [ben.id, slug]) };
+  },
+  "storing a connector's key": async ada => {
+    const { path, slug, store } = await connected(ada), ben = await member();
+    return { scope: "connectors", method: "PUT", path: path.slice(7) + "/secret", data: { ...store, key: "provider-secret-wxyz" }, log: "artifact", entry: "site.connector.key.replaced",
+      lose: () => rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug=$2", [ben.id, slug]) };
+  },
+  "approving a connector": async ada => {
+    const { path, slug, store } = await connected(ada), ben = await member();
+    await rbacQuery("UPDATE site_connectors SET state='needs_approval' WHERE site_id=(SELECT id FROM sites WHERE slug=$1)", [slug]);
+    return { scope: "connectors", method: "POST", path: path.slice(7) + "/approve", data: { declarationHash: store.declarationHash }, log: "artifact", entry: "site.connector.change.approved",
+      lose: () => rbacQuery("UPDATE sites SET owner_id=$1 WHERE slug=$2", [ben.id, slug]) };
   },
   "renaming a workspace": async () => ({ scope: "workspaces", method: "PATCH", path: "/tenants/" + INIT_TENANT, data: { name: "Shared" }, log: "workspace" }),
   "changing a member": async () => ({ scope: "workspaces", method: "PUT", path: `/tenants/${INIT_TENANT}/members`, data: { userId: (await member()).id, role: "admin" }, log: "workspace" }),
@@ -395,7 +455,7 @@ describe.each(Object.entries(writes))("%s", (_, prepare) => {
       expect(log.json.audit[0]).toMatchObject({ actor_id: ada.id, token: named });
       expect(log.text).not.toContain(secret);
     } else if (write.log === "artifact") {
-      expect(await rbacQuery("SELECT actor_id, token_id FROM rbac_audit WHERE action='site.connector.key.removed' AND actor_id=$1", [ada.id])).toEqual([{ actor_id: ada.id, token_id: id }]);
+      expect(await rbacQuery("SELECT actor_id, token_id FROM rbac_audit WHERE action=$1 AND actor_id=$2", [write.entry ?? "site.connector.key.removed", ada.id])).toEqual([{ actor_id: ada.id, token_id: id }]);
     }
   });
 });
@@ -441,6 +501,22 @@ it("names the token that published with capabilities or with a chosen default", 
   const entries = await rbacQuery("SELECT l.action, l.actor_id, l.token_id FROM rbac_audit l JOIN sites s ON s.id=l.target_id WHERE s.slug=$1", [slug]);
   expect(new Set(entries.map(entry => entry.action))).toEqual(new Set(["sharing.main", "site.data.declaration.change"]));
   for (const entry of entries) expect(entry).toMatchObject({ actor_id: ada.id, token_id: id });
+});
+
+it("makes a token that has no powers and ends with the one that asked", async () => {
+  const ada = await member(), { id, headers } = await token(ada, every);
+  await rbacQuery("UPDATE publish_tokens SET expires_at=$1 WHERE id=$2", [Date.now() + 60_000, id]);
+  const [{ expires_at }] = await rbacQuery("SELECT expires_at FROM publish_tokens WHERE id=$1", [id]);
+  for (const access of ["full", "read"]) {
+    const child = await made("POST", "/api/v1/me/tokens", headers, { name: "Robot", access, scopes: ["admin"], expiresAt: null });
+    expect(child).toMatchObject({ access, expiresAt: Number(expires_at) });
+    const sent = { authorization: "Bearer " + child.token };
+    expect((await made("GET", "/api/v1/auth/me", sent)).token).toMatchObject({ id: child.id, access, scopes: [], expiresAt: Number(expires_at) });
+    expect((await send("POST", "/api/v1/me/tokens", sent, { name: "Grandchild" })).status).toBe(403);
+    await rbacQuery("UPDATE publish_tokens SET expires_at=1 WHERE id=$1", [child.id]);
+    expect((await send("GET", "/api/v1/me/artifacts", sent)).status).toBe(401);
+  }
+  expect((await made("POST", "/api/v1/me/tokens", ada.headers, { name: "Browser" })).expiresAt).toBeNull();
 });
 
 it("records who ended which sign-in, once, and nothing for an unknown one", async () => {

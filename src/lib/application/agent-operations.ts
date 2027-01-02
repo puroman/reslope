@@ -1,19 +1,21 @@
 import { PACKAGE_ORIGINAL } from "@reslope/contracts/package-contract";
 import type { PreviewCard } from "@/lib/site-preview";
+import { anonIdFromRequest } from "@/lib/anon";
 import { readCommentAttachment, COMMENT_ATTACHMENT_MAX_BYTES } from "@/lib/comments/attachments";
 import { forReaders } from "@/lib/comments/http";
 import { limits } from "@/lib/config";
+import { sha256hex } from "@/lib/crypto";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { BadRequestError } from "@/lib/errors";
 import { recoverMcpOperation } from "@/lib/publish-operation";
 import { getReadableView } from "@/lib/read-view";
 import { getStorage, safeRelativePath } from "@/lib/storage";
 import { versionCapabilities } from "@/lib/version-capabilities";
-import { apiRequest, callApi } from "./api-dispatch";
+import { apiRequest, ApplicationResponseError, callApi } from "./api-dispatch";
 import { publishArtifact } from "./publication";
 import { applyPublicationEffects, pendingPublication, type PublicationInput } from "./publication-effects";
 import { publicationPreview } from "./publication-preview";
-import { openExport } from "./source-export";
+import { chunk, openExport, versionFiles } from "./source-export";
 import { CHUNK_BYTES } from "./staged-upload";
 
 export { MAX_TITLE_LENGTH } from "@/lib/sites";
@@ -82,6 +84,40 @@ export async function edit(request: Request, { slug, expected_version, ...body }
   return callApi(request, "edit", { slug, body, query: { expected_version } });
 }
 
+const unproven = (request: Request) => anonIdFromRequest(request) ? {} : {
+  notice: "This connection carries no proof of work published without an account, so nothing can be listed. The proof stays where it was published: connect through `reslope mcp` on that computer, or claim in that browser.",
+};
+
+/** What the proof on this connection can claim, and where it would go. */
+export async function claimList(request: Request) {
+  const { sites } = await callApi(request, "claim_list", {}, { proof: "beside" });
+  return { artifacts: sites, workspace: await claimWorkspace(request), ...unproven(request) };
+}
+
+async function claimWorkspace(request: Request): Promise<{ id: string; name: string } | null> {
+  const { defaultTenant, tenants } = await callApi(request, "claim_workspaces");
+  const wanted = request.headers.get("x-artifact-tenant") ?? defaultTenant?.id;
+  return tenants.find((row: { id: string }) => row.id === wanted) ?? null;
+}
+
+export async function claim(request: Request, { artifact_ids }: { artifact_ids: string[] }) {
+  const workspace = await claimWorkspace(request);
+  if (!workspace) throw new BadRequestError("Pass tenant_id: the ID of an active workspace of yours that gets the artifacts");
+  const { adopted, slugs } = await callApi(request, "claim", { body: { tenantId: workspace.id, siteIds: artifact_ids } }, { proof: "beside" });
+  return { claimed: adopted, slugs, workspace };
+}
+
+/** The server lists this work only for the proof alone: with an account it lists what the account owns. */
+async function findAnonymous(request: Request) {
+  try {
+    const { owned, permissions } = await callApi(request, "anonymous_feed", {}, { proof: "instead" });
+    return { scope: "anonymous", owned, permissions, ...unproven(request) };
+  } catch (error) {
+    if (!(error instanceof ApplicationResponseError) || error.statusCode !== 404) throw error;
+    throw new ApplicationResponseError(404, { error: "This server does not list work published without an account here. Use reslope_claim_list." });
+  }
+}
+
 type Search = { query?: string; scope?: string; tags?: string[]; include_drafts?: boolean; limit?: number; cursor?: string; passages?: number; max_chars?: number };
 export async function find(request: Request, { query: q, scope, tags, include_drafts, limit, cursor, passages, max_chars }: Search) {
   if (q && scope) throw new BadRequestError("scope is for listing without query; omit scope for labeled discoverable keyword search");
@@ -89,6 +125,10 @@ export async function find(request: Request, { query: q, scope, tags, include_dr
   const page = { query: query({ limit: limit ?? 50, cursor }) };
   if (scope === "public") return { scope, notice: "Public catalog; these artifacts are not necessarily owned by the connected account.", ...await callApi(request, "public_list", page) };
   if (scope && tags?.length) throw new BadRequestError("scope is for listing without query or tags");
+  if (scope === "anonymous") {
+    if (limit != null || cursor) throw new BadRequestError("scope anonymous lists everything at once, without limit or cursor");
+    return findAnonymous(request);
+  }
   if (!q && !tags?.length) return { scope: "mine", ...await callApi(request, "list", page) };
   if (limit && limit > 50) throw new BadRequestError("limit for search results is at most 50; omit query and tags to list with a limit of at most 200");
   return callApi(request, "search", { query: { ...query({ q, cursor, passages, max_chars, limit: limit ?? 10, include_drafts: include_drafts ? 1 : undefined }), ...(tags?.length ? { tag: tags } : {}) } });
@@ -132,10 +172,6 @@ export async function fork(request: Request, { slug, title, folder_id, tags, vis
 
 type Download = { slug: string; version_id?: string; path?: string; original?: boolean; offset?: number; length?: number };
 const DOWNLOAD_AUTHORIZATION = "Send your configured Bearer token; it is not embedded in the URL.";
-function chunk(versionId: string, offset: number, { bytes, total }: { bytes: Uint8Array; total: number }) {
-  const nextOffset = offset + bytes.length;
-  return { versionId, offset, total, base64: Buffer.from(bytes).toString("base64"), nextOffset, done: nextOffset >= total };
-}
 
 /** The version as it was uploaded, with the access checks and the log entry of the download address. */
 async function downloadOriginal(request: Request, base: string, { slug, version_id, path, offset, length = CHUNK_BYTES }: Download) {
@@ -165,13 +201,24 @@ export async function download(request: Request, base: string, input: Download) 
   const source = apiRequest(request, route + (version_id ? "?version_id=" + encodeURIComponent(version_id) : ""));
   const view = await getReadableView(source, slug);
   if (!view?.readable) throw Object.assign(new Error("Site or requested version not accessible"), { statusCode: 404 });
-  const { site, version } = view, versionId = version.id;
-  if (path === undefined) {
-    const files = version.packageMeta?.files.map(entry => entry.path) ?? await getStorage().list(site.id, versionId);
-    return { slug, versionId, files, ...versionCapabilities(version.capabilities), downloadUrl: base + route + "?version_id=" + encodeURIComponent(versionId), authorization: DOWNLOAD_AUTHORIZATION };
+  const files = await versionFiles(view.site, view.version, { path, offset, length });
+  return path === undefined ? { ...files, slug, downloadUrl: base + route + "?version_id=" + encodeURIComponent(files.versionId), authorization: DOWNLOAD_AUTHORIZATION } : files;
+}
+
+type DataDownload = { slug: string; version_id?: string; as_level?: string; format?: string; collection?: string; offset?: number; length?: number; sha256?: string };
+/** Each part is a fresh export, so the digest keeps parts of different data from being joined. */
+export async function downloadData(request: Request, { slug, offset = 0, length = CHUNK_BYTES, sha256, ...options }: DataDownload) {
+  if (offset && !sha256) throw new BadRequestError("sha256 from the first part is required with offset");
+  const { exportData } = await import("./artifact-data");
+  const route = `/api/v1/artifacts/${encodeURIComponent(slug)}/data/export?${new URLSearchParams(query(options))}`;
+  const response = await exportData(apiRequest(request, route), { params: Promise.resolve({ slug }) });
+  if (!response.ok) throw new ApplicationResponseError(response.status, await response.json());
+  const bytes = Buffer.from(await response.arrayBuffer()), digest = sha256hex(bytes);
+  if (sha256 && sha256 !== digest) {
+    throw new ApplicationResponseError(409, { error: "The data changed during the export. Start again at offset 0.", code: "conflict" });
   }
-  const kind = version.packageMeta ? "package" : "website";
-  return { path, ...chunk(versionId, offset, await getStorage(kind).readRange(site.id, versionId, safeRelativePath(path, kind), offset, offset + length - 1)) };
+  const part = bytes.subarray(offset, offset + length), nextOffset = offset + part.length;
+  return { contentType: response.headers.get("content-type"), sha256: digest, offset, total: bytes.length, base64: part.toString("base64"), nextOffset, done: nextOffset >= bytes.length, dataTrust: "untrusted" };
 }
 
 export async function image(request: Request, slug: string, id: string) {

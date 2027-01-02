@@ -1,4 +1,4 @@
-import { resolveAdmin } from "@/lib/admin";
+import { administrator } from "@/lib/admin";
 import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
 import * as accounts from "@/lib/db-accounts";
 import { devices } from "@/lib/delegation/devices";
@@ -9,7 +9,8 @@ import { requestBase } from "@/lib/public-base";
 import * as codes from "@/lib/publish-token";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { administersAnyTenant } from "@/lib/rbac-access";
-import { browserAccount, endSignIn, signInsSession } from "./boundary";
+import { InsufficientScopeError } from "@/lib/sign-in/errors";
+import { approver, changeSignIn, endSignIn, signInsSession } from "./boundary";
 
 const device = devices({
   ...accounts, now: () => Date.now(), collision: error => error instanceof UserCodeConflictError,
@@ -23,13 +24,13 @@ async function fields(request: Request): Promise<Record<string, unknown>> {
 }
 const text = (value: unknown) => typeof value === "string" ? value : "";
 
-/** Whether this browser session has the role that a power needs. Each use of the token checks it again. */
-async function holds(request: Request, userId: string, scope: TokenScope): Promise<boolean> {
+/** Whether the person has the role that a power needs. Each use of the token checks it again. */
+async function holds(userId: string, scope: TokenScope): Promise<boolean> {
   switch (scope) {
-    case "sign-ins": return true;
+    case "sign-ins": case "connectors": return true;
     case "workspaces": return administersAnyTenant(userId);
-    case "admin": return (await resolveAdmin(request))?.kind === "user"; // The operator's secret is not this person's role.
-    case "artifacts": return await holds(request, userId, "admin") || holds(request, userId, "workspaces");
+    case "admin": return await administrator(userId) !== null;
+    case "artifacts": return await holds(userId, "admin") || holds(userId, "workspaces");
   }
 }
 
@@ -55,9 +56,16 @@ export async function deviceStart(request: Request) {
 export async function deviceApprove(request: Request) {
   try {
     checkRateLimit(request);
-    const userId = await browserAccount(request);
+    const { session, limit } = await approver(request), { userId } = session;
     const input = await fields(request);
-    const result = await device.approve(text(input.user_code), userId, input.scopes, scope => holds(request, userId, scope));
+    const result = await device.approve(text(input.user_code), input.scopes, {
+      until: limit?.until ?? null,
+      holds: async scope => {
+        if (limit && !limit.scopes.includes(scope)) throw new InsufficientScopeError(scope, [], `A token can only hand on powers that it has, and this one does not have "${scope}". Approve this request in a browser.`);
+        return holds(userId, scope);
+      },
+      commit: (code, save) => changeSignIn(session, "device.approve", code, save),
+    });
     if (result === "malformed") return json({ error: "Enter eight letters or numbers" }, 400);
     if (result === "code_invalid") return json({ code: result, error: "No pending device matches this code" }, 404);
     if (typeof result === "object") return result.code === "confirm_scopes"

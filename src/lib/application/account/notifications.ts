@@ -88,14 +88,17 @@ export function readTarget(request: Request, { params }: { params: Promise<{ id:
     if (!/^[A-Za-z0-9_-]{1,200}$/.test(id)) return fail(404, "Notification not available");
     const url = new URL(request.url);
     url.search = "";
-    const account = request.headers.get(ACCOUNT_HEADER);
-    const headers = { cookie: request.headers.get("cookie") ?? "", ...(account !== null && { [ACCOUNT_HEADER]: account }) };
-    const browser = new Request(url, { headers, signal: request.signal });
-    const session = await resolveSession(browser) ?? fail(401, "A browser session is required");
-    const target = await notificationTarget(await openInbox(browser, session), id);
+    // Who asks, and nothing else: a share token in the request must not open more than the person can.
+    const headers = new Headers();
+    for (const name of ["authorization", "cookie", "host", "x-forwarded-proto", ACCOUNT_HEADER]) {
+      const value = request.headers.get(name);
+      if (value !== null) headers.set(name, value);
+    }
+    const reader = new Request(url, { headers, signal: request.signal });
+    const target = await notificationTarget(await openInbox(reader, await person(reader)), id);
     if (!target) return fail(404, "Notification not available");
     const { site, scope, threadId, messageId } = target;
-    const versionId = scope.entry.kind === "main" && !await canReadVersion(browser, site, scope.versionId)
+    const versionId = scope.entry.kind === "main" && !await canReadVersion(reader, site, scope.versionId)
       ? site.currentVersionId : scope.versionId;
     const version = await getVersion(versionId);
     if (!version || version.siteId !== site.id) return fail(404, "Notification not available");

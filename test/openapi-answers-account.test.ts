@@ -121,7 +121,8 @@ it("answers of notification and people operations match their description", asyn
   await call("GET", path, [], { as, query: "?page=2", status: 400 });
   await call("GET", path + "/{id}", [item.id], { as });
   await call("GET", path + "/{id}", ["absent"], { as, status: 404 });
-  await call("GET", path + "/{id}", [item.id], { headers: (await token(as)).headers, status: 401 });
+  await call("GET", path + "/{id}", [item.id], { headers: (await token(as)).headers });
+  await call("GET", path + "/{id}", [item.id], { headers: (await token(colleague)).headers, status: 404 });
   await call("POST", path, [], { as, body: { id: item.id } });
   await call("POST", path, [], { as, body: {} });
   await call("POST", path, [], { as, body: { id: 7 }, status: 400 });
@@ -145,7 +146,9 @@ it("answers of sign-in operations match their description", async () => {
   const created = await call("POST", tokens, [], { as, body: { name: "Laptop" }, status: 201 });
   await call("POST", tokens, [], { as, body: { name: "x".repeat(81) }, status: 400 });
   await call("POST", tokens, [], { as, body: { name: "x".repeat(5000) }, status: 413 });
-  await call("POST", tokens, [], { headers: manager, body: { name: "Laptop" }, status: 401 });
+  await call("POST", tokens, [], { headers: manager, body: { name: "Robot" }, status: 201 });
+  await call("POST", tokens, [], { headers: plain, body: { name: "Robot" }, status: 403 });
+  await call("POST", tokens, [], { headers: elsewhere, body: { name: "Robot" }, status: 401 });
   await call("POST", tokens, [], { headers: reader, body: { name: "Laptop" }, status: 403 });
   expect((await call("GET", tokens, [], { headers: manager })).tokens.length).toBeGreaterThan(2);
   await call("GET", tokens, [], { headers: plain, status: 403 });

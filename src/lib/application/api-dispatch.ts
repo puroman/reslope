@@ -1,22 +1,31 @@
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { anonIdFromRequest } from "@/lib/anon";
 import { backgroundSession, backgroundPasscode, backgroundShare, bindBackgroundSession, bindBackgroundPasscode, bindBackgroundShare } from "@/lib/background-session";
+import { requestCookies } from "@/lib/http";
+import { managementReasonHeaders } from "@/lib/management-reason";
 import { requestBase } from "@/lib/public-base";
 import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
 
 type Arguments = {
   slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string; token?: string; account?: string;
   query?: Record<string, string | string[]>; raw?: BodyInit; body?: unknown;
+  /** Why an administrator looks at or changes somebody else's artifact. */
+  reason?: string;
 };
-export type DispatchOptions = { http?: boolean; observe?: (response: Response) => void };
+/** `proof` also sends the anonymous cookie, and no other cookie: beside the credential, or in its place. */
+export type DispatchOptions = { http?: boolean; proof?: "beside" | "instead"; observe?: (response: Response) => void };
 export type Operation = keyof ReturnType<typeof routes>;
 
-function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token, account }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
+function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token, account }: Required<Omit<Arguments, "query" | "raw" | "body" | "reason">>) {
   const templates = "/api/v1/templates", template = templates + "/" + encodeURIComponent(slug);
   const item = "/api/v1/artifacts/" + encodeURIComponent(slug);
+  const admin = "/api/v1/admin", managed = `${admin}/artifacts/${encodeURIComponent(slug)}`;
+  const managedLink = `${managed}/shares/${encodeURIComponent(shareId)}`, role = `${managed}/bindings/${encodeURIComponent(key)}`;
   const thread = item + "/comments/" + encodeURIComponent(threadId);
   const workspace = "/api/v1/workspaces/" + encodeURIComponent(key);
   const message = thread + "/messages/" + encodeURIComponent(messageId);
   const link = `${item}/shares/${encodeURIComponent(shareId)}`, shared = "/api/v1/shares/" + encodeURIComponent(token);
+  const connector = `${item}/connectors/${encodeURIComponent(name)}`;
   return {
     share_revoke: async () => ["DELETE", link, (await import("./share-item")).DELETE] as const,
     share_update: async () => ["PATCH", link, (await import("./share-item")).PATCH] as const,
@@ -44,8 +53,18 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     role_choices: async () => ["GET", "/api/v1/authorization/roles", (await import("./account/authorization-roles")).GET] as const,
     role_subjects: async () => ["GET", "/api/v1/authorization/subjects", (await import("./account/authorization-subjects")).GET] as const,
     public_list: async () => ["GET", "/api/v1/artifacts", (await import("./site-collection")).GET] as const,
+    anonymous_feed: async () => ["GET", "/api/v1/anonymous-feed", (await import("./anonymous-feed")).GET] as const,
+    claim_list: async () => ["GET", "/api/v1/me/adopt", (await import("./identity/adopt")).GET] as const,
+    claim: async () => ["POST", "/api/v1/me/adopt", (await import("./identity/adopt")).POST] as const,
+    claim_workspaces: async () => ["GET", "/api/v1/me/sharing/preferences", (await import("./account/sharing-preferences")).GET] as const,
     folders: async () => ["GET", "/api/v1/me/folders", (await import("./account/filing")).GET] as const,
     folder_update: async () => ["PATCH", `/api/v1/me/folders/${encodeURIComponent(key)}`, (await import("./account/filing")).PATCH] as const,
+    notifications: async () => ["GET", "/api/v1/notifications", (await import("./account/notifications")).GET] as const,
+    notifications_mark_read: async () => ["POST", "/api/v1/notifications", (await import("./account/notifications")).POST] as const,
+    notification_target: async () => ["GET", `/api/v1/notifications/${encodeURIComponent(key)}`, (await import("./account/notifications")).readTarget] as const,
+    folder_create: async () => ["POST", "/api/v1/me/folders", (await import("./account/filing")).POST] as const,
+    folder_delete: async () => ["DELETE", `/api/v1/me/folders/${encodeURIComponent(key)}`, (await import("./account/filing")).DELETE] as const,
+    folder_import: async () => ["POST", "/api/v1/me/folders/import", (await import("./account/folder-import")).POST] as const,
     move: async () => ["PUT", "/api/v1/me/folders/assignments", (await import("./account/filing")).PUT] as const,
     pins: async () => ["GET", "/api/v1/me/pins", (await import("./account/pins")).GET] as const,
     pins_add: async () => ["POST", "/api/v1/me/pins", (await import("./account/pins")).POST] as const,
@@ -53,6 +72,13 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     unpin: async () => ["DELETE", `/api/v1/me/pins/${encodeURIComponent(slug)}`, (await import("./account/pins")).DELETE] as const,
     shortcut_prepare: async () => ["GET", `${item}/launch`, async (request: Request) => (await import("./launch")).launch(request, { slug })] as const,
     shortcut_resolve: async () => ["GET", `/api/v1/launch/${encodeURIComponent(key)}/${encodeURIComponent(account)}`, async (request: Request) => (await import("./launch")).launch(request, { id: key, account })] as const,
+    sharing_defaults: async () => ["GET", "/api/v1/me/sharing/preferences", (await import("./account/sharing-preferences")).GET] as const,
+    sharing_defaults_set: async () => ["PUT", "/api/v1/me/sharing/preferences", (await import("./account/sharing-preferences")).PUT] as const,
+    sharing_summary: async () => ["GET", "/api/v1/me/sharing/summary", (await import("./account/sharing-summary")).GET] as const,
+    sharing_scope: async () => ["GET", "/api/v1/me/sharing/scopes", (await import("./account/sharing-scopes")).GET] as const,
+    sharing_scope_set: async () => ["POST", "/api/v1/me/sharing/scopes", (await import("./account/sharing-scopes")).POST] as const,
+    sharing_batch: async () => ["POST", "/api/v1/me/sharing/batch", (await import("./account/sharing-batch")).POST] as const,
+    sharing_move: async () => ["POST", "/api/v1/me/sharing/move", (await import("./account/sharing-move")).POST] as const,
     comments_list: async () => ["GET", `${item}/comments/agent-list`, (await import("./discussions/routes")).agentList.GET] as const,
     comment_read: async () => ["GET", thread, (await import("./discussions/routes")).thread.GET] as const,
     comment_messages: async () => ["GET", `${thread}/messages`, (await import("./discussions/routes")).messages.GET] as const,
@@ -117,15 +143,41 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     search: async () => ["GET", "/api/v1/search", (await import("./find")).GET] as const,
     read: async () => ["GET", `${item}/text`, (await import("./site-text")).GET] as const,
     list: async () => ["GET", "/api/v1/me/artifacts", (await import("./account/inventory")).GET] as const,
+    instance: async () => ["GET", "/api/v1/instance", (await import("./instance")).readInstance] as const,
+    collection: async () => ["GET", `/api/v1/collections/${encodeURIComponent(token)}`, (await import("./collection-reader")).GET] as const,
+    people: async () => ["GET", "/api/v1/users/search", (await import("./user-search")).GET] as const,
+    admin_activity: async () => ["GET", `${item}/admin-activity`, (await import("./site-admin-activity")).GET] as const,
+    data_freshness: async () => ["GET", `${item}/data/freshness`, (await import("./artifact-data")).freshness] as const,
     whoami: async () => ["GET", "/api/v1/auth/me", (await import("./identity")).forTools] as const,
+    sign_in_start: async () => ["POST", "/api/v1/device/start", (await import("./identity/linked-accounts")).deviceStart] as const,
+    sign_in_poll: async () => ["POST", "/api/v1/device/poll", (await import("./identity/linked-accounts")).devicePoll] as const,
+    sign_in_approve: async () => ["POST", "/api/v1/device/approve", (await import("./identity/linked-accounts")).deviceApprove] as const,
+    app_review: async () => ["GET", "/api/v1/oauth/authorize", (await import("./identity/consent")).authorize] as const,
+    app_decide: async () => ["POST", "/oauth/decision", (await import("./identity/consent")).decide] as const,
+    tokens: async () => ["GET", "/api/v1/me/tokens", (await import("./identity/tokens")).GET] as const,
+    token_create: async () => ["POST", "/api/v1/me/tokens", (await import("./identity/tokens")).POST] as const,
+    token_revoke: async () => ["DELETE", `/api/v1/me/tokens/${encodeURIComponent(key)}`, (await import("./identity/tokens")).DELETE] as const,
+    sign_out: async () => ["DELETE", "/api/v1/me/tokens/current", (await import("./identity/tokens")).endCurrent] as const,
+    connected_apps: async () => ["GET", "/api/v1/me/connections", (await import("./identity/linked-accounts")).listConnections] as const,
+    disconnect_app: async () => ["DELETE", `/api/v1/me/connections/${encodeURIComponent(key)}`, (await import("./identity/linked-accounts")).disconnect] as const,
     grep: async () => ["GET", `${item}/grep`, (await import("./find-in-files")).GET] as const,
     connector_status: async () => ["GET", `${item}/connectors?view=status`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
-    connector_run: async () => ["POST", `${item}/connectors/${encodeURIComponent(name)}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
+    connector_run: async () => ["POST", `${connector}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
+    connector_declarations: async () => ["GET", `${item}/connectors`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
+    connector_set_key: async () => ["PUT", `${connector}/secret`, async (request: Request) => (await import("./site-connectors")).putSecret(request, slug, name)] as const,
+    connector_disconnect: async () => ["DELETE", `${connector}/secret`, async (request: Request) => (await import("./site-connectors")).deleteSecret(request, slug, name)] as const,
+    connector_approve: async () => ["POST", `${connector}/approve`, async (request: Request) => (await import("./site-connectors")).approve(request, slug, name)] as const,
+    connector_google: async () => ["POST", `${connector}/google`, async (request: Request) => (await import("./site-connectors")).startGoogle(request, slug, name)] as const,
+    connector_linear: async () => ["POST", `${connector}/linear`, async (request: Request) => (await import("./site-connectors")).startLinear(request, slug, name)] as const,
     actions_list: async () => ["GET", `${item}/actions`, (await import("./artifact-data")).listActions] as const,
     action_run: async () => ["POST", `${item}/actions/run`, (await import("./artifact-data")).runAction] as const,
     data_describe: async () => ["GET", `${item}/data`, (await import("./artifact-data")).describe] as const,
     data_read: async () => ["POST", `${item}/data/read`, (await import("./artifact-data")).read] as const,
+    data_runtime: async () => ["POST", `${item}/data/runtime`, (await import("./artifact-data")).runtime] as const,
+    data_personal: async () => ["POST", `${item}/data/personal`, (await import("./artifact-data")).personal] as const,
     data_write: async () => ["POST", `${item}/data/write`, (await import("./artifact-data")).write] as const,
+    data_snapshots: async () => ["GET", `${item}/data/snapshots`, (await import("./artifact-data")).snapshots] as const,
+    data_restore: async () => ["POST", `${item}/data/restore`, (await import("./artifact-data")).restore] as const,
     workspaces: async () => ["GET", "/api/v1/workspaces", (await import("./account/organisations")).list] as const,
     workspace_create: async () => ["POST", "/api/v1/workspaces", (await import("./account/organisations")).create] as const,
     workspace_get: async () => ["GET", workspace, (await import("./account/organisations")).details] as const,
@@ -143,6 +195,41 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     upload_commit: async () => ["POST", `/api/v1/uploads/${encodeURIComponent(versionId)}/commit`, (await import("./upload-commit")).POST] as const,
     upload_file: async () => ["PUT", `/api/v1/uploads/${encodeURIComponent(versionId)}/files/${file.split("/").map(encodeURIComponent).join("/")}`, (await import("./upload-file")).PUT] as const,
     upload_handoff: async () => ["POST", `/api/v1/uploads/${encodeURIComponent(versionId)}/handoff`, (await import("./upload-handoff")).POST] as const,
+    admin_log: async () => ["GET", `${admin}/log`, (await import("./account/admin-log")).GET] as const,
+    admin_overview: async () => ["GET", `${admin}/overview`, (await import("./account/admin-overview")).GET] as const,
+    admin_maintenance: async () => ["POST", `${admin}/maintenance`, (await import("./account/administration")).maintenance] as const,
+    admin_reconcile: async () => ["POST", `${admin}/reconcile`, (await import("./account/administration")).reconcile] as const,
+    admin_preview_key: async () => ["GET", `${admin}/preview-key`, (await import("./account/administration")).previewKey] as const,
+    admin_preview_key_rotate: async () => ["POST", `${admin}/preview-key`, (await import("./account/administration")).rotateKey] as const,
+    admin_settings: async () => ["GET", `${admin}/settings`, (await import("./account/admin-settings")).GET] as const,
+    admin_settings_set: async () => ["PUT", `${admin}/settings`, (await import("./account/admin-settings")).PUT] as const,
+    admin_tag_groups: async () => ["GET", `${admin}/tag-groups`, (await import("./account/admin-tag-groups")).GET] as const,
+    admin_tag_group_add: async () => ["POST", `${admin}/tag-groups`, (await import("./account/admin-tag-groups")).POST] as const,
+    admin_tag_group_remove: async () => ["DELETE", `${admin}/tag-groups`, (await import("./account/admin-tag-groups")).DELETE] as const,
+    admin_workspace_availability: async () => ["GET", `${admin}/workspaces/availability`, (await import("./account/organisations")).availability] as const,
+    admin_users: async () => ["GET", `${admin}/users`, (await import("./account/administration")).users] as const,
+    admin_user_update: async () => ["PATCH", `${admin}/users/${encodeURIComponent(key)}`, (await import("./account/administration")).updateUser] as const,
+    admin_user_workspace: async () => ["PATCH", `${admin}/users/${encodeURIComponent(key)}/workspace`, (await import("./account/organisations")).assign] as const,
+    admin_artifacts: async () => ["GET", `${admin}/artifacts`, (await import("./account/admin-sites")).GET] as const,
+    admin_artifact_update: async () => ["PATCH", managed, (await import("./account/admin-site")).PATCH] as const,
+    admin_artifact_delete: async () => ["DELETE", managed, (await import("./account/admin-site")).DELETE] as const,
+    admin_artifact_owner: async () => ["POST", `${managed}/owner`, (await import("./account/admin-site-owner")).POST] as const,
+    admin_artifact_files: async () => ["GET", `${managed}/download`, (await import("./account/admin-artifact")).files] as const,
+    admin_artifact_versions: async () => ["GET", `${managed}/versions`, (await import("./account/admin-artifact")).versions] as const,
+    admin_sharing: async () => ["GET", `${managed}/sharing`, (await import("./account/admin-artifact")).readSharing] as const,
+    admin_sharing_set: async () => ["PUT", `${managed}/sharing`, (await import("./account/admin-artifact")).changeSharing] as const,
+    admin_main_link: async () => ["GET", `${managed}/main-sharing`, (await import("./account/admin-artifact")).readMainLink] as const,
+    admin_main_link_set: async () => ["PUT", `${managed}/main-sharing`, (await import("./account/admin-artifact")).changeMainLink] as const,
+    admin_links: async () => ["GET", `${managed}/shares`, (await import("./account/admin-artifact")).listLinks] as const,
+    admin_link_create: async () => ["POST", `${managed}/shares`, (await import("./account/admin-artifact")).createLink] as const,
+    admin_link_update: async () => ["PATCH", managedLink, (await import("./account/admin-artifact")).changeLink] as const,
+    admin_link_revoke: async () => ["DELETE", managedLink, (await import("./account/admin-artifact")).revokeLink] as const,
+    admin_link_invite: async () => ["POST", `${managedLink}/grants`, (await import("./account/admin-artifact")).invite] as const,
+    admin_link_uninvite: async () => ["DELETE", `${managedLink}/grants`, (await import("./account/admin-artifact")).uninvite] as const,
+    admin_roles: async () => ["GET", `${managed}/bindings`, (await import("./account/admin-artifact")).listRoles] as const,
+    admin_role_give: async () => ["POST", `${managed}/bindings`, (await import("./account/admin-artifact")).giveRole] as const,
+    admin_role_change: async () => ["PATCH", role, (await import("./account/admin-artifact")).changeRole] as const,
+    admin_role_take: async () => ["DELETE", role, (await import("./account/admin-artifact")).takeRole] as const,
   } as const;
 }
 
@@ -166,7 +253,7 @@ const browser = [...common, "origin", "cookie", "x-edit-token", "x-management-re
 /** The proof that a passcode was accepted. An agent passes it on, but never a browser's session. */
 export const passcodeProof = /^(?:__Host-)?ah_(?:main|pass)_[\w-]+=[^;,\s]+$/;
 
-export function apiRequest(source: Request, route: string, method = "GET", body?: BodyInit, { http }: DispatchOptions = {}) {
+export function apiRequest(source: Request, route: string, method = "GET", body?: BodyInit, { http, proof }: DispatchOptions = {}) {
   const url = new URL(requestBase(source) + route);
   const headers = new Headers();
   for (const name of http ? browser : common) if (source.headers.has(name)) headers.set(name, source.headers.get(name)!);
@@ -179,6 +266,9 @@ export function apiRequest(source: Request, route: string, method = "GET", body?
     headers.set(ANALYTICS_CLIENT_HEADER, "mcp");
     headers.set("origin", url.origin);
   }
+  if (proof === "instead") for (const name of ["authorization", ACCOUNT_HEADER]) headers.delete(name);
+  const anonymous = proof && anonIdFromRequest(source);
+  if (anonymous) headers.set("cookie", requestCookies(new Request(url, { headers })).current.anonymous + "=" + encodeURIComponent(anonymous));
   if (typeof body === "string") headers.set("content-type", "application/json");
   const init = { method, headers, body, signal: source.signal, duplex: "half" };
   return copyRequestContext(source, new Request(url, init));
@@ -195,8 +285,9 @@ export async function callApi(source: Request, op: Operation, args: Arguments = 
   const body = payload instanceof FormData ? await new Response(payload).blob() : payload;
   const request = apiRequest(source, route, method, body, options);
   if (payload instanceof FormData && body instanceof Blob) request.headers.set("content-length", String(body.size));
+  if (args.reason !== undefined) for (const [name, value] of Object.entries(managementReasonHeaders(args.reason))) request.headers.set(name, value);
   const response = await handle(request, { params: Promise.resolve({ ...params, id: key, workspaceId: key, relpath: file.split("/") }) });
-  const result = await response.json();
+  const result = response.status === 204 ? { ok: true } : await response.json();
   if (!response.ok) throw new ApplicationResponseError(response.status, result, Number(response.headers.get("retry-after")) || undefined);
   options?.observe?.(response);
   return result;

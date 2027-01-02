@@ -2177,8 +2177,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       "comments resolve": [[slug, thread], [slug, thread, theirs]], "comments reopen": [[slug, closed]], "comments result": [[slug, thread, "--version-id", version]], "comments policy": [[slug, "off"]],
       "comments mark-read": [[slug]], "comments follow": [[slug, theirs]], "comments unfollow": [[slug, thread]], "notifications mark-read": [["--all"]],
       "data set": [[live, "a/2", "{}"]], "data update": [[live, "a/1", '{"n":1}']], "data delete": [[live, "a/1", "--yes"]], "data import": [[live, "a", rows, "--id-field", "id"]], "data restore": [[live, String(generation), "--if-generation", String(generation)]],
-      "data acquire": [[live, "a/1", "{}"]], "data batch": [[live, json("batch.json", [{ action: "set", path: "a/2", data: {} }]), "--yes"]], "connectors run": [[live, "prices"]], "connectors disconnect": [[live, "prices", "--yes"]],
-      "uploads handoff": [["x.zip"]], "uploads retry": [[failed]], "uploads cancel": [[upload, "--yes"]], "uploads publish": [[upload]], push: [[copy]], "tokens revoke": [["x", "--yes"]], "apps disconnect": [["x", "--yes"]],
+      "data personal": [[live, "--delete-all", "--yes"]], "data acquire": [[live, "a/1", "{}"]], "data batch": [[live, json("batch.json", [{ action: "set", path: "a/2", data: {} }]), "--yes"]], "connectors run": [[live, "prices"]], "connectors disconnect": [[live, "prices", "--yes"]],
+      "uploads handoff": [["x.zip"]], "uploads retry": [[failed]], "uploads cancel": [[upload, "--yes"]], "uploads publish": [[upload]], push: [[copy]], "tokens approve": [["ABCD-EFGH", "--yes"]], "tokens revoke": [["x", "--yes"]], "apps approve": [[server!.base + "/oauth/authorize?client_id=x", "--yes"]], "apps disconnect": [["x", "--yes"]],
     };
     const wrong: string[] = [];
     for (const [command, calls] of Object.entries(refused)) for (const args of calls) {
@@ -2197,7 +2197,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await mine("defaults", "clear", "--yes");
     // The rest changes only what is kept here, needs a power that such a token cannot have, or adds work that was published without an account.
     const all = (await done(reader, "help")).commands.filter((row: { changes: boolean }) => row.changes).map((row: { command: string }) => row.command);
-    expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup) /.test(name))).toEqual(["login", "logout", "pull", "tokens create", "claim", "mcp"]);
+    expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup) /.test(name))).toEqual(["login", "logout", "pull", "connectors set-key", "connectors approve", "connectors connect", "tokens create", "claim", "mcp"]);
   }, 60_000);
 
   it("login and tokens create --read-only, until a plain login", async () => {
@@ -2261,6 +2261,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       const { notifications, nextCursor } = await ok("notifications", "list", "--unread", "--limit", "1");
       expect(notifications).toMatchObject([{ excerpt: "Or green", title: "Tide of the backup", readAt: null, available: true }]);
       expect((await ok("notifications", "list", "--cursor", nextCursor)).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      expect(await ok("notifications", "show", notifications[0].id)).toMatchObject({ slug, versionId: site.current_version_id, threadId: thread.id, messageId: notifications[0].messageId });
       expect(await ok("notifications", "mark-read", notifications[0].id)).toMatchObject({ marked: [notifications[0].id], changed: true });
       expect((await ok("notifications", "list", "--unread")).notifications).toMatchObject([{ excerpt: "Use blue" }]);
       await ok("notifications", "mark-read", "--all");

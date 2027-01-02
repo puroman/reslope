@@ -49,7 +49,7 @@ Sign in, open **Settings → Apps and tokens**, choose **New token** and put the
 }
 ```
 
-Keep the token in your private settings, never in a repository or a chat. Tokens can be created, listed and revoked only from a browser session, so a token cannot create another one. The same token works with the CLI as `RESLOPE_TOKEN`.
+Keep the token in your private settings, never in a repository or a chat. An ordinary token cannot create or approve another one. One with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token) can approve a program, with no more than it has itself, and manage your [tokens and connected apps](#tokens-and-connected-apps). The same token works with the CLI as `RESLOPE_TOKEN`.
 
 ### Local MCP (stdio)
 
@@ -90,26 +90,33 @@ The server sends each tool's full description and arguments to the client. In sh
 
 | To | Tools (without the `reslope_` prefix) |
 | --- | --- |
-| Check the connection and get instructions | `connection`, `guide` |
-| Find and read | `find`, `grep`, `get_artifact`, `read`, `export`, `preview_address` |
+| Check the connection and get instructions | `connection`, `guide`, `server_info` |
+| Connect another program or app | `sign_in_start`, `sign_in_poll`, `sign_in_approve`, `app_review`, `app_decide`. The approvals need a personal token with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token), such as in `RESLOPE_TOKEN` |
+| Manage [tokens and connected apps](#tokens-and-connected-apps) | `tokens`, `token_create`, `token_revoke`, `sign_out`, `connected_apps`, `disconnect_app` |
+| Find and read | `find`, `collection`, `grep`, `get_artifact`, `read`, `export`, `preview_address`, `wait` |
 | Publish and change | `publish`, `update`, `edit`, `fork_options`, `fork`, `restore_version`, `delete`, `set_preview` |
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_list`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
 | Use and manage the template library | `template_search`, `template_get`, `template_use`, `template_source`, `template_save`, `template_update`, `template_delete` |
-| Organize | `tags`, `templates`, `folders`, `move`, `pins`, `pin`, `unpin`, `set_lifecycle`, `set_official`, `clear_official` |
-| Control access and ownership | `get_visibility`, `set_visibility`, `get_main_sharing`, `set_main_sharing`, `get_comment_settings`, `set_comment_settings`, `views`, `set_data_copy`, `transfer_ownership` |
+| Organize | `tags`, `templates`, `folders`, `folder_create`, `folder_delete`, `folder_import`, `move`, `pins`, `pin`, `unpin`, `set_lifecycle`, `set_official`, `clear_official` |
+| Control access and ownership | `get_visibility`, `set_visibility`, `get_main_sharing`, `set_main_sharing`, `get_comment_settings`, `set_comment_settings`, `views`, `set_data_copy`, `transfer_ownership`, `people_search`, `admin_activity` |
 | Manage separate links | `share`, `update_share`, `share_invite`, `share_uninvite`, `revoke_share` |
 | Open links and passcodes | `open_share`, `unlock` |
 | Share a private app | `app_invite`, `app_join`, `app_end` |
+| Share in bulk and choose defaults | `sharing_summary`, `sharing_batch`, `sharing_move`, `sharing_scope`, `set_sharing_scope`, `sharing_defaults`, `set_sharing_defaults` |
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status`, `likes`, `like` |
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
-| Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
+| Use live data | `data_read`, `data_write`, `data_history`, `data_export`, `data_restore`, `data_runtime`, `data_personal`, `connector_status`, `connector_run` |
+| Set up [live connectors](LIVE-ARTIFACTS.md#with-a-command-or-an-agent) | `connector_set_key`, `connector_approve`, `connector_connect`, `connector_disconnect` |
+| [Administer a server](#administer-a-server) | `admin_read`, `admin_artifact_read`, `admin_settings_set`, `admin_maintenance`, `admin_preview_key_rotate`, `admin_tag_group`, `admin_user_update`, `admin_artifact_update`, `admin_artifact_access` |
 
 To read through a passcode, call `unlock` with it once, then pass the returned `unlock_proof` to the reading tools. For a separate link, pass its token as `share_token` too. The proof works for 12 hours, or until the passcode is replaced.
 
-With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one.
+With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one. `folder_create` adds one, `folder_delete` removes one that is not shared and leaves its artifacts unfiled, and `folder_import` adds several and files artifacts in them.
 
 `workspaces` works for every connected account. The other workspace tools have the same rules as the [HTTP API](RBAC.md#http-api): an administrator's personal token with the scope `workspaces`, or `admin` to create or disable one. Get such a token with `reslope login --allow workspaces`. Connections made by signing in from the client are refused. The operator token works too, except for the defaults.
+
+`wait` returns after at most 25 seconds. To keep waiting, call it again with `after` set to the returned `versionId` and, with `data: true`, `data_after` set to the returned `dataUpdatedAt`. Changes between two calls are not lost.
 
 Renamed in 0.2.0: `get_site` is now `get_artifact` and `rollback` is now `restore_version`. Calls with the old names stopped working in 0.4.
 
@@ -118,6 +125,24 @@ Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.m
 The server also offers prompts for common jobs, such as publishing to the team, working through comments or importing a Claude artifact. In Claude Code they appear as `/mcp__reslope__<name>`. Clients without prompts get the same steps from `reslope_guide` with `topic: "workflows"`.
 
 Clients that attach resources can read `reslope://guide`, `reslope://skill`, `reslope://preview-skill`, `reslope://preview-template`, `reslope://template-library/{id}` and `reslope://templates/{slug}`. The same instructions can be installed as files from `/for-agents/reference`: a skill archive, a block for `AGENTS.md` and a Cursor rule.
+
+### Tokens and connected apps
+
+`reslope_tokens`, `reslope_token_create`, `reslope_token_revoke`, `reslope_connected_apps` and `reslope_disconnect_app` need a personal token with the power [`sign-ins`](API.md#give-a-token-extra-powers). Ask for it with `scopes: ["sign-ins"]` in `POST /api/v1/device/start`. A person approves it in the browser, and it lasts 30 days. Connect with it as in [Paste a token](#paste-a-token), or put it in `RESLOPE_TOKEN` for `reslope mcp`, which otherwise uses the everyday sign-in of the CLI. A connection made with OAuth cannot manage sign-ins.
+
+- **A created token** has no extra powers and ends no later than the token that made it. Its secret is in the answer of the tool, so the model and the client's history see it. To keep it out of both, use `reslope tokens create --out FILE`.
+- **`reslope_sign_out`** works with any personal token and ends only that one.
+
+### Administer a server
+
+The `admin_` tools follow the same rules as [`/api/v1/admin/…`](API.md) and [`reslope admin`](CLI-ADMIN.md). Connect with one of these:
+
+- the operator token
+- a personal token of an administrator of the server with the power `admin`, and `artifacts` for `admin_artifact_read` and `admin_artifact_access`. An administrator of a workspace can use those two for the artifacts in it, except to list versions or read files. [Ask for a token with powers](API.md#give-a-token-extra-powers).
+
+Signing in from the client (OAuth) gives no such power. Everybody sees the tools in the list, and the server refuses whoever may not use them.
+
+`admin_artifact_read` and `admin_artifact_access` need a `reason` each time. The server records it, and the owner of the artifact can read it. `admin_maintenance` with `reconcile` only counts unless `dry_run` is `false`.
 
 ### Templates
 

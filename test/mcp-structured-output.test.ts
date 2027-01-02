@@ -47,12 +47,15 @@ it("advertises a machine-readable result only for the tools that supply one", as
   const { tools } = await agent.listTools();
   const declared = tools.filter(tool => tool.outputSchema);
   expect(declared.map(tool => tool.name)).toEqual([
+    "reslope_sign_in_start", "reslope_sign_in_poll", "reslope_sign_in_approve", "reslope_app_review", "reslope_app_decide",
     "reslope_publish", "reslope_update", "reslope_edit", "reslope_find", "reslope_tags",
-    "reslope_shortcut_prepare", "reslope_shortcut_resolve",
+    "reslope_shortcut_prepare", "reslope_shortcut_resolve", "reslope_claim_list", "reslope_claim",
     "reslope_get_artifact", "reslope_read", "reslope_grep",
     "reslope_template_search", "reslope_template_get", "reslope_template_source", "reslope_template_use",
     "reslope_template_save", "reslope_template_update", "reslope_template_delete", "reslope_fork", "reslope_get_visibility",
-    "reslope_set_lifecycle", "reslope_export", "reslope_feedback", "reslope_comments_list", "reslope_likes", "reslope_like", "reslope_upload_status",
+    "reslope_set_lifecycle", "reslope_export", "reslope_feedback", "reslope_comments_list", "reslope_likes", "reslope_like",
+    "reslope_notifications_list", "reslope_notification_target", "reslope_upload_status",
+    "reslope_server_info", "reslope_collection", "reslope_people_search", "reslope_admin_activity", "reslope_wait",
   ]);
 
   const schema = (name: string) => tools.find(tool => tool.name === name)?.outputSchema;

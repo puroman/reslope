@@ -4,7 +4,7 @@ on:
     - cron: '17 */6 * * *'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # Required to enable auto-merge.
   pull-requests: write
   actions: write
   checks: read
