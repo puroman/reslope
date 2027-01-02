@@ -984,7 +984,7 @@
     "default": {},
     "type": "object",
     "properties": {
-     "sites": {
+     "liveSites": {
       "anyOf": [
        {
         "type": "integer",
@@ -1034,7 +1034,7 @@
      }
     },
     "additionalProperties": false,
-    "description": "Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+    "description": "Numbers for liveSites (sites with a host name), domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
    }
   },
   "required": [
@@ -1071,7 +1071,7 @@
    "quotas": {
     "type": "object",
     "properties": {
-     "sites": {
+     "liveSites": {
       "anyOf": [
        {
         "type": "integer",
@@ -1121,7 +1121,7 @@
      }
     },
     "additionalProperties": false,
-    "description": "Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+    "description": "Numbers for liveSites (sites with a host name), domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
    }
   },
   "required": [
@@ -1271,7 +1271,7 @@
    "quotas": {
     "type": "object",
     "properties": {
-     "sites": {
+     "liveSites": {
       "anyOf": [
        {
         "type": "integer",
@@ -1321,7 +1321,7 @@
      }
     },
     "additionalProperties": false,
-    "description": "Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+    "description": "Numbers for liveSites (sites with a host name), domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
    },
    "reviewNewSites": {
     "description": "The first version of each site needs an approval by an administrator of this server.",

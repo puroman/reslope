@@ -130,7 +130,7 @@ export const hostHandlers = {
       if (owner) requireHosts(caller, [host]);
       else if (input.enable) throw forbidden("owner_required", "An administrator prepares a host name. Only the owner of the artifact switches it on.");
       const counted = await q("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND state<>'redirect' LIMIT 1", [site.id]);
-      if (!counted.length) await takeQuota(q, site.tenantId, "sites", 1, now);
+      if (!counted.length) await takeQuota(q, site.tenantId, "liveSites", 1, now);
       const warnings = await checkSameSite(q, host, input.acknowledgeSameSite, now), domain = entryFor(await pool(q, host, now), host);
       if (!domain || (domain.workspaceId && domain.workspaceId !== site.tenantId)) throw conflict("domain_not_verified", `No verified domain that you can use covers ${host}.`);
       await bindHost(q, { host, siteId: site.id, domainId: domain.id, by: caller!.credentialId, pending: !owner, canonical: input.canonical, staging: input.staging }, now);

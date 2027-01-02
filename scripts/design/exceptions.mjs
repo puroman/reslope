@@ -5,6 +5,7 @@ export const ownLook = {
   "src/content/preview-template.html": "A start for the preview of somebody's own page",
   "website/app/shared/{previews.ts,fixtures.ts,croissant-cup.html}": "The artifacts that the demo shows, which are such pages too",
   "cli/examples/**": "An artifact as an example",
+  "packages/sites/src/{starter,shares}.ts": "The first files of somebody's own site, and the bar on a shared page. They stand without the styles of the app",
   "apps/mobile/scripts/**": "Pages for developers and tests: pictures side by side, and a page that tries to break out",
   "website/public/traffic.html": "The artifact that the website shows somebody publish",
   "website/scenes/**": "The paint of the website's landscapes. The pictures come out of it",

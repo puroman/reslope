@@ -119,10 +119,10 @@ const drafts = ["sites:write", "sites:publish", "sites:preview", "sites:review"]
 
 const workspace = text(200).describe("The workspace, by its ID or by the name in its address.");
 /** What one workspace may use. */
-export const CLOUD_QUOTAS = { sites: 10, domains: 10, mediaBytes: 5 * 1024 ** 3, trafficBytes: 100 * 1024 ** 3 } as const;
+export const CLOUD_QUOTAS = { liveSites: 10, domains: 10, mediaBytes: 5 * 1024 ** 3, trafficBytes: 100 * 1024 ** 3 } as const;
 export type CloudQuota = keyof typeof CLOUD_QUOTAS;
 const quotas = z.strictObject(Object.fromEntries(Object.keys(CLOUD_QUOTAS).map(name => [name, z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().optional()])))
-  .describe("Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one.");
+  .describe("Numbers for liveSites (sites with a host name), domains, mediaBytes and trafficBytes of a month. Null takes the normal one.");
 
 const limits = z.strictObject(Object.fromEntries(Object.entries(GRANT_LIMITS).map(([name, { most }]) => [name, z.number().int().min(0).max(most).optional()])));
 const grant = {

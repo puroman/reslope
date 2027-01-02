@@ -42,14 +42,14 @@ export async function normalQuotas(q: RbacQuery, builtIn: Quotas): Promise<Quota
 
 export const monthOf = (now: number) => new Date(now).toISOString().slice(0, 7);
 const counts: Record<CloudQuota, string> = {
-  sites: "SELECT COUNT(DISTINCT s.id) AS used FROM sites s JOIN hosted_sites_bindings b ON b.site_id=s.id WHERE s.tenant_id=$1 AND s.deleted_at IS NULL AND b.state<>'redirect'",
+  liveSites: "SELECT COUNT(DISTINCT s.id) AS used FROM sites s JOIN hosted_sites_bindings b ON b.site_id=s.id WHERE s.tenant_id=$1 AND s.deleted_at IS NULL AND b.state<>'redirect'",
   domains: "SELECT COUNT(*) AS used FROM hosted_sites_domains WHERE tenant_id=$1",
   mediaBytes: "SELECT COALESCE(SUM(m.bytes),0) AS used FROM hosted_sites_media m JOIN sites s ON s.id=m.site_id WHERE s.tenant_id=$1",
   trafficBytes: "SELECT COALESCE(SUM(bytes),0) AS used FROM hosted_sites_traffic WHERE tenant_id=$1 AND month=$2",
 };
 const used = async (q: RbacQuery, tenant: string, name: CloudQuota, now: number) => Number((await q(counts[name], name === "trafficBytes" ? [tenant, monthOf(now)] : [tenant]))[0].used);
 export async function usageOf(q: RbacQuery, tenant: string, now: number): Promise<Quotas> {
-  return { sites: await used(q, tenant, "sites", now), domains: await used(q, tenant, "domains", now), mediaBytes: await used(q, tenant, "mediaBytes", now), trafficBytes: await used(q, tenant, "trafficBytes", now) };
+  return { liveSites: await used(q, tenant, "liveSites", now), domains: await used(q, tenant, "domains", now), mediaBytes: await used(q, tenant, "mediaBytes", now), trafficBytes: await used(q, tenant, "trafficBytes", now) };
 }
 async function allowed(q: RbacQuery, tenant: string, name: CloudQuota, builtIn: Quotas) {
   const [row] = await q("SELECT quotas FROM hosted_sites_tenants WHERE tenant_id=$1", [tenant]);
@@ -59,7 +59,7 @@ async function allowed(q: RbacQuery, tenant: string, name: CloudQuota, builtIn: 
 export async function assertQuota(q: RbacQuery, tenant: string, name: CloudQuota, adding: number, builtIn: Quotas, now: number, lock: string) {
   await q("SELECT id FROM tenants WHERE id=$1" + lock, [tenant]);
   const most = await allowed(q, tenant, name, builtIn), already = await used(q, tenant, name, now);
-  if (already + adding > most) throw forbidden("quota_exceeded", `This workspace may use ${most} ${{ sites: "sites", domains: "domains", mediaBytes: "bytes of media", trafficBytes: "bytes of traffic" }[name]}, and ${already} are in use.`, { quota: name, allowed: most, used: already });
+  if (already + adding > most) throw forbidden("quota_exceeded", `This workspace may use ${most} ${{ liveSites: "sites", domains: "domains", mediaBytes: "bytes of media", trafficBytes: "bytes of traffic" }[name]}, and ${already} are in use.`, { quota: name, allowed: most, used: already });
 }
 export const overTraffic = async (q: RbacQuery, tenant: string, builtIn: Quotas, now: number) => await used(q, tenant, "trafficBytes", now) >= await allowed(q, tenant, "trafficBytes", builtIn);
 

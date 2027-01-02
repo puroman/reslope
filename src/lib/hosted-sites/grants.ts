@@ -15,7 +15,6 @@ export interface Grant {
   allowCreate: boolean;
   hostnames: string[];
   adminOptions: Partial<Record<AdminOption, boolean>>;
-  /** The only host that the app may move to with this token. */
   limits: Partial<Record<GrantLimit, number>>;
   createdAt: number;
   expiresAt: number;

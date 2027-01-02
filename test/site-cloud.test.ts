@@ -93,14 +93,14 @@ describe("a server of Reslope Cloud", () => {
 
 describe("workspaces", () => {
   it("are made, changed, suspended and restored by an agent of the server alone", async () => {
-    const { token } = await server(), acme = await tenant(token, "acme", { sites: 2 }), host = "acme-shop.sites.example.net";
-    expect(acme.made).toMatchObject({ slug: "acme", address: "https://acme.cloud.example.com/", quotas: { sites: 2, domains: 10 }, usage: { sites: 0 } });
+    const { token } = await server(), acme = await tenant(token, "acme", { liveSites: 2 }), host = "acme-shop.sites.example.net";
+    expect(acme.made).toMatchObject({ slug: "acme", address: "https://acme.cloud.example.com/", quotas: { liveSites: 2, domains: 10 }, usage: { liveSites: 0 } });
     expect((await call(token, "POST", TENANTS, { name: "Origin", slug: "origin", administrator: acme.owner.email })).json.code).toBe("reserved_name");
     const own = await agent(acme, [acme.site.slug], [host]);
     for (const by of [acme.owner, own]) expect((await call(by, "POST", `${TENANTS}/acme/suspend`, { reason: "x" })).status).toBe(403);
     await online(acme, host);
     expect(await served(host)).toBe("site");
-    expect((await call(token, "GET", `${TENANTS}/acme`)).json.workspace).toMatchObject({ usage: { sites: 1 }, administrators: [acme.owner.id] });
+    expect((await call(token, "GET", `${TENANTS}/acme`)).json.workspace).toMatchObject({ usage: { liveSites: 1 }, administrators: [acme.owner.id] });
     expect((await call(token, "POST", `${TENANTS}/acme/suspend`, { reason: "Phishing" })).json.workspace).toMatchObject({ suspendedReason: "Phishing", suspendedAt: expect.any(Number) });
     expect(await served(host)).toBe("missing");
     expect((await call(null, "GET", `/api/v1/artifacts/${acme.site.slug}`)).status).not.toBe(200);
@@ -109,7 +109,7 @@ describe("workspaces", () => {
     expect((await call(token, "POST", `${TENANTS}/acme/restore`)).json.workspace.suspendedAt).toBeNull();
     expect(await served(host)).toBe("site");
     expect((await notices(acme.owner)).join()).toContain("was suspended: Phishing");
-    expect((await call(token, "PATCH", `${TENANTS}/acme`, { name: "Acme Ltd", quotas: { sites: null, domains: 1 } })).json.workspace).toMatchObject({ name: "Acme Ltd", quotas: { sites: 10, domains: 1 } });
+    expect((await call(token, "PATCH", `${TENANTS}/acme`, { name: "Acme Ltd", quotas: { liveSites: null, domains: 1 } })).json.workspace).toMatchObject({ name: "Acme Ltd", quotas: { liveSites: 10, domains: 1 } });
     expect((await audited("workspace_suspend")).map(row => row.result)).toEqual(["denied", "denied", "done"]);
   });
 
@@ -192,10 +192,10 @@ describe("workspaces", () => {
 
 describe("quotas", () => {
   it("hold for sites, domains, media and traffic", async () => {
-    const { token } = await server(), acme = await tenant(token, "acme", { sites: 1, domains: 1, mediaBytes: 10, trafficBytes: 1000 }), host = "one.sites.example.net", second = await siteIn(acme.id, acme.owner);
+    const { token } = await server(), acme = await tenant(token, "acme", { liveSites: 1, domains: 1, mediaBytes: 10, trafficBytes: 1000 }), host = "one.sites.example.net", second = await siteIn(acme.id, acme.owner);
     await online(acme, host);
     const bot = await agent(acme, [acme.site.slug, second.slug], [host, "two.sites.example.net", "three.sites.example.net"]);
-    expect((await bind(bot, second, "two.sites.example.net")).json).toMatchObject({ code: "quota_exceeded", details: { quota: "sites", allowed: 1, used: 1 } });
+    expect((await bind(bot, second, "two.sites.example.net")).json).toMatchObject({ code: "quota_exceeded", details: { quota: "liveSites", allowed: 1, used: 1 } });
     // Another name for the same site is not another site.
     expect((await bind(bot, acme.site, "three.sites.example.net")).status).toBe(200);
     const domains = await agent(acme, [], [], ["domains:admin"]);
@@ -221,7 +221,7 @@ describe("quotas", () => {
 describe("new sites and abuse", () => {
   it("waits for the review of the exact first version, and only the first time", async () => {
     const { token } = await server(), acme = await tenant(token, "acme"), host = "acme-shop.sites.example.net";
-    expect((await call(token, "PUT", "/api/v1/admin/cloud-policy", { reviewNewSites: true, quotas: { sites: 3 } })).json).toMatchObject({ reviewNewSites: true, quotas: { sites: 3 } });
+    expect((await call(token, "PUT", "/api/v1/admin/cloud-policy", { reviewNewSites: true, quotas: { liveSites: 3 } })).json).toMatchObject({ reviewNewSites: true, quotas: { liveSites: 3 } });
     const bot = await agent(acme, [acme.site.slug], [host]), reviews = `/api/v1/artifacts/${acme.site.slug}/site-reviews`;
     expect((await bind(bot, acme.site, host)).json.code).toBe("review_required");
     await call(bot, "POST", reviews + "/requests", { version: acme.site.version });

@@ -1607,9 +1607,10 @@ Options:
                            changes.
   --administrator <value>  The verified email address or the ID of an active
                            account.
-  --quotas <value>         Numbers for sites, domains, mediaBytes and
-                           trafficBytes of a month. Null takes the normal one.
-                           (sites, domains, mediaBytes, trafficBytes)
+  --quotas <value>         Numbers for liveSites (sites with a host name),
+                           domains, mediaBytes and trafficBytes of a month. Null
+                           takes the normal one. (liveSites, domains,
+                           mediaBytes, trafficBytes)
   -h, --help               display help for command",
   "reslope admin workspaces list": "Usage: reslope admin workspaces list [options]
 
@@ -1649,9 +1650,10 @@ Change the quotas that every workspace starts with, and whether the first
 publication of a new site waits for a review.
 
 Options:
-  --quotas <value>       Numbers for sites, domains, mediaBytes and trafficBytes
-                         of a month. Null takes the normal one. (sites, domains,
-                         mediaBytes, trafficBytes)
+  --quotas <value>       Numbers for liveSites (sites with a host name),
+                         domains, mediaBytes and trafficBytes of a month. Null
+                         takes the normal one. (liveSites, domains, mediaBytes,
+                         trafficBytes)
   --review-new-sites     The first version of each site needs an approval by an
                          administrator of this server.
   --no-review-new-sites  the opposite
@@ -1722,9 +1724,9 @@ Arguments:
 
 Options:
   --name <value>    name
-  --quotas <value>  Numbers for sites, domains, mediaBytes and trafficBytes of a
-                    month. Null takes the normal one. (sites, domains,
-                    mediaBytes, trafficBytes)
+  --quotas <value>  Numbers for liveSites (sites with a host name), domains,
+                    mediaBytes and trafficBytes of a month. Null takes the
+                    normal one. (liveSites, domains, mediaBytes, trafficBytes)
   -h, --help        display help for command",
   "reslope apps": "Usage: reslope apps [options] [command]
 
