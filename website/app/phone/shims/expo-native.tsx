@@ -250,7 +250,7 @@ function rgbToHex(rgb: string) {
 // ---------- Misc Expo modules ----------
 export const StatusBarExpo = ({ style }: { style?: string }) => { React.useEffect(() => { setClock(style); return () => setClock(); }, [style]); return null; };
 export const NavigationBarExpo = Object.assign(() => null, { setStyle() {} });
-export const ConstantsDefault = { expoConfig: { version: "0.6.5" } };
+export const ConstantsDefault = { expoConfig: { version: "0.6.6" } };
 export const Asset = { fromModule: () => ({ downloadAsync: async () => ({ localUri: null }) }) };
 export const setBackgroundColorAsync = async () => {};
 export const openAuthSessionAsync = async () => ({ type: "cancel" });
