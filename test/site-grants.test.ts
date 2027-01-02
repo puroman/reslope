@@ -107,9 +107,16 @@ describe("the management credential", () => {
   it("is never given to an agent token, a personal token or the operator", async () => {
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator-token-for-tests-0123456789");
     const owner = await account(), [{ provider_subject }] = await rbacQuery("SELECT provider_subject FROM users WHERE id=$1", [owner.id]), token = await provider(String(provider_subject));
-    for (const by of ["operator-token-for-tests-0123456789", (await grant(await manager(owner), {})).token, await manager(owner)]) {
+    const personal = (await call(owner, "POST", "/api/v1/me/tokens", { name: "Ordinary" })).json.token as string, admin = await account("admin");
+    vi.stubEnv("RESLOPE_ADMIN_EMAILS", admin.email);
+    for (const by of ["operator-token-for-tests-0123456789", (await grant(await manager(owner), {})).token, await manager(owner), personal]) {
       expect((await call(by, "POST", PATH, { idToken: await token() })).json.code).toBe("credential_not_accepted");
     }
+    // An administrator has no way to one for somebody else: not with their session, and not with the own credential.
+    expect((await call(admin, "POST", PATH, {})).status).toBe(400);
+    expect((await call(admin, "POST", GRANTS, { name: "Mine", scopes: ["sites:write"] })).json.code).toBe("management_credential_required");
+    expect((await call(await manager(admin), "GET", GRANTS)).json.grants).toEqual([]);
+    expect((await rbacQuery("SELECT id FROM hosted_sites_managers WHERE user_id=$1 AND origin='oidc'", [owner.id])).length, "the two that this test put there").toBe(2);
   });
 
   it("does nothing but manage", async () => {
@@ -142,6 +149,8 @@ describe("the audit log", () => {
     expect((await call(rsm, "GET", "/api/v1/me/sites/audit?limit=2&cursor=" + first.nextCursor)).json).toMatchObject({ entries: [all[2]], nextCursor: null });
     expect((await call(rsm, "GET", "/api/v1/me/sites/audit?grantId=" + id)).json.entries).toHaveLength(1);
     expect((await call(await account(), "GET", "/api/v1/me/sites/audit")).json.entries).toEqual([]);
+    // The refused attempt belongs to the site that it was about.
+    expect((await call(owner, "GET", "/api/v1/me/sites/audit?slug=" + site.slug)).json.entries.map((entry: { result: string }) => entry.result)).toContain("denied");
   });
 
   it("puts what matters into the notifications, and lets the person mark it as read", async () => {

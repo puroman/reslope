@@ -36,9 +36,12 @@ async function withinAlone(q: RbacQuery, base: Base, name: GrantLimit | undefine
 }
 
 /** A refused attempt changes nothing else, so it is written on its own. The owner hears about a limit once, not at every try. */
-async function refused(base: Base, operation: SiteOperation, caller: Caller, error: unknown) {
+async function refused(base: Base, operation: SiteOperation, caller: Caller, error: unknown, raw: unknown) {
   if (!(error instanceof SiteError) || ![401, 403, 429].includes(error.statusCode)) return;
-  const limited = error.statusCode === 429, entry = { userId: caller.userId, ownerId: caller.userId, credentialId: caller.credentialId, credentialName: caller.credentialName };
+  const slug = (raw as { slug?: unknown } | null)?.slug;
+  // Only an artifact of the same person: whether another one exists is nobody's business.
+  const [site] = typeof slug === "string" && caller.userId ? await rbacQuery("SELECT id FROM sites WHERE slug=$1 AND owner_id=$2", [slug.slice(0, 128), caller.userId]) : [];
+  const limited = error.statusCode === 429, entry = { siteId: site ? String(site.id) : null, userId: caller.userId, ownerId: caller.userId, credentialId: caller.credentialId, credentialName: caller.credentialName };
   const earlier = limited && (await rbacQuery("SELECT id FROM hosted_sites_audit WHERE credential_id=$1 AND action=$2 AND result='limited' AND at>$3 LIMIT 1",
     [caller.credentialId, operation.name, base.now - 3_600_000])).length;
   await writeAudit(rbacQuery, { ...entry, via: base.via, action: operation.name, after: { code: error.code }, result: limited ? "limited" : "denied", requestId: base.requestId }, base.now);
@@ -71,7 +74,7 @@ export async function perform(name: string, request: Request, raw: unknown, via:
     return result;
   } catch (error) {
     await undo?.().catch(problem => console.error("[sites]", name, problem));
-    if (caller) await refused(base, operation, caller, error);
+    if (caller) await refused(base, operation, caller, error, raw);
     throw error instanceof AuthError ? new SiteError(401, "unauthorized", error.message) : error;
   }
 }
