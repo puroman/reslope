@@ -15,6 +15,7 @@ rmSync(made, { recursive: true, force: true });
 const place = (from: string, to: string) => { mkdirSync(dirname(join(made, to)), { recursive: true }); cpSync(from, join(made, to)); };
 const own = filesOf(dist), kept = published ? filesOf(published).filter(path => !own.includes(path)) : [];
 for (const [folder, paths] of [[dist, own], [published, kept]] as const) for (const path of paths) if (!LEFT_OUT.has(path)) place(join(folder, path), "public/" + path);
+if (!existsSync(join(made, "public/favicon.ico"))) place(join(here, "../public/favicon.ico"), "public/favicon.ico");
 place(join(here, "../packages/sites/schemas/reslope.site.v1.json"), "public/schemas/reslope.site.v1.json");
 place(join(here, "blog/blog.css"), "public/blog.css");
 for (const name of ["top", "list", "post"]) place(join(here, "blog", name + ".html"), `templates/${name}.html`);
