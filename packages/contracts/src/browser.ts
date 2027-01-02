@@ -117,6 +117,8 @@ export interface ArtifactMetadata {
   /** As in `PreviewAddress`. Missing from servers before 0.3.12. */
   uses?: string[];
   publicCard?: { description: string | null; imageKey: string | null };
+  /** Where somebody without an account reads the artifact instead, when its owner opened the link on the share domain. */
+  publicAddress?: string;
   version: { id: string };
 }
 
@@ -146,6 +148,7 @@ export type BrowserShare =
     mode: "view" | "comment" | "edit";
     version: { id: string };
     publicCard: boolean;
+    publicAddress?: string;
     cardImageKey?: string | null;
     discussion?: ReaderDiscussion;
   }

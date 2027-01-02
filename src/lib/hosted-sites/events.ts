@@ -33,7 +33,7 @@ export const repeat = (q: RbacQuery, webhook: string, event: string, payload: ob
 /** The changes that leave an entry in the log and nothing in the history of publications. */
 const LOGGED: Partial<Record<string, SiteEvent>> = {
   site_rollback: "site.rolled_back", record_rollback: "record.rolled_back", record_schedule: "record.scheduled", record_unschedule: "record.unscheduled",
-  host_bind: "host.bound", host_update: "host.updated", host_enable: "host.enabled", host_disable: "host.disabled", host_unbind: "host.unbound", host_suspend: "host.suspended",
+  host_bind: "host.bound", host_update: "host.updated", host_enable: "host.enabled", host_disable: "host.disabled", host_unbind: "host.unbound", host_suspend: "host.suspended", share_enable: "share.enabled", share_disable: "share.disabled",
   review_submit: "review.requested", review_withdraw: "review.withdrawn", review_decide: "review.decided", comment_create: "comment.created", comment_resolve: "comment.resolved",
 };
 const TOLD = ["version", "revision", "state", "staging", "canonical", "comment", "resolved", "publishAt"];
@@ -42,7 +42,7 @@ export async function emitLogged(q: RbacQuery, entry: { action: string; siteId?:
   if (!type || !entry.siteId) return;
   const after = (entry.after ?? {}) as Record<string, unknown>, target = entry.target ?? "", at = target.indexOf("/");
   await emit(q, entry.siteId, type, {
-    ...(type.startsWith("host.") ? { hostname: target } : at > 0 && { collection: target.slice(0, at), record: target.slice(at + 1) }),
+    ...(/^(?:host|share)\./.test(type) ? { hostname: target } : at > 0 && { collection: target.slice(0, at), record: target.slice(at + 1) }),
     ...Object.fromEntries(TOLD.filter(name => ["string", "number", "boolean"].includes(typeof after[name])).map(name => [name, after[name] as string])),
   }, now);
 }

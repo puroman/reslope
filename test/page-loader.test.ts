@@ -129,6 +129,16 @@ it("opens an artifact with a reader binding and no cookie of its own", async () 
   expect(artifact.mock.calls[0][1]).not.toHaveProperty("credential");
 });
 
+it("sends somebody without an account to the page on the share domain, and nobody who asked for more than the page", async () => {
+  const publicAddress = "https://abc.shares.example.net/";
+  const { load } = openPage({ instance: { displayName: "Reslope" }, artifact: { slug: "plan", publicAddress }, share: { kind: "read", publicAddress } });
+  for (const [path, page, id] of [["/s/plan", "artifact", "plan"], ["/v/token", "share", "token"]] as const) {
+    const answer: Response = await load(path, page, id);
+    expect([answer.status, answer.headers.get("location"), answer.headers.get("cache-control")]).toEqual([302, publicAddress, "no-store"]);
+    for (const query of ["version=v1", "comments=all", "thread=one"]) expect((await load(`${path}?${query}`, page, id)).data, query).toMatchObject({ page });
+  }
+});
+
 it("gives a notification the reader's artifact, and its discussion alone to whoever may not open that", async () => {
   const answers = { instance: { displayName: "Reslope" }, browserAccount: { oidcEnabled: true, user: { id: "member" } },
     notificationTarget: { slug: "plan", title: "Plan", scope: { siteId: "site", versionId: "v1", entry: { kind: "main" } } } };

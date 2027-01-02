@@ -443,6 +443,12 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `DELETE /api/v1/artifacts/<slug>/hosts/<hostname>` | Take a host name off the artifact. It can redirect to the main address for a while. | `sites:bind`, `domains:admin`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts/<hostname>/enable` | Serve the exact official version on this host name, without the sandbox of the app. | `sites:unsandbox`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts/<hostname>/disable` | Take a host name offline from the next request. It stays bound. | `sites:unsandbox`, `domains:admin`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/public-shares` | List the links that anybody can open, and which of them are open on the share domain. | `sites:unsandbox`, `sites:publish`, `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/public-shares` | Open a public link on the share domain, without the sandbox of the app. Visitors without an account then go there. Comments stay in the app. | `sites:unsandbox`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/public-shares/<share>` | Take a shared page off the share domain. Its link opens the reader of the app again, and its address is never used again. | `sites:unsandbox`, `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/public-links` | Create a link of its own to one exact version, which anybody can open. | `sites:publish`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/public-links/<link>` | Fix a link to another version, or change its mode or its end. Another version takes the link off the share domain. | `sites:publish`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/public-links/<link>` | End a link for good, here and on the share domain. | `sites:publish`, the owner in person |
 <!-- sites:end -->
 
 ### [Running a server](../SELFHOST.md)

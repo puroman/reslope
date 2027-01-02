@@ -31,8 +31,8 @@ export default defineConfig([
     rules: { "design-system/no-raw-size": "off", "react-hooks/refs": "off", "react-hooks/purity": "off", "react-hooks/set-state-in-effect": "off", "@typescript-eslint/no-explicit-any": "off" },
   },
   {
-    // The first files of somebody's own site. They follow that site and not the design of the app.
-    files: ["packages/sites/src/starter.ts"],
+    // The first files of somebody's own site, and the bar on a shared page. They stand in other people's pages, without the styles of the app.
+    files: ["packages/sites/src/starter.ts", "packages/sites/src/shares.ts"],
     rules: { "design-system/no-raw-size": "off", "design-system/no-raw-color": "off" },
   },
   {

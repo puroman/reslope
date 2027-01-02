@@ -8,5 +8,6 @@ export * from "./policy";
 export * from "./resolve";
 export * from "./rules";
 export * from "./serve";
+export { serveFiles, SHARE_FRONT, type SharedFiles } from "./shares";
 export { starter } from "./starter";
 export { jsonSchema, type Collection, type Field } from "./schema";

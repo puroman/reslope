@@ -7,7 +7,7 @@ const host = z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0
 
 /** What happens to a site. Webhooks and plugins can ask to hear of it. */
 export const SITE_EVENTS = ["site.published", "site.unpublished", "site.rolled_back", "site.access", "record.published", "record.unpublished", "record.rolled_back", "record.scheduled", "record.unscheduled",
-  "host.bound", "host.updated", "host.enabled", "host.disabled", "host.unbound", "host.suspended", "host.restored", "review.requested", "review.withdrawn", "review.decided", "comment.created", "comment.resolved", "import.finished"] as const;
+  "host.bound", "host.updated", "host.enabled", "host.disabled", "host.unbound", "host.suspended", "host.restored", "share.enabled", "share.disabled", "review.requested", "review.withdrawn", "review.decided", "comment.created", "comment.resolved", "import.finished"] as const;
 export type SiteEvent = typeof SITE_EVENTS[number];
 
 /** What the administrator has to allow. A plugin never gets more than this, and it has no other way to the outside. */

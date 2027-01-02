@@ -7,6 +7,7 @@ import type { RunningPlugin } from "./plugins";
 import { indexed, resolve } from "./resolve";
 import type { SiteRules } from "./rules";
 import { readPage, withHead } from "./seo";
+import { barHash, shareBar } from "./shares";
 
 export interface Visit {
   /** The address as the browser sent it, with its query. */
@@ -23,6 +24,10 @@ export interface Visit {
   preview?: boolean;
   /** Where the site stands when it is not at the top of its address, such as /previews/abc. Addresses in pages and styles get it in front. */
   base?: string;
+  /** A shared link on the share domain. It tells other sites nothing about the address of its visitors. */
+  share?: boolean;
+  /** Where the comments of a shared link are. Every page then gets a small bar that leads there. */
+  bar?: string;
 }
 export interface Page {
   status: number;
@@ -53,7 +58,7 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit, plug
   const closed = visit.noindex || !!visit.preview, place: Place = { rules, source, origin: `https://${visit.host}`, noindex: closed };
   const headers = (type: string, cache: string, noindex = false): Record<string, string> => ({
     "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": visit.preview ? "private, no-store" : cache,
-    "Referrer-Policy": visit.preview ? "no-referrer" : rules.headers["Referrer-Policy"] ?? "strict-origin-when-cross-origin",
+    "Referrer-Policy": visit.preview || visit.share ? "no-referrer" : rules.headers["Referrer-Policy"] ?? "strict-origin-when-cross-origin",
     "Content-Security-Policy": type === "image/svg+xml" ? SVG_POLICY : policy(rules, visit.app),
     ...(rules.headers["X-Frame-Options"] && { "X-Frame-Options": rules.headers["X-Frame-Options"] }),
     ...(rules.headers["Permissions-Policy"] && { "Permissions-Policy": rules.headers["Permissions-Policy"] }),
@@ -67,8 +72,10 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit, plug
       if (!plugin.renders || text.length > MOST_HTML) continue;
       try { text = await plugin.render({ path: path ?? "/", html: text, site: about }); } catch (error) { once = true; console.error("[sites] plugin", plugin.name, (error as Error).message); }
     }
-    const placed = visit.base ? relocate(text, visit.base) : text, result: Page = { status, headers: headers(HTML, once ? REVALIDATE : cache, noindex), body: encode(placed), file: null, ...(once && { once }) };
+    const placed = (visit.base ? relocate(text, visit.base) : text) + (visit.bar ? shareBar(visit.bar) : ""), result: Page = { status, headers: headers(HTML, once ? REVALIDATE : cache, noindex), body: encode(placed), file: null, ...(once && { once }) };
     if (rules.inlineStyles === "hashes") result.headers["Content-Security-Policy"] = policy(rules, visit.app, await styleHashes(read(placed)));
+    // Next to a hash, 'unsafe-inline' would stop working for the other styles of the page.
+    else if (visit.bar && !(rules.csp["style-src"] ?? rules.csp["default-src"])?.includes("'unsafe-inline'")) result.headers["Content-Security-Policy"] = policy(rules, visit.app, [await barHash()]);
     return result;
   };
   const absent = async (status: 404 | 410): Promise<Page> => {

@@ -58,7 +58,7 @@ async function versionFor(site: Site, version: string | undefined) {
 }
 
 /** Refuses a version that visitors may not get yet. For a site that is served, the older paths ask for the same. */
-async function assertPublishable({ q, caller }: Context, site: Site, version: string) {
+export async function assertPublishable({ q, caller }: Context, site: Site, version: string) {
   if (await isActivated(q, site.id)) return assertMayPublish(q, site, credentialOf(caller), version);
   await assertRecordsFit(q, site.id, version, await versionRules(site.id, version));
   await assertApproved(q, site.id, "version:" + version);

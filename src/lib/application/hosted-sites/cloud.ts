@@ -196,7 +196,8 @@ const SERVICE = "reputation service";
 /** Looks at every host name that is online. A match becomes a report, and an administrator decides. */
 export async function recheckReputation(now = Date.now()) {
   if (!config.cloud || !config.reputation.url) return;
-  const hosts = (await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE state='on' ORDER BY host")).map(row => String(row.host));
+  const { share } = config.hostedSites!, shares = share ? await rbacQuery("SELECT id FROM hosted_sites_shares WHERE revoked_at IS NULL ORDER BY id") : [];
+  const hosts = [...(await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE state='on' ORDER BY host")).map(row => String(row.host)), ...shares.map(row => `${row.id}.${share}`)];
   for (let start = 0; start < hosts.length; start += 400) {
     for (const [host, threat] of await reputation(hosts.slice(start, start + 400)) ?? []) await rbacTransaction(async q => {
       if (!hosts.includes(host) || await openReportOf(q, host, SERVICE)) return;

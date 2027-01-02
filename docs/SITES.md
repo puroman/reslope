@@ -186,6 +186,29 @@ reslope sites records publish <slug> posts hello --revision <revision> --publish
   owner, or another credential with `sites:review`, approves exactly that version or revision. Nobody can
   approve their own work. Sites that are already online stay online.
 
+## Shared pages without the reader
+
+A public artifact can also have a short address of its own, where the page runs as a normal page instead of inside
+the sandbox of the reader. It needs `RESLOPE_PUBLIC_SHARE_DOMAIN` on the server, and it is off until the owner
+or an agent with `sites:unsandbox` asks for one exact version:
+
+```sh
+reslope sites shares list <slug>                          # the main link, other links and their addresses
+reslope sites shares enable <slug> --version-id <version>   # https://k3v…q2a.<share domain>/
+reslope sites shares disable <slug> <share>
+```
+
+- **The main link** shows the official version and follows it when you publish another one.
+- **Another link** must be fixed to one version. `reslope sites shares create-link <slug> --version-id <version>`
+  makes one, which needs `sites:publish`, and `shares enable … --link <link>` opens it. Fixing the link to
+  another version closes the address, and opening it again gives a new one.
+- **An address is never used twice.** It answers `404` from the next request after the link is revoked, expires or
+  becomes private, and after a takedown.
+- **Visitors without an account** who open the usual link go to the short address. People who signed in stay in
+  the reader, with its comments and versions.
+- **Only HTML pages** can have an address. There are no comments, sign-in or `window.reslope` on it. When the link
+  allows comments, a small bar leads to the reader. Search engines see only artifacts that are `public`.
+
 ## Webhooks
 
 `reslope sites webhooks create <slug> --url https://example.com/hook --events site.published,record.published`

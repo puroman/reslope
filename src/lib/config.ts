@@ -102,6 +102,8 @@ export const config = {
   get siteAddresses() { return csv("SITES_ADDRESSES"); },
   /** Where the web server with the certificates listens, as the API reaches it. */
   get siteTlsAddress() { return text("SITES_TLS_ADDRESS") || "caddy:443"; },
+  /** `internal` for a test without public certificates. */
+  get siteTls() { return lower("SITES_TLS") || "acme"; },
   get cloud() { return lower("CLOUD") === "on"; },
   get hostedSites() { return siteConfig(process.env); },
   /** Host names on a private network that webhooks, imports and plugins may reach. Reslope Cloud has none. */

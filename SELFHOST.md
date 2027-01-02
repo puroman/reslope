@@ -363,7 +363,7 @@ by default, and then nothing in the proxy or the app changes.
 | --- | --- |
 | `RESLOPE_SITES_DEFAULT_DOMAIN` | Gives each site a name below this domain, without a check of ownership. Point `*.` of it at the server. |
 | `RESLOPE_SITES_PREVIEW_DOMAIN` | Private previews of drafts. Needs a wildcard certificate. Empty turns previews off. |
-| `RESLOPE_PUBLIC_SHARE_DOMAIN` | Short public addresses for shared artifacts. Needs a wildcard certificate. |
+| `RESLOPE_PUBLIC_SHARE_DOMAIN` | Short public addresses for shared artifacts, on another registrable domain than the app. Point the domain and `*.` of it at the server. It stays off until a wildcard certificate is in use, which needs `RESLOPE_DNS_PROVIDER`. |
 | `RESLOPE_SITES_SAME_SITE` | `deny` keeps sites off the app's registrable domain. `allow` works only on a server with one account, and a stored choice of an administrator wins. |
 | `RESLOPE_SITES_DNS_SERVERS`, `RESLOPE_SITES_ADDRESSES` | The DNS servers that answer the domain checks, and the public addresses of this server, both with commas. Empty uses the server's DNS and the addresses of `RESLOPE_DOMAIN`. |
 | `RESLOPE_SITES_TLS_ADDRESS` | Where the API can read the certificates in use, `caddy:443` by default. |

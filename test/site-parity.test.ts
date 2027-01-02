@@ -13,7 +13,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 /** A value for each field that an operation cannot do without. */
 const SAMPLES: Record<string, unknown> = {
   grantId: "agr_none", connectionId: "con_none", domain: "example.dev", hostname: "www.example.dev", workspace: "acme", report: "rep_none", plugin: "none", collection: "posts", record: "first",
-  recordSlug: "first", media: "med_1", comment: "cmt_none", preview: "prv_none", webhook: "whk_none", delivery: "dlv_none", import: "blog", idToken: "an.id.token.of.the.provider", name: "sample", scopes: ["sites:write"],
+  recordSlug: "first", share: "a".repeat(26), link: "shr_none", media: "med_1", comment: "cmt_none", preview: "prv_none", webhook: "whk_none", delivery: "dlv_none", import: "blog", idToken: "an.id.token.of.the.provider", name: "sample", scopes: ["sites:write"],
   reason: "A test", require_review: true, artifact: "none", slug: "sample", administrator: "nobody@work.example", address: "https://www.example.dev/", code: "export const plugin = {}", settings: {},
   title: "A site", path: "public/index.html", files: { "public/index.html": "<h1>Hi</h1>" }, version: "ver_none", audience: "anyone", data: { slug: "first" }, records: [{ collection: "posts", data: { slug: "first" } }],
   revision: "rvn_none", alt: "A dot", body: "Hello", url: "https://hooks.example.net/in", fields: { slug: "slug" },

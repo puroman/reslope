@@ -106,6 +106,8 @@ const subject = {
 const comment = id.describe("The ID of the comment.");
 const preview = id.describe("The ID of the preview.");
 const webhook = id.describe("The ID of the webhook.");
+const link = id.describe("The ID of the link.");
+const linkDays = z.union([z.literal(7), z.literal(30), z.literal(90)]).describe("The link ends after this many days: 7, 30 or 90.");
 const events = z.array(z.enum(SITE_EVENTS)).min(1).max(SITE_EVENTS.length);
 const destination = z.string().trim().max(2000).regex(/^https:\/\//, "starts with https://");
 const importName = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/, "may have lowercase letters, digits and hyphens").describe("Your name for the import, such as blog.");
@@ -455,6 +457,24 @@ export const siteOperations = define(
   { name: "host_disable", method: "POST", path: "/api/v1/artifacts/{slug}/hosts/{hostname}/disable", cli: "sites disable",
     summary: "Take a host name offline from the next request. It stays bound.",
     input: z.strictObject({ slug, hostname }), scopes: ["sites:unsandbox", "domains:admin"], person: "member", destructive: true },
+  { name: "share_list", method: "GET", path: "/api/v1/artifacts/{slug}/public-shares", cli: "sites shares list",
+    summary: "List the links that anybody can open, and which of them are open on the share domain.", input: z.strictObject({ slug }), scopes: ["sites:unsandbox", "sites:publish", "sites:write"], person: "member" },
+  { name: "share_enable", method: "POST", path: "/api/v1/artifacts/{slug}/public-shares", cli: "sites shares enable",
+    summary: "Open a public link on the share domain, without the sandbox of the app. Visitors without an account then go there. Comments stay in the app.",
+    input: z.strictObject({ slug, version: version.describe("The exact version that you approve: the official one for the main link, or the one that the other link is fixed to."),
+      link: link.optional().describe("The ID of a link of its own. Without it, the main link is meant.") }), scopes: ["sites:unsandbox"], person: "member", limit: "bindingsPerDay" },
+  { name: "share_disable", method: "DELETE", path: "/api/v1/artifacts/{slug}/public-shares/{share}", cli: "sites shares disable",
+    summary: "Take a shared page off the share domain. Its link opens the reader of the app again, and its address is never used again.",
+    input: z.strictObject({ slug, share: text(253).describe("The address of the share on the share domain, or its first part.") }), scopes: ["sites:unsandbox", "sites:publish"], person: "member", destructive: true },
+  { name: "link_create", method: "POST", path: "/api/v1/artifacts/{slug}/public-links", cli: "sites shares create-link",
+    summary: "Create a link of its own to one exact version, which anybody can open.",
+    input: z.strictObject({ slug, version, label: text(80).optional(), mode: z.enum(["view", "comment"]).default("view").describe("With comment, people with an account can comment in the app."), expiresInDays: linkDays.optional() }),
+    scopes: ["sites:publish"], person: "member", limit: "publishesPerHour" },
+  { name: "link_update", method: "PATCH", path: "/api/v1/artifacts/{slug}/public-links/{link}", cli: "sites shares update-link",
+    summary: "Fix a link to another version, or change its mode or its end. Another version takes the link off the share domain.",
+    input: z.strictObject({ slug, link, version: version.optional(), label: text(80).optional(), mode: z.enum(["view", "comment"]).optional(), expiresInDays: linkDays.optional() }), scopes: ["sites:publish"], person: "member", limit: "publishesPerHour" },
+  { name: "link_revoke", method: "DELETE", path: "/api/v1/artifacts/{slug}/public-links/{link}", cli: "sites shares revoke-link",
+    summary: "End a link for good, here and on the share domain.", input: z.strictObject({ slug, link }), scopes: ["sites:publish"], person: "member", destructive: true },
 );
 
 export type SiteOperationName = typeof siteOperations[number]["name"];

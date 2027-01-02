@@ -111,10 +111,14 @@ export type HostState =
   | { kind: "redirect"; to: string }
   /** Its workspace has used its traffic for this month. */
   | { kind: "limited"; seconds: number }
-  | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean };
+  | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean;
+    /** A shared link on the share domain. `app` is the same link in the reader, with its comments where it has any. */
+    share?: { app: string | null; comments: boolean } };
 
 /** The rules and the names of the files of one version. Neither ever changes. */
-export interface SiteManifest { rules: string | null; files: string[]; createdAt?: string }
+export interface SiteManifest { rules: string | null; files: string[]; createdAt?: string;
+  /** An artifact without rules, which a shared link shows as it was uploaded. */
+  plain?: { entry: string; connect: string[] } }
 
 /** A published record with its public fields alone. Times are ISO dates. */
 export interface PublicRecord {

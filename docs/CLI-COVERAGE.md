@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 114 | 0 | 0 |
-| **All** | 353 | 9 | 0 |
+| Sites on their own host names | 120 | 0 | 0 |
+| **All** | 359 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -441,6 +441,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Take a host name off the artifact | site owner | `reslope sites unbind` | `reslope_sites_write` |
 | Serve the exact official version on this host name, without the sandbox of the app | site owner | `reslope sites enable` | `reslope_sites_write` |
 | Take a host name offline from the next request | site owner | `reslope sites disable` | `reslope_sites_write` |
+| List the links that anybody can open, and which of them are open on the share domain | site owner | `reslope sites shares list` | `reslope_sites_read` |
+| Open a public link on the share domain, without the sandbox of the app | site owner | `reslope sites shares enable` | `reslope_sites_write` |
+| Take a shared page off the share domain | site owner | `reslope sites shares disable` | `reslope_sites_write` |
+| Create a link of its own to one exact version, which anybody can open | site owner | `reslope sites shares create-link` | `reslope_sites_write` |
+| Fix a link to another version, or change its mode or its end | site owner | `reslope sites shares update-link` | `reslope_sites_write` |
+| End a link for good, here and on the share domain | site owner | `reslope sites shares revoke-link` | `reslope_sites_write` |
 
 ## Only in a browser
 

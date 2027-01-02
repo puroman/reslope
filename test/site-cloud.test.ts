@@ -10,6 +10,7 @@ import { __resetDiscoveryForTests } from "@/lib/oidc";
 import { createSite } from "@/lib/sites";
 import { __setSiteDnsForTests } from "@/lib/site-dns";
 import { __setReputationForTests } from "@/lib/site-reputation";
+import { __setShareCertificateForTests } from "@/lib/site-shares";
 import { enterApp } from "@/lib/workspace-gate";
 import { account, audited, call, grant, manager, notices, sitesOff, sitesOn, visitor, type Account } from "./fixtures/sites-api";
 import { routes } from "./fixtures/page-routes";
@@ -278,4 +279,24 @@ describe("new sites and abuse", () => {
     __setReputationForTests(async () => { throw new Error("down"); });
     expect((await call(bot, "POST", `/api/v1/artifacts/${acme.site.slug}/hosts/${host}/enable`, { version: acme.site.version })).status).toBe(200);
   });
+});
+
+it("holds a page on the share domain to the same rules as a site", async () => {
+  vi.stubEnv("RESLOPE_PUBLIC_SHARE_DOMAIN", "shares.example.edu");
+  __setShareCertificateForTests({ issuer: "Test", names: ["*.shares.example.edu"], validFrom: new Date(0).toISOString(), validUntil: new Date(Date.now() + 86_400_000).toISOString(), trusted: true });
+  const { token } = await server(), acme = await tenant(token, "acme", { trafficBytes: 1000 }), bot = await agent(acme, [acme.site.slug], []);
+  const open = () => call(bot, "POST", `/api/v1/artifacts/${acme.site.slug}/public-shares`, { version: acme.site.version }), policy = (reviewNewSites: boolean) => call(token, "PUT", "/api/v1/admin/cloud-policy", { reviewNewSites });
+  await policy(true);
+  expect((await open()).json.code).toBe("review_required");
+  await policy(false);
+  const host = (await open()).json.share.hostname as string, get = async () => (await visitor()(host + "/")).status;
+  expect(await get()).toBe(200);
+  await call(token, "POST", `${TENANTS}/acme/suspend`, { reason: "Phishing" });
+  expect(await get()).toBe(404);
+  await call(token, "POST", `${TENANTS}/acme/restore`);
+  expect((await call(null, "POST", "/api/v1/abuse-reports", { address: `https://${host}/`, reason: "x" })).status).toBe(200);
+  await hostedSiteReader.count({ [host]: [1, 2000] });
+  __resetCertificatesForTests();
+  expect(await get()).toBe(429);
+  __setShareCertificateForTests(undefined);
 });

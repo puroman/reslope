@@ -13,7 +13,8 @@ const toReport = (row: Row): Report => ({
 export async function siteOfHost(q: RbacQuery, host: string): Promise<string | null> {
   const [bound] = await q("SELECT site_id FROM hosted_sites_bindings WHERE host=$1", [host]);
   const [earlier] = bound ? [] : await q("SELECT site_id FROM hosted_sites_host_history WHERE host=$1 ORDER BY last_at DESC LIMIT 1", [host]);
-  return (bound ?? earlier)?.site_id as string | undefined ?? null;
+  const [share] = bound || earlier ? [] : await q("SELECT site_id FROM hosted_sites_shares WHERE id=$1", [host.split(".")[0]]);
+  return (bound ?? earlier ?? share)?.site_id as string | undefined ?? null;
 }
 export async function insertReport(q: RbacQuery, report: Pick<Report, "host" | "siteId" | "address" | "reason" | "contact">, now: number) {
   const id = createId("srp");

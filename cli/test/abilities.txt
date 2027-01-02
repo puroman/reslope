@@ -393,6 +393,12 @@ site owner | Make a host name the main address, or turn it into a staging addres
 site owner | Take a host name off the artifact | DELETE /api/v1/artifacts/{slug}/hosts/{hostname} | sites unbind | reslope_sites_write
 site owner | Serve the exact official version on this host name, without the sandbox of the app | POST /api/v1/artifacts/{slug}/hosts/{hostname}/enable | sites enable | reslope_sites_write
 site owner | Take a host name offline from the next request | POST /api/v1/artifacts/{slug}/hosts/{hostname}/disable | sites disable | reslope_sites_write
+site owner | List the links that anybody can open, and which of them are open on the share domain | GET /api/v1/artifacts/{slug}/public-shares | sites shares list | reslope_sites_read
+site owner | Open a public link on the share domain, without the sandbox of the app | POST /api/v1/artifacts/{slug}/public-shares | sites shares enable | reslope_sites_write
+site owner | Take a shared page off the share domain | DELETE /api/v1/artifacts/{slug}/public-shares/{share} | sites shares disable | reslope_sites_write
+site owner | Create a link of its own to one exact version, which anybody can open | POST /api/v1/artifacts/{slug}/public-links | sites shares create-link | reslope_sites_write
+site owner | Fix a link to another version, or change its mode or its end | PATCH /api/v1/artifacts/{slug}/public-links/{link} | sites shares update-link | reslope_sites_write
+site owner | End a link for good, here and on the share domain | DELETE /api/v1/artifacts/{slug}/public-links/{link} | sites shares revoke-link | reslope_sites_write
 # sites:end
 
 ## Not abilities

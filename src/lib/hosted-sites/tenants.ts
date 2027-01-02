@@ -66,8 +66,8 @@ export const overTraffic = async (q: RbacQuery, tenant: string, builtIn: Quotas,
 /** Adds what the web processes counted for a host name. A name that is gone by now counts for nobody. */
 export async function addTraffic(q: RbacQuery, host: string, requests: number, bytes: number, now: number) {
   await q(`INSERT INTO hosted_sites_traffic(tenant_id,month,requests,bytes)
-    SELECT s.tenant_id,$2,CAST($3 AS BIGINT),CAST($4 AS BIGINT) FROM hosted_sites_bindings b JOIN sites s ON s.id=b.site_id WHERE b.host=$1
-    ON CONFLICT(tenant_id,month) DO UPDATE SET requests=hosted_sites_traffic.requests+excluded.requests,bytes=hosted_sites_traffic.bytes+excluded.bytes`, [host, monthOf(now), requests, bytes]);
+    SELECT s.tenant_id,$2,CAST($3 AS BIGINT),CAST($4 AS BIGINT) FROM sites s WHERE s.id=COALESCE((SELECT b.site_id FROM hosted_sites_bindings b WHERE b.host=$1),(SELECT h.site_id FROM hosted_sites_shares h WHERE h.id=$5))
+    ON CONFLICT(tenant_id,month) DO UPDATE SET requests=hosted_sites_traffic.requests+excluded.requests,bytes=hosted_sites_traffic.bytes+excluded.bytes`, [host, monthOf(now), requests, bytes, host.split(".")[0]]);
 }
 
 /** The first publication of a new site on this server. An approval is for one exact version, and it counts once. */

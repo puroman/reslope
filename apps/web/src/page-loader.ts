@@ -72,6 +72,13 @@ const isWhole = (params: URLSearchParams) => NARROWING.every(name => ["", "all",
 /** The feature of the server behind each list with entries. */
 const ENTRIES = { mixed: "mixed-feed", search: "library-search", collections: "collection-entries" };
 
+/** Somebody without an account reads an opened link on the share domain. An address that names a version, a file or comments stays in the reader. */
+function elsewhere(publicAddress: string | undefined, url: URL, headers: Headers) {
+  if (!publicAddress || ["version", "comments", "thread", "browser"].some(name => url.searchParams.has(name))) return null;
+  headers.set("Cache-Control", "no-store");
+  return redirect(publicAddress, { status: 302, headers });
+}
+
 /** In the desktop app a request also waits until the person has a session, which takes a slow server several answers. The app itself says when a server cannot be reached. */
 const timeLimit = import.meta.env.VITE_DESKTOP ? 30_000 : 5000;
 
@@ -173,6 +180,8 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
           }),
           apiClient.instance(signal).catch(() => undefined),
         ]);
+        const leave = result.share.kind === "read" && elsewhere(result.share.publicAddress, url, headers);
+        if (leave) return leave;
         const canonicalUrl = result.share.kind === "gone" ? undefined
           : new URL(mountedPath(basename, `/v/${encodeURIComponent(token)}`), url).href;
         return data<ShellPage>({ page, locale, instance, canonicalUrl, share: result.share, token, version, unlockError,
@@ -209,6 +218,8 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
           const error = failure === "wrong" || failure === "empty" || failure === "slow" ? failure : undefined;
           return data<ShellPage>({ page: "main-passcode", errorStatus: 403, locale, slug, version, error, identity }, { headers });
         }
+        const leave = file ? null : elsewhere(artifact.publicAddress, url, headers);
+        if (leave) return leave;
         const instance = await apiClient.instance(signal).catch(() => undefined);
         const previewFile = file ? canonicalPreviewPath(file, artifact.discussion?.packagePaths) : undefined;
         if (previewFile === null) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });

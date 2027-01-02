@@ -4423,6 +4423,8 @@
      "host.unbound",
      "host.suspended",
      "host.restored",
+     "share.enabled",
+     "share.disabled",
      "review.requested",
      "review.withdrawn",
      "review.decided",
@@ -4432,7 +4434,7 @@
     ],
     "description": "What to send. The default is everything.",
     "minItems": 1,
-    "maxItems": 22,
+    "maxItems": 24,
     "type": "array",
     "items": {
      "type": "string",
@@ -4453,6 +4455,8 @@
       "host.unbound",
       "host.suspended",
       "host.restored",
+      "share.enabled",
+      "share.disabled",
       "review.requested",
       "review.withdrawn",
       "review.decided",
@@ -4527,7 +4531,7 @@
    },
    "events": {
     "minItems": 1,
-    "maxItems": 22,
+    "maxItems": 24,
     "type": "array",
     "items": {
      "type": "string",
@@ -4548,6 +4552,8 @@
       "host.unbound",
       "host.suspended",
       "host.restored",
+      "share.enabled",
+      "share.disabled",
       "review.requested",
       "review.withdrawn",
       "review.decided",
@@ -5116,6 +5122,271 @@
   "required": [
    "slug",
    "hostname"
+  ]
+ },
+ {
+  "name": "share_list",
+  "summary": "List the links that anybody can open, and which of them are open on the share domain.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/public-shares",
+  "cli": "sites shares list",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox",
+   "sites:publish",
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "share_enable",
+  "summary": "Open a public link on the share domain, without the sandbox of the app. Visitors without an account then go there. Comments stay in the app.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/public-shares",
+  "cli": "sites shares enable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version that you approve: the official one for the main link, or the one that the other link is fixed to."
+   },
+   "link": {
+    "description": "The ID of a link of its own. Without it, the main link is meant.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "version"
+  ]
+ },
+ {
+  "name": "share_disable",
+  "summary": "Take a shared page off the share domain. Its link opens the reader of the app again, and its address is never used again.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/public-shares/{share}",
+  "cli": "sites shares disable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox",
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "share"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "share": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "The address of the share on the share domain, or its first part."
+   }
+  },
+  "required": [
+   "slug",
+   "share"
+  ]
+ },
+ {
+  "name": "link_create",
+  "summary": "Create a link of its own to one exact version, which anybody can open.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/public-links",
+  "cli": "sites shares create-link",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "label": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 80
+   },
+   "mode": {
+    "default": "view",
+    "description": "With comment, people with an account can comment in the app.",
+    "type": "string",
+    "enum": [
+     "view",
+     "comment"
+    ]
+   },
+   "expiresInDays": {
+    "anyOf": [
+     {
+      "type": "number",
+      "const": 7
+     },
+     {
+      "type": "number",
+      "const": 30
+     },
+     {
+      "type": "number",
+      "const": 90
+     }
+    ],
+    "description": "The link ends after this many days: 7, 30 or 90."
+   }
+  },
+  "required": [
+   "slug",
+   "version"
+  ]
+ },
+ {
+  "name": "link_update",
+  "summary": "Fix a link to another version, or change its mode or its end. Another version takes the link off the share domain.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/public-links/{link}",
+  "cli": "sites shares update-link",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug",
+   "link"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "link": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the link."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "label": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 80
+   },
+   "mode": {
+    "type": "string",
+    "enum": [
+     "view",
+     "comment"
+    ]
+   },
+   "expiresInDays": {
+    "anyOf": [
+     {
+      "type": "number",
+      "const": 7
+     },
+     {
+      "type": "number",
+      "const": 30
+     },
+     {
+      "type": "number",
+      "const": 90
+     }
+    ],
+    "description": "The link ends after this many days: 7, 30 or 90."
+   }
+  },
+  "required": [
+   "slug",
+   "link"
+  ]
+ },
+ {
+  "name": "link_revoke",
+  "summary": "End a link for good, here and on the share domain.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/public-links/{link}",
+  "cli": "sites shares revoke-link",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "link"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "link": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the link."
+   }
+  },
+  "required": [
+   "slug",
+   "link"
   ]
  }
 ]
