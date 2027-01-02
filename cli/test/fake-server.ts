@@ -568,6 +568,11 @@ export class Library {
         return sentVersion(page, edition);
       }
       case "GET data": if (item === "freshness") return json({ updatedAt: this.dataTimes.get(slug) ?? fail(404, "site not found", { code: "capability_disabled" }) });
+      case "GET preview-address": {
+        const asked = query.get("v") ?? head.id;
+        if (!page.versions.some(row => row.id === asked)) fail(404, "site not found");
+        return json({ url: `${url.origin}/api/preview/${slug}~v3.key/`, versionId: asked, binding: query.get("binding") ?? "binding-1", expiresAt: 86_400_000, uses: [] });
+      }
       case "GET official": return json(pointer(page));
       case "GET fork": {
         const id = query.get("source_version_id"), { documents, collections, copyOff } = page.data ?? {};

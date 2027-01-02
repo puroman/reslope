@@ -9,7 +9,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Signing in and accounts | 18 | 4 | 0 |
 | Publishing and editing | 33 | 0 | 0 |
 | Templates | 8 | 0 | 0 |
-| Finding and reading | 28 | 2 | 0 |
+| Finding and reading | 29 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 37 | 0 | 0 |
 | Folders, pins, sharing defaults | 23 | 0 | 0 |
@@ -17,7 +17,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 239 | 9 | 0 |
+| **All** | 240 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -63,8 +63,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
 | Recover a publication by its operation key | author | `reslope publish --operation-key` | `reslope_operation_status` |
 | Look up the result of an operation key | author | `reslope uploads operation KEY` | `reslope_operation_status` |
-| List my open uploads | author | `reslope uploads list` |  |
-| List my uploads and their failures | author | `reslope uploads list` |  |
+| List my open uploads | author | `reslope uploads list` | `reslope_upload_list` |
+| List my uploads and their failures | author | `reslope uploads list` | `reslope_upload_list` |
 | See one upload | author | `reslope uploads status ID` | `reslope_upload_status` |
 | Retry a failed upload without sending it again | author | `reslope uploads retry ID` | `reslope_upload_retry` |
 | Cancel an unfinished upload | author | `reslope uploads cancel ID` | `reslope_upload_cancel` |
@@ -123,6 +123,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Save the picture of an artifact, to look at it without a browser | reader | `reslope preview --save` |  |
 | Save the picture that chats show for a link | reader | `reslope preview --save --for` |  |
 | Open an artifact or version in the browser, or print its address | reader | `reslope open --version-id --print` |  |
+| Get a temporary address that shows one version without signing in | reader | `reslope preview-url --version-id --binding` | `reslope_preview_address` |
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
 | Open a share link from its address alone: what it is, what it allows | reader | `reslope info ADDRESS` |  |
 | Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` |  |

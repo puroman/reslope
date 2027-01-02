@@ -31,6 +31,8 @@ export interface PreviewNextStep {
   message: string;
   arguments: { slug: string; expected_version: string; expected_preview_revision: number };
 }
+/** An address that opens one version without cookies or a token, until `expiresAt`. */
+export interface PreviewAddress { artifactId?: string; url: string; versionId: string; binding: string; expiresAt: number; uses?: string[] }
 export interface SitePreview { source: "default" | "card" | "auto" | "html" | "png" | "page"; revision: number; card?: Record<string, unknown>; previewNextStep?: PreviewNextStep }
 export interface VisibilityResult { visibility: AccessLevel; url: string; access?: AccessLevel | "signed_in" | "passcode"; mainAudience?: string; audienceLabel?: string; viewerAccess?: { choice: ViewerAccess; effective: "edit" | "view"; source: string } }
 export type ViewerAccess = "inherit" | "edit" | "view";
@@ -1130,6 +1132,7 @@ export class ReslopeClient {
   setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
   siteTitle(slug: string, version_id?: string) { return this.get<{ title: string; version: { id: string } }>(site(slug), { view: "metadata", version_id }); }
   setSiteDescription(slug: string, description: string) { return this.put<{ description: string | null }>(site(slug) + "/description", { description }); }
+  previewAddress(slug: string, query?: Query) { return this.get<PreviewAddress>(site(slug) + "/preview-address", query); }
   sitePreview(slug: string, publication_version?: string) { return this.get<SitePreview>(site(slug) + "/preview", { publication_version }); }
   setSitePreview(slug: string, body: { card: Record<string, unknown> } | { html: string } | { png: string } | { auto: true } | { page: true }, query?: Query) {
     return this.put<SitePreview>(site(slug) + "/preview", body, query);

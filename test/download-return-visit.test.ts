@@ -130,6 +130,7 @@ it("does not let that visit help a token, a wrong link or an artifact that was t
   await insertPublishToken({ id: sha256hex(secret), userId: at.reader.id, name: "Laptop", createdAt: Date.now() });
   expect((await send("/api/v1/artifacts", bearer(secret))).status, "the token itself is good").toBe(200);
   for (const wrong of [bearer(secret), { ...headers, ...bearer(secret) }, { ...headers, ...bearer("wrong") }, { ...headers, "x-artifact-share": "wrong" }]) expect((await save(at, wrong)).status).toBe(404);
+  for (const wrong of [bearer(secret), { ...headers, ...bearer(secret) }]) expect(await gets(at, wrong)).toEqual(none);
   await rbacQuery("UPDATE sites SET taken_down_at=1 WHERE slug=$1", [at.slug]);
   expect(await gets(at, headers)).toEqual(none);
   // A colleague who could edit it is told, and gets no file either.

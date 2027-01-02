@@ -31,6 +31,13 @@ async function advise(site: Result) {
   return previewNextStep ? { ...site, previewNextStep } : site;
 }
 
+export async function uploadList(request: Request) {
+  // Open uploads first: one that is submitted between the two reads is then in both lists, never in neither.
+  const { uploads } = await callApi(request, "upload_list"), { jobs } = await callApi(request, "upload_jobs");
+  const submitted = new Set(jobs.map((job: { versionId: string }) => job.versionId));
+  return { uploads: uploads.filter((upload: { versionId: string }) => !submitted.has(upload.versionId)), jobs };
+}
+
 export async function uploadStatus(request: Request, versionId: string) {
   const status = await callApi(request, "upload_status", { versionId });
   if (status.status === "completed" && status.targetSlug === null && status.result) status.result = await advise(status.result);

@@ -38,6 +38,7 @@ export const mcpTools = [
   ["reslope_clear_official", "Clear official version"],
   ["reslope_restore_version", "Restore a version"],
   ["reslope_delete", "Delete an artifact"],
+  ["reslope_preview_address", "Get a temporary preview address"],
   ["reslope_export", "Export an artifact"],
   ["reslope_feedback", "Open feedback"],
   ["reslope_comments_list", "List comments"],
@@ -63,6 +64,7 @@ export const mcpTools = [
   ["reslope_operation_status", "Publication status"],
   ["reslope_upload_retry", "Retry package processing"],
   ["reslope_upload_status", "Upload progress"],
+  ["reslope_upload_list", "List my uploads"],
   ["reslope_upload_start", "Start an upload"],
   ["reslope_upload_link", "Get a shell upload link"],
   ["reslope_upload_write", "Write upload content"],
@@ -91,4 +93,5 @@ export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
   "reslope_workspaces", "reslope_workspace_get", "reslope_workspace_artifacts", "reslope_workspace_members", "reslope_workspace_defaults",
   dataMcpTools[0][0], "reslope_actions_list", "reslope_connector_status",
+  "reslope_upload_list", "reslope_preview_address",
 ]);
