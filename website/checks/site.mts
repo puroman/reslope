@@ -16,6 +16,8 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(request) 
   return new Response((file ? await source.file(file) : body) as BodyInit | null, { status, headers });
 } });
 
+// Some browsers request the default icon only on the first visit.
+if (!files.includes("public/favicon.ico")) wrong.push("Missing /favicon.ico");
 for (const path of files.filter(path => path.startsWith("public/"))) {
   const address = path.slice(6), { status } = await fetch(new URL(address, server.url), { redirect: "manual" });
   // Folders have one address, without index.html at its end.
