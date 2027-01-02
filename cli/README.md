@@ -4,10 +4,20 @@ Publish a page or document to your own [Reslope server](https://github.com/purom
 Use `publish` for a new address. To revise work at the same address, get its current version with
 `info` or `export` and pass that ID to `update`.
 
+## Install
+
+Use Node.js 22.12 or newer with npm. Run once with `npx reslope --help` or install with
+`npm i -g reslope`. Connect to your own server with `npx reslope login --base https://reslope.example.com`.
+For a local MCP client, use [`npx reslope mcp`](#local-mcp-stdio).
+
+The npm executable uses Node so it can run without Bun and ignores project-local Bun configuration.
+Bun 1.5 builds the same ES modules with TypeScript during packing. To run them with Bun alone,
+use `bun --no-env-file --config=/dev/null cli/bin/reslope.js --help` from a built checkout.
+
 ## From checkout to first report
 
 Build the CLI from the [source checkout](https://github.com/puroman/reslope) with [Bun](https://bun.com/docs/installation) 1.5.
-The package is private. The commands below use the local build.
+The linked command below uses Node.js 22.12+.
 
 **Try it without a server.** From the repository root, run `bun cli/examples/bikes.mjs`.
 Open the two reports it creates, then follow [the example](examples/README.md) to review and revise one at the same link.
@@ -1620,8 +1630,8 @@ settings. Omit `env` after login or keep only `RESLOPE_URL`.
 {
   "mcpServers": {
     "reslope": {
-      "command": "reslope",
-      "args": ["mcp"],
+      "command": "npx",
+      "args": ["-y", "reslope", "mcp"],
       "env": {
         "RESLOPE_URL": "https://reslope.example.com",
         "RESLOPE_TOKEN": "<personal-token>"

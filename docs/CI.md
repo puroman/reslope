@@ -2,7 +2,7 @@
 
 External contributors send fork PRs to `main`, the default branch. Internal
 work branches from `dev` and returns there by PR. Run the [local checks](../CONTRIBUTING.md#verify-the-affected-components)
-first. Neither pushes nor PRs to `dev` start CI.
+first. PRs to `dev` run only the release version check. Pushes to `dev` do not start CI.
 
 | Workflow | When it runs |
 | --- | --- |
@@ -10,6 +10,8 @@ first. Neither pushes nor PRs to `dev` start CI.
 | Local library of the desktop app | PRs into `main` matching [desktop paths](../.github/workflows/desktop-postgres.yml), dispatch and reusable calls |
 | Desktop app on macOS | PRs into `main` changing packaging or desktop workflows, and dispatch |
 | Desktop app for a release | Version tags (`v*`) and manual dispatch |
+| Release versions | PRs into `dev` and `main` |
+| Publish CLI and MCP server | Manual dispatch from `main` with approval in `npm-publish` |
 | Test failure issues | Reports failed push runs on `main` |
 | Issue hygiene | Issue and comment events, weekly schedule and manual dispatch |
 | Promote dev | Every six hours at minute 17 UTC or manually from `main` |
@@ -18,6 +20,22 @@ Opening, reopening, updating the head or retargeting a PR into `main` runs
 the applicable checks. Title and body edits skip the jobs in an isolated
 concurrency group. Their skipped gate is called `metadata-only`, so those
 edits cannot replace a `ci-pass` result or cancel a running check.
+
+## Publish the CLI and MCP server
+
+The release command sets the root `package.json` version and copies it into `cli/package.json`
+and both version fields in `server.json`. Every PR and Promote dev check these values.
+Promotion reads the three files at the PR head without running code from `dev`.
+
+Before the first run, create the GitHub environment `npm-publish` and require approval by
+`puroman`. Allow deployments only from `main`. Leave self-review enabled if the reviewer also
+starts the run. In the npm settings for `reslope`, add a GitHub Actions trusted publisher
+with owner `puroman`, repository `reslope`, workflow `publish-cli.yml` and environment `npm-publish`.
+
+After promotion, manually run **Publish CLI and MCP server** on `main`. Approve each job
+when prompted. Both use GitHub OIDC. The first checks the versions, packs and tests the CLI,
+then publishes the tested tarball with provenance. The second registers `io.github.puroman/reslope`.
+If registration fails, retry only that job. Tags never trigger this workflow.
 
 ## Merging into main
 
@@ -60,6 +78,8 @@ The static job checks this section before installing dependencies.
 | [Desktop app for a release](../.github/workflows/desktop-release.yml) | `push` tags `v*`<br>`workflow_dispatch` | `check` → `ubuntu-24.04`<br>`build` → `./.github/workflows/desktop-postgres.yml` (runners `${{ needs.check.outputs.release != 'true' && '["macos-15"]' \|\| '' }}`)<br>`sign` → `macos-15`<br>`gather` → `ubuntu-24.04`<br>`draft` → `ubuntu-24.04` | — |
 | [Issue hygiene](../.github/workflows/issue-hygiene.yml) | `issues` types `opened`, `reopened`, `transferred`, `edited`, `labeled`, `unlabeled`, `milestoned`, `demilestoned`, `closed`<br>`issue_comment` types `created`, `edited`<br>cron `0 6 * * 1`<br>`workflow_dispatch` | `hygiene` → `ubuntu-latest` | — |
 | [Promote dev](../.github/workflows/promote.yml) | cron `17 */6 * * *`<br>`workflow_dispatch` | `promote` → `ubuntu-24.04` | — |
+| [Publish CLI and MCP server](../.github/workflows/publish-cli.yml) | `workflow_dispatch` | `npm` → `ubuntu-24.04`<br>`registry` → `ubuntu-24.04` | — |
+| [Release versions](../.github/workflows/release-versions.yml) | `pull_request` branches `dev`, `main` | `versions` → `ubuntu-24.04` | — |
 | [Test failure issues](../.github/workflows/test-failure-issues.yml) | `workflow_run` workflows `Check`, `Desktop app on macOS`, `Local library of the desktop app`<br>types `completed`<br>branches `main` | `report` → `ubuntu-latest` | — |
 
 [Dependabot](../.github/dependabot.yml)

@@ -38,6 +38,21 @@ Publish interactive apps, pages, reports, decks, and documents from **ChatGPT, C
 
 ## Install
 
+### CLI and MCP server
+
+With Node.js 22.12+ and an existing Reslope instance, run the [CLI](./cli/README.md) without a checkout.
+Replace the address with your server's base URL.
+
+```sh
+npx reslope --help
+npx reslope login --base https://reslope.example.com
+npx reslope mcp
+```
+
+For a permanent command, run `npm i -g reslope` and use `reslope` directly.
+The last command starts a stdio relay for an MCP client. See [Claude, Cursor, Codex and ChatGPT setup](./docs/MCP.md)
+for token configuration and remote HTTP access.
+
 ### Desktop app
 
 [Download the latest release](https://github.com/puroman/reslope/releases/latest) for macOS (Apple silicon) or Linux (`.deb` for Debian 12+ and Ubuntu 22.04+). See [desktop app setup](./apps/desktop/README.md) to run from source or connect a server.

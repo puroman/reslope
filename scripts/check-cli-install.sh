@@ -8,7 +8,7 @@ cd "$tmp"
 printf '%s\n' '{"private":true}' > package.json
 bun add --ignore-scripts ./reslope-*.tgz
 test "$(node_modules/.bin/reslope --version)" = "$version"
-node_modules/.bin/reslope mcp --help >/dev/null
+bun --no-env-file --config=/dev/null node_modules/reslope/bin/reslope.js mcp --help >/dev/null
 
 # Check the example as a package consumer, outside the source checkout.
 bun node_modules/reslope/examples/bikes.mjs

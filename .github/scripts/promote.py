@@ -1,7 +1,10 @@
 """Run only from main. Never check out dev with the promotion token."""
+import base64
 import json
 import os
 import subprocess
+
+from release_versions import check_versions
 
 
 def gh(*args):
@@ -56,6 +59,13 @@ def promote():
     number = str(pr["number"])
     if pr.get("mergeable") is False:
         raise SystemExit(f"::error::Resolve conflicts on promotion PR #{number} before merging.")
+    # Read only JSON at the PR head. Never execute code from dev with this token.
+    sha = pr["head"]["sha"]
+    def manifest(path):
+        data = api(f"contents/{path}?ref={sha}")
+        return json.loads(base64.b64decode(data["content"]))
+
+    check_versions(manifest)
     if not covered("check", pr):
         # Send Check last so a partial dispatch can resume on the next schedule.
         for workflow in ("design", "desktop-postgres", "desktop-mac", "check"):

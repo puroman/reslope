@@ -184,7 +184,10 @@ bun test --timeout 300000 ./test/migration/images/standalone.test.mts
 
 `bun test` runs the `node:test` suites in `*.test.mts`, and Vitest runs `*.test.ts`. Built-in
 modules keep their `node:` names, which Bun implements. The API uses `Bun.serve` and `Bun.SQL`,
-with `pg` for event notifications. A test in `test/bun-only.test.ts` keeps Node.js and npm out.
+with `pg` for event notifications. The guard in `test/bun-only.test.ts` keeps development scripts on Bun.
+The CLI also ships as JavaScript for Node.js 22.12+. To test the npm package locally,
+build it from `cli/` with `npm pack --pack-destination "$tmp"` after setting `tmp=$(mktemp -d)`.
+Run `node test/packed-mcp.mjs "$tmp"/reslope-*.tgz` there to check stdio discovery.
 The patch in `patches/` lets Puppeteer parse its own selectors, because Bun escapes `¶` in a
 regular expression's `source`. Remove it when either project fixes this.
 
@@ -225,7 +228,8 @@ Write what they can do now or what stopped going wrong, and link the PR. Skip re
    sentences. It joins the files in `changelog` into a new section of the changelog, breaking
    changes first, and deletes them. Then read the section as a whole and put the entries that
    matter most first.
-2. Set the same version everywhere. `test/changelog.test.ts` names any place you missed.
+2. The changelog command updates the root release version, CLI package and MCP Registry manifest.
+   Set the same version in the API and MCP server. `test/changelog.test.ts` checks these values.
 3. State a speed or memory gain only with a measurement in [the benchmarks](docs/BENCHMARKS.md).
    Report what got worse too.
 4. After the merge and a green `main`, tag that commit `vX.Y.Z` and push the tag. Never move a tag

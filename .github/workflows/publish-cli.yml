@@ -1,0 +1,54 @@
+name: Publish CLI and MCP server
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency: publish-cli
+jobs:
+  npm:
+    if: github.repository == 'puroman/reslope' && github.ref == 'refs/heads/main'
+    environment: npm-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm install --global npm@11.21.3
+      - run: python3 -B .github/scripts/release_versions.py
+      - run: bun scripts/release-manifests.mts
+      - run: bun install --cwd cli --frozen-lockfile
+      - name: Pack and test the npm executable
+        working-directory: cli
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          package=$(realpath reslope-*.tgz)
+          npx --yes --package="$package" reslope --help
+          node "$GITHUB_WORKSPACE/cli/test/packed-mcp.mjs" "$package"
+      - name: Publish the tested tarball
+        working-directory: cli
+        run: npm publish "$RUNNER_TEMP"/reslope-*.tgz --access public --provenance
+  registry:
+    needs: npm
+    environment: npm-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun scripts/release-manifests.mts
+      - name: Verify and install mcp-publisher v1.8.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/modelcontextprotocol/registry/releases/download/v1.8.1/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
+          echo "a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc  publisher.tar.gz" | sha256sum -c -
+          tar xzf publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

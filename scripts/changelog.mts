@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 // Joins the files in changelog/ into a new section of CHANGELOG.md and deletes them. `--check` only reads.
-// Stopped half way? `git restore CHANGELOG.md changelog` and run it again.
+// Stopped half way? `git restore CHANGELOG.md changelog package.json cli/package.json server.json` and run it again.
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { syncRelease } from "./release-manifests.mjs";
 
 const SECTIONS = ["Breaking changes", "Faster and smaller", "Added", "Changed", "Removed", "Fixed", "Upgrade steps"];
 const USAGE = 'Usage: bun run changelog X.Y.Z YYYY-MM-DD "What the release is about."';
@@ -36,6 +37,7 @@ export function release(root: string, version?: string, date?: string, summary?:
   const joined = (own: typeof entries) => own.map(entry => entry.text).join(own.every(entry => entry.text.startsWith("- ")) ? "\n" : "\n\n");
   const parts = [`## ${version} (${date})`, summary.trim(), ...sections.map(({ name, own }) => `### ${name}\n\n${joined(own)}`)];
   const start = log.search(/^## /m);
+  syncRelease(root, version);
   writeFileSync(file, log.slice(0, start) + parts.join("\n\n") + "\n\n" + log.slice(start));
   for (const { path } of entries) rmSync(path);
   return entries;

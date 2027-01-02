@@ -19,7 +19,7 @@ Keep deployment-specific notes with the operator.
 ## Before handoff
 
 Branch internal work from the latest `dev` and open PRs into `dev`. Run the
-checks below locally before opening a PR. No CI starts on pushes or PRs to `dev`.
+checks below locally before opening a PR. Only the release version check runs on PRs to `dev`.
 External contributors open fork PRs into the default branch, `main`.
 
 Every six hours a workflow checks for changes to promote from `dev` to `main`.

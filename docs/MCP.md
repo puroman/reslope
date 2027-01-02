@@ -22,7 +22,7 @@ Add `https://your-server/mcp` to the client and choose OAuth if it asks. The cli
 
 In Claude Code, run `claude mcp add --transport http reslope https://your-server/mcp`, then `/mcp` to sign in.
 
-In ChatGPT, choose **OAuth** as the authentication and **Dynamic Client Registration** as the registration method. The other method, Client ID Metadata Document, works only when your server can reach `chatgpt.com`.
+In ChatGPT, add the public HTTPS address `https://your-server/mcp` as a remote MCP app. Choose **OAuth** as the authentication and **Dynamic Client Registration** as the registration method. The other method, Client ID Metadata Document, works only when your server can reach `chatgpt.com`.
 
 Disconnect a client in **Settings → Apps and tokens**. Its next request is refused.
 
@@ -53,21 +53,39 @@ Keep the token in your private settings, never in a repository or a chat. An ord
 
 ### Local MCP (stdio)
 
-`reslope mcp` from the [CLI](../cli/README.md#from-checkout-to-first-report) speaks MCP over standard input and output and forwards every call to your server:
+With Node.js 22.12+, run `npx reslope mcp --base https://your-server` or install the
+[CLI](../cli/README.md#install) with `npm i -g reslope` and run `reslope mcp`.
+The process speaks MCP over standard input and output and forwards calls to your server's
+`/mcp` endpoint. Include any mount prefix in the base URL and omit `/mcp`.
+
+In Claude Desktop (`claude_desktop_config.json`) or Cursor (`~/.cursor/mcp.json`), use private settings:
 
 ```json
 {
   "mcpServers": {
     "reslope": {
-      "command": "reslope",
-      "args": ["mcp"],
+      "command": "npx",
+      "args": ["-y", "reslope", "mcp"],
       "env": { "RESLOPE_URL": "https://your-server", "RESLOPE_TOKEN": "ahp_..." }
     }
   }
 }
 ```
 
-It takes the address from `--base`, then `RESLOPE_URL`, then the CLI's saved settings, and the token from `RESLOPE_TOKEN`, then a saved `reslope login`. Without them it lists the tools it was built with and each call explains how to sign in. It does not read files from paths. To publish a local folder, `reslope publish` is simpler.
+For Codex, export `RESLOPE_URL` and `RESLOPE_TOKEN` in the environment that starts Codex.
+Add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.reslope]
+command = "npx"
+args = ["-y", "reslope", "mcp"]
+env_vars = ["RESLOPE_URL", "RESLOPE_TOKEN"]
+```
+
+To keep credentials out of client configuration, run `npx reslope login --base https://your-server`
+first and omit the environment entries for that account.
+
+The relay takes the address from `--base`, then `RESLOPE_URL`, then the CLI's saved settings, and the token from `RESLOPE_TOKEN`, then a saved `reslope login`. Without them it lists the tools it was built with and each call explains how to sign in. It does not read files from paths. To publish a local folder, `reslope publish` is simpler.
 
 ### Several servers
 

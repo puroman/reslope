@@ -2,6 +2,7 @@
  * The configuration of a server as a file: read the server, write the file, check it and compare the two.
  * Nothing here changes a server. What differs comes back as data.
  */
+import { parse } from "yaml";
 import { createHash } from "node:crypto";
 import { invalid, items, readSettings } from "./admin-config.js";
 import { groupNormal } from "./admin-server.js";
@@ -10,7 +11,8 @@ import { oneLine, t } from "./i18n.js";
 import { CliError, EXIT } from "./outcome.js";
 import { ANONYMOUS } from "./workspace.js";
 
-declare const Bun: { YAML: { parse(text: string): unknown } };
+// Ordinary diffs use the last value. Pruning checks repeated keys separately.
+const parseYaml = (source: string): unknown => parse(source, { uniqueKeys: false, merge: true });
 
 /** Null means that the environment decides. */
 export type SettingValue = string | number | string[] | null;
@@ -109,7 +111,7 @@ export function repeatedKeys(source: string): string[] {
   }
   let marked;
   // The number also goes into a word in the name of an anchor, and then its alias leads nowhere.
-  try { marked = Bun.YAML.parse(numbered); }
+  try { marked = parseYaml(numbered); }
   catch { return [t("The keys of the file could not be checked for repetitions. With --prune, write it without YAML anchors, aliases or merges")]; }
   visit(marked, keys => {
     const here = new Map<string, number>();
@@ -122,7 +124,7 @@ export function repeatedKeys(source: string): string[] {
       written.add(at); here.set(name, at);
     }
   });
-  visit(Bun.YAML.parse(source), keys => { for (const key of keys) row(key).read++; });
+  visit(parseYaml(source), keys => { for (const key of keys) row(key).read++; });
   const lineOf = (at: number) => at < 0 ? "?" : source.slice(0, offsets[at]).split("\n").length;
   return [...found].filter(([, { twice }]) => twice.size).map(([name, { written, twice, read }]) => t("{name}: this key is there twice in one entry, or an anchor repeats it (line {lines}; written: {written}, read: {read}). With --prune each entry must have it once, without YAML anchors or merges: otherwise somebody whom the file names could be removed",
     { name, lines: [...new Set([...twice].map(lineOf))].join(", "), written: written.size, read }));
@@ -131,9 +133,8 @@ export function repeatedKeys(source: string): string[] {
 /** Reads a file without asking the server. Without `file` it cannot be read at all. */
 export function parseFile(source: string): { file?: Given; problems: string[] } {
   let document: unknown;
-  try { document = Bun.YAML.parse(source); }
+  try { document = parseYaml(source); }
   catch (error) { return { problems: [oneLine(t("This is not valid YAML or JSON: {message}", { message: (error as Error).message }))] }; }
-  // Several documents arrive as a list.
   if (!isMap(document)) return { problems: [t("The file must hold one YAML document, and that must be a map with version: 1")] };
   const { problems, note } = notes();
 

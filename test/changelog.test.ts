@@ -9,7 +9,12 @@ const read = (path: string) => readFileSync(path, "utf8");
 it("describes the current version, and every place names the same one", () => {
   const { version } = JSON.parse(read("package.json"));
   expect(read("CHANGELOG.md").match(/^## (\d\S*) \(\d{4}-\d{2}-\d{2}\)$/m)?.[1]).toBe(version);
-  expect(JSON.parse(read("cli/package.json")).version).toBe(version);
+  const cli = JSON.parse(read("cli/package.json"));
+  expect(cli.version).toBe(version);
+  expect(JSON.parse(read("server.json"))).toMatchObject({
+    name: cli.mcpName, version,
+    packages: [{ identifier: cli.name, version, registryType: "npm", transport: { type: "stdio" }, packageArguments: [{ value: "mcp" }] }],
+  });
   for (const path of ["scripts/migration/openapi.mjs", "src/lib/mcp/server.ts"]) expect(read(path), path).toContain(`version: "${version}"`);
 });
 
@@ -19,6 +24,10 @@ describe("entries for the next release", () => {
     const root = mkdtempSync(join(tmpdir(), "changelog-"));
     onTestFinished(() => rmSync(root, { recursive: true }));
     mkdirSync(join(root, "changelog"));
+    mkdirSync(join(root, "cli"));
+    for (const file of ["package.json", "cli/package.json", "server.json"]) {
+      writeFileSync(join(root, file), read(file));
+    }
     writeFileSync(join(root, "CHANGELOG.md"), log);
     for (const [name, text] of Object.entries({ "README.md": "# How\n", ...files })) writeFileSync(join(root, "changelog", name), text);
     return root;
@@ -30,6 +39,10 @@ describe("entries for the next release", () => {
     release(root, "0.2.0", "2026-02-02", "Second.");
     expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(old.replace("## 0.1.0", () =>
       "## 0.2.0 (2026-02-02)\n\nSecond.\n\n### Breaking changes\n\n- D.\n\n### Added\n\n- A.\n\n  ```sh\n# Run it\n  ```\n- B.\n\n### Fixed\n\n- C.\n\n### Upgrade steps\n\nBack up.\n\n- F.\n\n## 0.1.0"));
+    for (const file of ["package.json", "cli/package.json", "server.json"]) {
+      expect(JSON.parse(read(join(root, file))).version).toBe("0.2.0");
+    }
+    expect(JSON.parse(read(join(root, "server.json"))).packages[0].version).toBe("0.2.0");
     expect(readdirSync(join(root, "changelog"))).toEqual(["README.md"]);
   });
 
