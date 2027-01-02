@@ -1,4 +1,4 @@
-import { viewerAccessChoices } from "@reslope/contracts/sharing-policy";
+import { sharingAudiences, viewerAccessChoices } from "@reslope/contracts/sharing-policy";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { actionRunRequest } from "@reslope/contracts/artifact-actions";
 import { dataBatchWrites, dataMutationFields, dataPageFields, dataProfileIds, dataQueryFields, dataRequestLevel } from "@reslope/contracts/artifact-data-http";
 import { lifecycleReasonSchema, lifecycleStateSchema } from "@reslope/contracts/artifact-status";
 import { connectorNameSchema } from "@reslope/contracts/capabilities";
-import { COMMENT_LIMITS, commentIdSchema } from "@reslope/contracts/discussions/contracts";
+import { COMMENT_LIMITS, commentIdSchema, commentSettingsSchema } from "@reslope/contracts/discussions/contracts";
 import { MAX_TAGS_PER_SITE } from "@reslope/contracts/tag-format";
 import { mcpTools, dataMcpTools, readOnlyMcpTools } from "@reslope/contracts/mcp-tools";
 import { grepRequestSchema, patchRequestSchema, type PatchEdit, renderRetrievalHttpCall, RETRIEVAL_NOTICE, readRequestSchema, findRequestSchema } from "@reslope/contracts/retrieval";
@@ -15,6 +15,7 @@ import { SKILLS_EXTENSION } from "@/lib/agent-bundle";
 import { getAgentGuide, GUIDE_TOPICS, GUIDE_URI, instanceLabel, instanceTitle, serverInstructions } from "@/lib/agent-guide";
 import { getPreviewSkill, getPreviewTemplate, PREVIEW_SKILL_URI, PREVIEW_TEMPLATE_URI } from "@/lib/agent-preview";
 import * as operations from "@/lib/application/agent-operations";
+import { passcodeProof } from "@/lib/application/api-dispatch";
 import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { BadRequestError } from "@/lib/errors";
@@ -23,7 +24,7 @@ import { previewCardSchema } from "@/lib/site-preview";
 import { mcpCapabilityField } from "@/lib/version-capabilities";
 import { agentVisibility } from "./agent-visibility";
 import { callApi, type Operation } from "./api";
-import { artifactTarget, OtherServerError } from "./artifact-address";
+import { artifactTarget, OtherServerError, shareTarget } from "./artifact-address";
 import { prepareCommentImage } from "./comment-image";
 import * as comments from "./comments";
 import { readFeedback, recordResult, setStatus } from "./feedback";
@@ -72,13 +73,20 @@ const contextFields = {
   tenant_id: id.optional().describe("Destination tenant for creation; defaults to the account tenant."),
   share_token: z.string().max(512).optional().describe("Token from a user-provided share URL; carries only that share permission."),
 };
+const unlockProof = { unlock_proof: z.string().max(2000).regex(passcodeProof).optional().describe("unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.") };
+const shareLink = { share_link: artifact.describe("Address of a separate link or app invitation on this server (/v/ and its token), or the token alone. It is a credential: keep it out of published content.") };
+const mainPolicy = { audience: z.enum(sharingAudiences), comments: z.boolean() };
 const templateContext = {
   tenant_id: id.optional().describe("Active workspace ID from template_search or template_source. Use the same workspace throughout, including on retries."),
 };
+/** These only read one artifact, so they also take the proof of a passcode. */
+const unlockable = new Set<Tool>(["open_share", "get_artifact", "read", "grep", "export", "feedback", "comments_list", "comment_read", "comment_image", "comment_context", "comments_summary", "comments_unread", "data_read"]);
+/** These name a separate link themselves. */
+const linked = new Set<Tool>(["open_share", "app_join"]);
 const keyed = new Set<Tool>(["publish", "update", "edit", "upload_start"]);
-const idempotent = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "set_preview", "move", "pin", "unpin", "set_visibility", "revoke_share", "set_lifecycle", "set_data_copy", "delete", "comment_result", "comment_status", "comments_mark_read", "comment_add", "comment_react", "comment_follow", "like", "upload_write", "upload_cancel", "workspace_update", "workspace_defaults_set"]);
-const destructive = new Set<Tool>(["template_save", "template_update", "template_delete", "update", "edit", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "comment_edit", "comment_delete", "comment_image_discard", "set_data_copy", "transfer_ownership", "upload_retry", "upload_cancel", "data_write", "workspace_update", "workspace_member_set", "workspace_defaults_set"]);
-const external = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "publish", "update", "edit", "connector_run", "set_preview", "fork", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "set_data_copy", "transfer_ownership", "upload_retry", "workspace_create", "workspace_update", "workspace_member_set", "workspace_defaults_set"]);
+const idempotent = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "set_preview", "move", "pin", "unpin", "set_visibility", "revoke_share", "set_lifecycle", "set_data_copy", "delete", "comment_result", "comment_status", "comments_mark_read", "comment_add", "comment_react", "comment_follow", "like", "upload_write", "upload_cancel", "workspace_update", "workspace_defaults_set", "share_invite", "share_uninvite", "set_comment_settings", "app_invite", "app_join", "app_end"]);
+const destructive = new Set<Tool>(["template_save", "template_update", "template_delete", "update", "edit", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "comment_edit", "comment_delete", "comment_image_discard", "set_data_copy", "transfer_ownership", "upload_retry", "upload_cancel", "data_write", "workspace_update", "workspace_member_set", "workspace_defaults_set", "update_share", "share_invite", "share_uninvite", "set_main_sharing", "set_comment_settings", "app_invite", "app_end"]);
+const external = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "publish", "update", "edit", "connector_run", "set_preview", "fork", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "set_data_copy", "transfer_ownership", "upload_retry", "workspace_create", "workspace_update", "workspace_member_set", "workspace_defaults_set", "update_share", "share_invite", "share_uninvite", "set_main_sharing", "set_comment_settings", "app_invite", "app_join", "app_end"]);
 const text = (text: string) => ({ type: "text" as const, text });
 type Context = { request: Request; api: ReturnType<typeof bindApi> };
 const bindApi = (request: Request) => (op: Operation, args?: Parameters<typeof callApi>[2]) => callApi(request, op, args);
@@ -99,12 +107,13 @@ function resolveAddresses(base: string, fields: z.ZodRawShape, args: Record<stri
 
 function prepare(source: Request, key: Tool, input: Record<string, unknown>, base: string, fields: z.ZodRawShape) {
   source.signal.throwIfAborted();
-  const { tenant_id, share_token, operation_key, ...args } = input;
+  const { tenant_id, share_token, operation_key, unlock_proof, ...args } = input;
   resolveAddresses(base, fields, args);
   const headers = new Headers(source.headers);
   headers.delete("idempotency-key");
   headers.delete("x-artifact-operation-input");
   if (typeof tenant_id === "string") headers.set("x-artifact-tenant", tenant_id);
+  if (typeof unlock_proof === "string") headers.set("cookie", unlock_proof);
   if (typeof share_token === "string") headers.set("x-artifact-share", share_token);
   if (typeof operation_key === "string") {
     headers.set("idempotency-key", operation_key);
@@ -134,7 +143,7 @@ export function createRemoteMcpServer(source: Request) {
   const server = new McpServer({ name: "reslope", title: instanceTitle(), version: "0.6.5", websiteUrl: base }, { instructions: serverInstructions(base), capabilities: { extensions: { [SKILLS_EXTENSION]: {} } } });
   function tool<S extends z.ZodRawShape>(key: Tool, description: string, fields: S, run: (args: z.infer<z.ZodObject<S>>, context: Context) => unknown) {
     const name = `reslope_${key}` as const;
-    const inputSchema = z.strictObject({ ...fields, ...(keyed.has(key) && { operation_key: operationKey }), ...(key.startsWith("template_") ? templateContext : contextFields) });
+    const inputSchema = z.strictObject({ ...fields, ...(keyed.has(key) && { operation_key: operationKey }), ...(key.startsWith("template_") ? templateContext : linked.has(key) ? {} : contextFields), ...(unlockable.has(key) && unlockProof) });
     server.registerTool(name, {
       // Clients may show a tool without its server, so each one that can change something says where.
       title: titles.get(name), description: readOnlyMcpTools.has(name) ? description : `${instanceLabel(base)}: ${description}`, inputSchema, outputSchema: outputSchemas[name],
@@ -263,6 +272,77 @@ export function createRemoteMcpServer(source: Request) {
   }, ({ slug, visibility, viewer_access }, { api }) => api("visibility_set", { slug, body: { visibility, viewerAccess: viewer_access } }));
   tool("revoke_share", "Revoke one independent link by ID after the user asks to withdraw it. Inspect get_artifact include:[shares] for IDs. Does not change main-link visibility or delete discussion history.", { ...slug, share_id: id }, ({ slug, share_id }, { api }) => api("share_revoke", { slug, shareId: share_id }));
   tool("share", "Advanced sharing: create an independent reader link and isolated discussion only when requested. For ordinary sharing use reslope_set_visibility (team for colleagues, unlisted for anyone with the link) instead. Choose public, signed-in, email-restricted or passcode access explicitly. A public link opens only that share URL; the original artifact visibility stays unchanged. Returns the new link and any generated passcode; passcodes are shown once, while new link addresses can be retrieved later. Requires owner permission. Use get_artifact include:[shares] to inspect existing sharing records.", { ...slug, mode: z.enum(["view","comment","edit"]).default("view").describe("Share role; edit requires sign-in and the latest version."), versionId: id.optional().describe("Pin a view/comment link to this version; omit for latest."), policy: policies.describe("Required access policy: public, login, people, or passcode; email is a compatibility alias."), label: z.string().optional().describe("Optional name to distinguish this link."), expiresInDays: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe("Optional expiration in days."), passcode: z.string().optional().describe("Only for passcode policy; omitted means generate one.") }, ({ slug, ...body }, { api }) => api("share", { slug, body }));
+  tool("open_share", "See what a separate link (/v/) or an app invitation opens for the connected account, from its address alone. kind read returns slug, version and mode: pass the slug and the token as share_token to reslope_read and the other reading tools. passcode: ask the user for it and call reslope_unlock. login or forbidden: another account is needed. invitation: returns accountId for reslope_app_join. gone: the link ended.", {
+    ...shareLink, version_id: id.optional().describe("Version to open, if the link allows it. Defaults to the one in the address."),
+  }, ({ share_link, version_id }, { api }) => {
+    const { token, version } = shareTarget(base, share_link);
+    return api("share_open", { token, query: query({ version: version_id ?? version }) });
+  });
+  tool("unlock", "Enter the passcode that the user gave you for a main link (slug) or a separate link (share_link). Returns unlock_proof: pass it to reslope_open_share, reslope_read and the other reading tools for 12 hours, with share_token for a separate link. It changes nothing and stops working when the passcode is replaced. Guesses are limited, so never try passcodes.", {
+    slug: artifact.optional().describe("Artifact identifier or its /s/ address, for the passcode of the main link. Exclusive with share_link."),
+    share_link: shareLink.share_link.optional(), passcode: z.string().trim().min(1).max(256),
+  }, async ({ slug, share_link, passcode }, { request }) => {
+    if (!slug === !share_link) throw new BadRequestError("pass either slug or share_link");
+    let unlock_proof: string | undefined;
+    const target = share_link ? { token: shareTarget(base, share_link).token } : { slug };
+    const { url } = await callApi(request, share_link ? "share_unlock" : "main_unlock", { ...target, body: { passcode } }, {
+      observe: answer => { unlock_proof = answer.headers.getSetCookie().map(line => line.split(";")[0]).find(pair => passcodeProof.test(pair)); },
+    });
+    return { ok: true, url, unlock_proof };
+  });
+  const shareTargetFields = { ...slug, share_id: id.describe("Link ID from reslope_share or get_artifact include:[shares].") };
+  tool("update_share", "Change one independent link after the user asks: who may open it, what visitors may do, its version, expiry, label, passcode or whole guest list. Omitted fields keep their value, and the address stays the same. A passcode that the server makes up is returned once. Requires permission to manage sharing.", {
+    ...shareTargetFields, policy: z.enum(["public", "login", "people", "passcode"]).optional(),
+    mode: z.enum(["view", "comment", "edit"]).optional().describe("edit requires sign-in and the latest version."),
+    version_id: id.nullable().optional().describe("Pin the link to this version; null follows the latest."),
+    expires_in_days: z.union([z.literal(7), z.literal(30), z.literal(90)]).nullable().optional().describe("Counted from now; null never expires."),
+    label: z.string().max(80).nullable().optional(), passcode: z.string().optional().describe("4 to 64 characters without spaces, only with policy passcode."),
+    guests: z.array(z.strictObject({ user_id: id.optional(), email: z.string().max(254).optional() })).max(500).optional().describe("The complete guest list, only with policy people. Use reslope_share_invite to add one person."),
+    expected_revision: z.number().int().nonnegative().optional().describe("revision of the link; a conflict means that it changed meanwhile."),
+  }, ({ slug, share_id, version_id, expires_in_days, guests, expected_revision, ...body }, { api }) => api("share_update", { slug, shareId: share_id, body: {
+    ...body, versionId: version_id, expiresInDays: expires_in_days, expectedRevision: expected_revision, grants: guests?.map(({ user_id, email }) => ({ userId: user_id, email })),
+  } }));
+  const guest = { user_id: id.optional().describe("Account ID. Wins over email."), email: z.string().max(254).optional() };
+  tool("share_invite", "Invite one person to an independent link by account ID or email, when the user names them. The guest list applies while the link's policy is people. status pending means that nobody has signed in with that address yet. It sends no message: give the user the link.", { ...shareTargetFields, ...guest },
+    ({ slug, share_id, user_id, email }, { api }) => api("share_invite", { slug, shareId: share_id, body: { userId: user_id, email } }));
+  tool("share_uninvite", "Remove one person from the guest list of an independent link by account ID or email. Returns the guests that remain. Other access that the person has stays.", { ...shareTargetFields, ...guest },
+    ({ slug, share_id, user_id, email }, { api }) => api("share_uninvite", { slug, shareId: share_id, query: query({ userId: user_id, email }) }));
+  tool("get_main_sharing", "Read everything about the main link: audience, comments, its passcode, where the setting comes from (manual, folder, all or default), what it would follow, the revision, and how many links and members it has. Requires permission to manage sharing. Use reslope_get_visibility for the access level alone. The passcode is a secret: show it only when the user asks.", {
+    ...slug, include_app_invitations: z.boolean().optional().describe("Also list app invitations and members, with the IDs for reslope_app_end."),
+  }, async ({ slug, include_app_invitations }, { api }) => {
+    const state = await api("main_sharing", { slug });
+    if (!include_app_invitations) return state;
+    const { appInvitations = [] } = await api("visibility", { slug, query: { panel: "1" } });
+    return { ...state, appInvitations: appInvitations.map(({ id, email, joined, expiresAt }: Record<string, unknown>) => ({ id, email, joined, expiresAt })) };
+  });
+  tool("set_main_sharing", "Change the main link in ways that reslope_set_visibility cannot, once the user has agreed. custom sets audience and comments together (passcode makes up a passcode and returns it; login is everyone who can sign in; tenant is the organization). follow returns to the shared folder, shared library or default of the owner. reset-passcode replaces the passcode at once. stop makes the artifact private and also ends every independent link, role and invitation for good: only on an explicit ask. Read reslope_get_main_sharing first and pass its revision.", {
+    ...slug, action: z.enum(["custom", "follow", "stop", "reset-passcode"]),
+    audience: mainPolicy.audience.optional().describe("Required with custom. anyone: everyone with the link. public: also listed and searchable, only on an explicit ask."),
+    comments: mainPolicy.comments.optional().describe("Required with custom: whether readers may comment."),
+    expected_revision: z.number().int().nonnegative().optional().describe("revision from reslope_get_main_sharing; a conflict means that it changed meanwhile."),
+    expected_follow: z.strictObject({ policy: z.strictObject(mainPolicy), source: z.enum(["default", "folder", "all"]), source_id: z.string().nullable() }).optional().describe("Only with follow: the follow value that the user agreed to, so that nothing else is applied."),
+  }, ({ slug, action, audience, comments, expected_revision, expected_follow }, { api }) => {
+    if (action === "custom" ? audience === undefined || comments === undefined : audience !== undefined || comments !== undefined) throw new BadRequestError("audience and comments belong together to the action custom");
+    return api("main_sharing_set", { slug, body: {
+      action, policy: audience && { audience, comments }, expectedRevision: expected_revision,
+      expectedFollow: expected_follow && { policy: expected_follow.policy, source: expected_follow.source, sourceId: expected_follow.source_id },
+    } });
+  });
+  tool("get_comment_settings", "Read who may comment through the main link: off, login (signed-in readers) or members. readerAccess says whether everyone who can open the artifact may read its main discussion.", slug, (args, { api }) => api("comment_settings", args));
+  tool("set_comment_settings", "Choose who may comment through the main link when the user asks. off pauses new comments and keeps the existing ones. Independent links keep their own mode. Needs a personal account.", { ...slug, main_policy: commentSettingsSchema.shape.mainPolicy.describe("off, login (signed-in readers) or members.") },
+    ({ slug, main_policy }, { api }) => api("comment_settings_set", { slug, body: { mainPolicy: main_policy } }));
+  tool("views", "List who opened an artifact, newest first, and count opens and unique viewers of the last seven days without the people who run it. Requires permission to read its history. Entries can hold names, addresses and IP addresses: report only what the user asked for.", { ...slug, limit: z.number().int().min(1).max(500).optional().describe("Visits to return, 200 by default.") },
+    ({ slug, limit }, { api }) => api("views", { slug, query: query({ limit }) }));
+  tool("app_invite", "Invite one verified email address to use a private app without editing it, when the user names the person. The main link must be private. Returns the invitation ID and url, valid for a week. It sends no message: give the user the url. Repeating it returns the open invitation. Needs a personal account.", { ...slug, email: z.string().trim().min(3).max(254) },
+    ({ slug, email }, { api }) => api("app_invite", { slug, body: { email } }));
+  tool("app_join", "Accept an app invitation for the connected account, when the user asks. Call reslope_open_share first and show which account would join. Returns the slug of the app.", { ...shareLink, account_id: id.describe("accountId from reslope_open_share. A different connected account is refused.") },
+    ({ share_link, account_id }, { api }) => api("app_join", { token: shareTarget(base, share_link).token, body: { accountId: account_id } }));
+  tool("app_end", "End access to a private app: revoke an invitation or member with invite_id (requires permission to manage sharing), or leave the app yourself with the account_id of the connected account. Pass exactly one. Roles and links stay.", {
+    ...slug, invite_id: id.optional().describe("From reslope_app_invite, or reslope_get_main_sharing with include_app_invitations."), account_id: id.optional().describe("ID of the connected account, from reslope_connection."),
+  }, ({ slug, invite_id, account_id }, { api }) => {
+    if (!invite_id === !account_id) throw new BadRequestError("pass either invite_id or account_id");
+    return api("app_end", { slug, body: invite_id ? { inviteId: invite_id } : { accountId: account_id } });
+  });
   tool("set_lifecycle", "Retire, supersede or restore an artifact. Active can also mark or clear Draft. Use status.revision from get_artifact. A same-workspace replacement is required for superseded. A conflict returns the current status for review.", {
     ...slug, state: lifecycleStateSchema, reason: lifecycleReasonSchema.optional(), replacement_slug: artifact.optional(),
     expected_revision: z.number().int().nonnegative(), draft: z.boolean().optional(),

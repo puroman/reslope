@@ -4014,6 +4014,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -4509,6 +4515,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -4859,6 +4871,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -6828,6 +6846,804 @@
           }
         },
         {
+          "name": "reslope_open_share",
+          "title": "Open a separate link",
+          "description": "See what a separate link (/v/) or an app invitation opens for the connected account, from its address alone. kind read returns slug, version and mode: pass the slug and the token as share_token to reslope_read and the other reading tools. passcode: ask the user for it and call reslope_unlock. login or forbidden: another account is needed. invitation: returns accountId for reslope_app_join. gone: the link ended.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "share_link": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Address of a separate link or app invitation on this server (/v/ and its token), or the token alone. It is a credential: keep it out of published content."
+              },
+              "version_id": {
+                "description": "Version to open, if the link allows it. Defaults to the one in the address.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
+              }
+            },
+            "required": [
+              "share_link"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_unlock",
+          "title": "Unlock a passcode link",
+          "description": "Enter the passcode that the user gave you for a main link (slug) or a separate link (share_link). Returns unlock_proof: pass it to reslope_open_share, reslope_read and the other reading tools for 12 hours, with share_token for a separate link. It changes nothing and stops working when the passcode is replaced. Guesses are limited, so never try passcodes.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "description": "Artifact identifier or its /s/ address, for the passcode of the main link. Exclusive with share_link.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "share_link": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Address of a separate link or app invitation on this server (/v/ and its token), or the token alone. It is a credential: keep it out of published content."
+              },
+              "passcode": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "passcode"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_update_share",
+          "title": "Change an independent share",
+          "description": "artifact (https://library.example.test): Change one independent link after the user asks: who may open it, what visitors may do, its version, expiry, label, passcode or whole guest list. Omitted fields keep their value, and the address stays the same. A passcode that the server makes up is returned once. Requires permission to manage sharing.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "share_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Link ID from reslope_share or get_artifact include:[shares]."
+              },
+              "policy": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "login",
+                  "people",
+                  "passcode"
+                ]
+              },
+              "mode": {
+                "description": "edit requires sign-in and the latest version.",
+                "type": "string",
+                "enum": [
+                  "view",
+                  "comment",
+                  "edit"
+                ]
+              },
+              "version_id": {
+                "description": "Pin the link to this version; null follows the latest.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expires_in_days": {
+                "description": "Counted from now; null never expires.",
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 7
+                      },
+                      {
+                        "type": "number",
+                        "const": 30
+                      },
+                      {
+                        "type": "number",
+                        "const": 90
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "passcode": {
+                "description": "4 to 64 characters without spaces, only with policy passcode.",
+                "type": "string"
+              },
+              "guests": {
+                "description": "The complete guest list, only with policy people. Use reslope_share_invite to add one person.",
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "user_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "email": {
+                      "type": "string",
+                      "maxLength": 254
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "expected_revision": {
+                "description": "revision of the link; a conflict means that it changed meanwhile.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug",
+              "share_id"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_share_invite",
+          "title": "Invite someone to a share",
+          "description": "artifact (https://library.example.test): Invite one person to an independent link by account ID or email, when the user names them. The guest list applies while the link's policy is people. status pending means that nobody has signed in with that address yet. It sends no message: give the user the link.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "share_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Link ID from reslope_share or get_artifact include:[shares]."
+              },
+              "user_id": {
+                "description": "Account ID. Wins over email.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "email": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug",
+              "share_id"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_share_uninvite",
+          "title": "Remove someone from a share",
+          "description": "artifact (https://library.example.test): Remove one person from the guest list of an independent link by account ID or email. Returns the guests that remain. Other access that the person has stays.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "share_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Link ID from reslope_share or get_artifact include:[shares]."
+              },
+              "user_id": {
+                "description": "Account ID. Wins over email.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "email": {
+                "type": "string",
+                "maxLength": 254
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug",
+              "share_id"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_get_main_sharing",
+          "title": "Get main-link settings",
+          "description": "Read everything about the main link: audience, comments, its passcode, where the setting comes from (manual, folder, all or default), what it would follow, the revision, and how many links and members it has. Requires permission to manage sharing. Use reslope_get_visibility for the access level alone. The passcode is a secret: show it only when the user asks.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "include_app_invitations": {
+                "description": "Also list app invitations and members, with the IDs for reslope_app_end.",
+                "type": "boolean"
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_set_main_sharing",
+          "title": "Set main-link settings",
+          "description": "artifact (https://library.example.test): Change the main link in ways that reslope_set_visibility cannot, once the user has agreed. custom sets audience and comments together (passcode makes up a passcode and returns it; login is everyone who can sign in; tenant is the organization). follow returns to the shared folder, shared library or default of the owner. reset-passcode replaces the passcode at once. stop makes the artifact private and also ends every independent link, role and invitation for good: only on an explicit ask. Read reslope_get_main_sharing first and pass its revision.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "custom",
+                  "follow",
+                  "stop",
+                  "reset-passcode"
+                ]
+              },
+              "audience": {
+                "description": "Required with custom. anyone: everyone with the link. public: also listed and searchable, only on an explicit ask.",
+                "type": "string",
+                "enum": [
+                  "private",
+                  "tenant",
+                  "login",
+                  "anyone",
+                  "public",
+                  "passcode"
+                ]
+              },
+              "comments": {
+                "description": "Required with custom: whether readers may comment.",
+                "type": "boolean"
+              },
+              "expected_revision": {
+                "description": "revision from reslope_get_main_sharing; a conflict means that it changed meanwhile.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "expected_follow": {
+                "description": "Only with follow: the follow value that the user agreed to, so that nothing else is applied.",
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "type": "object",
+                    "properties": {
+                      "audience": {
+                        "type": "string",
+                        "enum": [
+                          "private",
+                          "tenant",
+                          "login",
+                          "anyone",
+                          "public",
+                          "passcode"
+                        ]
+                      },
+                      "comments": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "audience",
+                      "comments"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "default",
+                      "folder",
+                      "all"
+                    ]
+                  },
+                  "source_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "policy",
+                  "source",
+                  "source_id"
+                ],
+                "additionalProperties": false
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_get_comment_settings",
+          "title": "Get comment settings",
+          "description": "Read who may comment through the main link: off, login (signed-in readers) or members. readerAccess says whether everyone who can open the artifact may read its main discussion.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_set_comment_settings",
+          "title": "Set comment settings",
+          "description": "artifact (https://library.example.test): Choose who may comment through the main link when the user asks. off pauses new comments and keeps the existing ones. Independent links keep their own mode. Needs a personal account.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "main_policy": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "login",
+                  "members"
+                ],
+                "description": "off, login (signed-in readers) or members."
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug",
+              "main_policy"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_views",
+          "title": "List visits",
+          "description": "List who opened an artifact, newest first, and count opens and unique viewers of the last seven days without the people who run it. Requires permission to read its history. Entries can hold names, addresses and IP addresses: report only what the user asked for.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "limit": {
+                "description": "Visits to return, 200 by default.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": false,
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_app_invite",
+          "title": "Invite someone to an app",
+          "description": "artifact (https://library.example.test): Invite one verified email address to use a private app without editing it, when the user names the person. The main link must be private. Returns the invitation ID and url, valid for a week. It sends no message: give the user the url. Repeating it returns the open invitation. Needs a personal account.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "email": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 254
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug",
+              "email"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_app_join",
+          "title": "Accept an app invitation",
+          "description": "artifact (https://library.example.test): Accept an app invitation for the connected account, when the user asks. Call reslope_open_share first and show which account would join. Returns the slug of the app.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "share_link": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Address of a separate link or app invitation on this server (/v/ and its token), or the token alone. It is a credential: keep it out of published content."
+              },
+              "account_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "accountId from reslope_open_share. A different connected account is refused."
+              }
+            },
+            "required": [
+              "share_link",
+              "account_id"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": false
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
+          "name": "reslope_app_end",
+          "title": "End app access",
+          "description": "artifact (https://library.example.test): End access to a private app: revoke an invitation or member with invite_id (requires permission to manage sharing), or leave the app yourself with the account_id of the connected account. Pass exactly one. Roles and links stay.",
+          "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Artifact identifier returned by find/publish, or its full /s/ URL on this server. A URL on another server is refused. Not a local path."
+              },
+              "invite_id": {
+                "description": "From reslope_app_invite, or reslope_get_main_sharing with include_app_invitations.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "account_id": {
+                "description": "ID of the connected account, from reslope_connection.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "tenant_id": {
+                "description": "Destination tenant for creation; defaults to the account tenant.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "share_token": {
+                "description": "Token from a user-provided share URL; carries only that share permission.",
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "slug"
+            ],
+            "additionalProperties": false
+          },
+          "annotations": {
+            "idempotentHint": true,
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
+          },
+          "execution": {
+            "taskSupport": "forbidden"
+          }
+        },
+        {
           "name": "reslope_set_lifecycle",
           "title": "Set artifact lifecycle",
           "description": "artifact (https://library.example.test): Retire, supersede or restore an artifact. Active can also mark or clear Draft. Use status.revision from get_artifact. A same-workspace replacement is required for superseded. A conflict returns the current status for review.",
@@ -7342,6 +8158,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -7510,6 +8332,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -7768,6 +8596,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -7989,6 +8823,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -8043,6 +8883,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -8224,6 +9070,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -8447,6 +9299,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -8510,6 +9368,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [
@@ -10611,6 +11475,12 @@
                 "description": "Token from a user-provided share URL; carries only that share permission.",
                 "type": "string",
                 "maxLength": 512
+              },
+              "unlock_proof": {
+                "description": "unlock_proof from reslope_unlock, for a link with a passcode. For a separate link pass share_token too.",
+                "type": "string",
+                "maxLength": 2000,
+                "pattern": "^(?:__Host-)?ah_(?:main|pass)_[\\w-]+=[^;,\\s]+$"
               }
             },
             "required": [

@@ -627,6 +627,8 @@ publicly searchable.
   `/api/v1/artifacts/<slug>/shares/<shareId>` to revoke one. Neither replacement nor switching the main URL to private
   revokes old links. To stop external sharing, make the main URL private and revoke the applicable links too.
   Review named memberships independently.
+- MCP: `reslope_update_share` changes a link, `reslope_share_invite` and `reslope_share_uninvite` its guests. `reslope_open_share` says
+  what an address opens. After `reslope_unlock` with the passcode, pass `unlock_proof` and `share_token` to the reading tools.
 - CLI for managers: `reslope access links list|create|update|revoke SITE` shows, creates, changes and revokes these links. Options: `reslope access links update --help`.
 - A share token is a credential. Obtain the slug from the artifact context. Never derive it from the token.
   Supply the exact token as `X-Artifact-Share`, MCP `share_token` or CLI `RESLOPE_SHARE_TOKEN`. Keep it out of

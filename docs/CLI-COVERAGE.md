@@ -125,8 +125,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Open an artifact or version in the browser, or print its address | reader | `reslope open --version-id --print` |  |
 | Get a temporary address that shows one version without signing in | reader | `reslope preview-url --version-id --binding` | `reslope_preview_address` |
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
-| Open a share link from its address alone: what it is, what it allows | reader | `reslope info ADDRESS` |  |
-| Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` |  |
+| Open a share link from its address alone: what it is, what it allows | reader | `reslope info ADDRESS` | `reslope_open_share` |
+| Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` | `reslope_unlock` |
 | List a shared folder or library by its link | reader | `reslope find --collection` |  |
 | Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
 | What may I do with this artifact, and why | reader | `reslope access explain` |  |
@@ -150,15 +150,15 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
 | Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
-| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` |  |
-| Protect the main link with a passcode | editor | `reslope access set --audience --out --show-passcode` |  |
-| Read the main passcode again | editor | `reslope access passcode --out --show-passcode` |  |
-| Replace the main passcode | editor | `reslope access passcode --reset --yes --dry-run` |  |
-| Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
-| Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
-| See where the current access comes from | editor | `reslope access show` |  |
-| Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` |  |
-| Stop all sharing at once | owner | `reslope access stop --yes --dry-run` |  |
+| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` | `reslope_set_main_sharing` |
+| Protect the main link with a passcode | editor | `reslope access set --audience --out --show-passcode` | `reslope_set_main_sharing` |
+| Read the main passcode again | editor | `reslope access passcode --out --show-passcode` | `reslope_get_main_sharing` |
+| Replace the main passcode | editor | `reslope access passcode --reset --yes --dry-run` | `reslope_set_main_sharing` |
+| Turn comments on or off for one artifact | editor | `reslope comments policy` | `reslope_set_comment_settings` |
+| Choose who may comment: signed-in readers or members | editor | `reslope comments policy` | `reslope_get_comment_settings`, `reslope_set_comment_settings` |
+| See where the current access comes from | editor | `reslope access show` | `reslope_get_main_sharing` |
+| Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` | `reslope_set_main_sharing` |
+| Stop all sharing at once | owner | `reslope access stop --yes --dry-run` | `reslope_set_main_sharing` |
 | See who has access | editor | `reslope access people` |  |
 | Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` |  |
 | Give the workspace or everyone a role | editor | `reslope access grant --to --role` |  |
@@ -169,21 +169,21 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List what I can manage | editor | `reslope access managed` |  |
 | See and change who can open someone else's artifact, with a recorded reason | workspace admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
 | Look up a person by name or address | signed-in person | `reslope people search` |  |
-| Invite someone to use one private app | editor | `reslope access app invite` |  |
-| List invited people and revoke app access | editor | `reslope access app list`, `reslope access app revoke` |  |
-| Accept an app invitation or leave the app | signed-in person | `reslope access app join`, `reslope access app leave` |  |
+| Invite someone to use one private app | editor | `reslope access app invite` | `reslope_app_invite` |
+| List invited people and revoke app access | editor | `reslope access app list`, `reslope access app revoke` | `reslope_get_main_sharing`, `reslope_app_end` |
+| Accept an app invitation or leave the app | signed-in person | `reslope access app join`, `reslope access app leave` | `reslope_app_join`, `reslope_app_end` |
 | List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
-| Invite people when creating a link | editor | `reslope access links create --to` |  |
-| Rename a link | editor | `reslope access links update --label` |  |
-| Change who can open a link | editor | `reslope access links update --policy` |  |
-| Change view, comment or edit on a link | editor | `reslope access links update --mode` |  |
-| Change or remove the expiry of a link | editor | `reslope access links update --expires` |  |
-| Fix a link to one version, or let it follow the newest | editor | `reslope access links update --version-id` |  |
-| Change the passcode of a link | editor | `reslope access links update --new-passcode` |  |
-| Add or remove people on a link | editor | `reslope access links update --add --remove` |  |
+| Invite people when creating a link | editor | `reslope access links create --to` | `reslope_share_invite` |
+| Rename a link | editor | `reslope access links update --label` | `reslope_update_share` |
+| Change who can open a link | editor | `reslope access links update --policy` | `reslope_update_share` |
+| Change view, comment or edit on a link | editor | `reslope access links update --mode` | `reslope_update_share` |
+| Change or remove the expiry of a link | editor | `reslope access links update --expires` | `reslope_update_share` |
+| Fix a link to one version, or let it follow the newest | editor | `reslope access links update --version-id` | `reslope_update_share` |
+| Change the passcode of a link | editor | `reslope access links update --new-passcode` | `reslope_update_share` |
+| Add or remove people on a link | editor | `reslope access links update --add --remove` | `reslope_share_invite`, `reslope_share_uninvite`, `reslope_update_share` |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
-| See who opened an artifact, and how often | editor | `reslope views` |  |
+| See who opened an artifact, and how often | editor | `reslope views` | `reslope_views` |
 | See what administrators did to an artifact | editor | `reslope audit` |  |
 
 ## Folders, pins, sharing defaults

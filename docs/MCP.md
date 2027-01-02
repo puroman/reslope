@@ -96,11 +96,16 @@ The server sends each tool's full description and arguments to the client. In sh
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_list`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
 | Use and manage the template library | `template_search`, `template_get`, `template_use`, `template_source`, `template_save`, `template_update`, `template_delete` |
 | Organize | `tags`, `templates`, `folders`, `move`, `pins`, `pin`, `unpin`, `set_lifecycle`, `set_official`, `clear_official` |
-| Control access and ownership | `get_visibility`, `set_visibility`, `share`, `revoke_share`, `set_data_copy`, `transfer_ownership` |
+| Control access and ownership | `get_visibility`, `set_visibility`, `get_main_sharing`, `set_main_sharing`, `get_comment_settings`, `set_comment_settings`, `views`, `set_data_copy`, `transfer_ownership` |
+| Manage separate links | `share`, `update_share`, `share_invite`, `share_uninvite`, `revoke_share` |
+| Open links and passcodes | `open_share`, `unlock` |
+| Share a private app | `app_invite`, `app_join`, `app_end` |
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status`, `likes`, `like` |
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
+
+To read through a passcode, call `unlock` with it once, then pass the returned `unlock_proof` to the reading tools. For a separate link, pass its token as `share_token` too. The proof works for 12 hours, or until the passcode is replaced.
 
 With `folder_id` in place of `slug`, `tags` shows or replaces the tags of one of your folders, which the pages call collections. `folders` lists them, and with `tags` only the folders that have every one.
 

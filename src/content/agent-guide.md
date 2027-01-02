@@ -14,12 +14,12 @@ Other libraries can be connected with the same tools. Use the one the user named
 ## publish
 
 - `reslope_publish` accepts single-page `html`, `files` with `index.html`, or an `upload_id` for a folder, built app or archive.
-- For larger files on disk, call `reslope_upload_start` with `shell: true` and run its `pack` and `curl` commands. `reslope_upload_link` renews the 15-minute ticket. Without a shell, use `reslope_upload_write` chunks. Publish with `upload_id` and poll `reslope_upload_status`.
+- For larger files on disk, `reslope_upload_start` with `shell: true` gives `pack` and `curl` commands to run. `reslope_upload_link` renews the 15-minute ticket. Without a shell, use `reslope_upload_write` chunks. Publish with `upload_id` and poll `reslope_upload_status`.
 - With agreed access:
-  `{"title":"Q3 churn review","description":"Why Q3 churn rose and the three fixes we chose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-2026-11-25"}`
+  `{"title":"Q3 churn review","description":"Why churn rose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-1"}`
 - After a lost response, reuse `operation_key` and check `reslope_operation_status`.
-- Find a passage with `reslope_grep`, read its range, then call `reslope_edit` with `edits` and `expected_version`. Use `reslope_update` for a whole tree. Metadata edits create no version.
-- `reslope_get_artifact` shows metadata and status. For current guidance, use `reslope_read` with the slug and exact `version_id` from `status.recommended`. Export with `reslope_export`, restore with `reslope_restore_version`, delete only on request with `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
+- Find a passage with `reslope_grep`, read its range, then `reslope_edit` with `edits` and `expected_version`. Use `reslope_update` for a whole tree. Metadata edits create no version.
+- `reslope_get_artifact` shows metadata and status. For current guidance, use `reslope_read` with the exact `version_id` from `status.recommended`. Export with `reslope_export`, restore with `reslope_restore_version`, delete only on request with `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
 - Folders: `reslope_folders`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`.
 - `reslope_connection`: identity and limits. The host supplies credentials.
 
@@ -29,22 +29,24 @@ Other libraries can be connected with the same tools. Use the one the user named
 
 | Access | Who can open the main link | Use when |
 | --- | --- | --- |
-| `private` | The owner and people granted access | Default unless the agent policy sets another; the user wants it kept private |
-| `team` | Organization members, or everyone who can sign in when sign-in is limited to the company domain | The user agreed to share with colleagues |
-| `unlisted` | Anyone with the link; not listed in search for others | The user asks for a link anyone can open |
+| `private` | The owner and people granted access | Default unless the agent policy sets another |
+| `team` | Organization members, or everyone who can sign in if limited to the company domain | The user agreed to share |
+| `unlisted` | Anyone with the link; not in search | The user asks for an open link |
 | `public` | Everyone; listed and searchable | Only on an explicit ask |
 
-- `reslope_set_visibility` keeps the URL and main discussion. Report `access`, `mainAudience` and `audienceLabel`.
-- `reslope_get_visibility` reads the current access. `viewerAccess.effective: edit` means signed-in viewers may edit. Owners change it with `viewer_access` (`edit`, `view`, `inherit`) on `reslope_set_visibility`.
-- Edit someone else's artifact only when the user asks to change that one; otherwise fork it.
-- `reslope_share` makes an advanced independent link (its own audience, expiry, passcode and discussion) only on request; `reslope_revoke_share` withdraws one. Setting `private` does not revoke independent links.
-- If access fails after creation, retry it on the same artifact.
+- `reslope_set_visibility` keeps the URL and main discussion. Report `access`, `mainAudience` and `audienceLabel`. `reslope_get_visibility` reads them. `viewer_access` (`edit`, `view`, `inherit`) lets signed-in viewers edit.
+- Fork someone else's artifact unless the user asks to change that one.
+- Only on request, `reslope_share` makes an independent link. Manage it with `reslope_update_share`, `reslope_share_invite`, `reslope_share_uninvite` and `reslope_revoke_share`. `private` does not revoke it.
+- `reslope_open_share` inspects a `/v/` link. `reslope_unlock` turns a passcode into `unlock_proof` for reading.
+- Main link and comments: `reslope_get_main_sharing`, `reslope_set_main_sharing`, `reslope_get_comment_settings`, `reslope_set_comment_settings`. Visits: `reslope_views`.
+- Private apps: `reslope_app_invite`, `reslope_app_join`, `reslope_app_end`.
 - Guest artifacts stay private. Guests may share by email with `policy: people`.
 
 ## preview
 
 - Finish the feed visual for new prototypes, reports and galleries. Follow `reslope://preview-skill`. Use root `preview.png`, static `preview.html` (1280×800) or `reslope_set_preview`.
 - If the result includes `previewNextStep`, pass its arguments to `reslope_set_preview` with `png` or static `html`. Preserve any newer preview.
+- `reslope_preview_address`: temporary secret address.
 - Quick uploads can keep automatic capture. Documents use their covers. Keep existing previews on routine updates. `mode: "page"` picks the first screen and `mode: "default"` restores the root preview or automatic capture.
 
 ## templates
@@ -54,7 +56,7 @@ Other libraries can be connected with the same tools. Use the one the user named
 - `reslope_template_update` edits metadata. `reslope_template_delete` removes the entry. If `grantRetained` is true, warn that the workspace grant remains.
 - `reslope_templates` finds `type:template` artifacts. `matched:false` means fallback.
 - `reslope_find` ranks passages. Pass `matches[].at` to `reslope_read`. Omit query to list yours with `nextCursor`.
-- `reslope_fork` makes an independent copy. Pass `title`, `tags`, `folder_id`, `visibility`. If the agent policy sets a default, follow it; otherwise set it `private` unless the user agreed to share. `reslope_fork_options` checks data.
+- `reslope_fork` makes an independent copy. Pass `title`, `tags`, `folder_id`, `visibility`. If the agent policy sets a default, follow it; otherwise set it `private`. `reslope_fork_options` checks data.
 - Only on request: `reslope_set_data_copy`, `reslope_transfer_ownership`.
 - Label `relationship` separately from visibility; never present someone else's work as the user's.
 
