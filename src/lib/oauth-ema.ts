@@ -31,7 +31,7 @@ export function __setEmaFetchForTests(next: Fetcher | null): void {
   keySets.clear();
 }
 
-async function issuerKeys(iss: string, now: number): Promise<JWTVerifyGetKey> {
+export async function issuerKeys(iss: string, now: number): Promise<JWTVerifyGetKey> {
   const cached = keySets.get(iss);
   if (cached && now - cached.fetchedAt < DISCOVERY_TTL_MS) return cached.keys;
   const discoveryUrl = `${iss.replace(/\/+$/, "")}/.well-known/openid-configuration`;
@@ -55,7 +55,7 @@ async function issuerKeys(iss: string, now: number): Promise<JWTVerifyGetKey> {
   return keys;
 }
 
-async function claimJti(iss: string, jti: string, expSeconds: number, now: number): Promise<boolean> {
+export async function claimJti(iss: string, jti: string, expSeconds: number, now: number): Promise<boolean> {
   const id = createHash("sha256").update(`${iss}\n${jti}`).digest("hex");
   await rbacQuery("DELETE FROM oauth_assertion_jtis WHERE expires_at < $1", [now]);
   const rows = await rbacQuery(

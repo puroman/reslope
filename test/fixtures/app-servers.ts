@@ -4,6 +4,7 @@ import { beforeEach, vi } from "vitest";
 import { createConnections, memoryStores } from "@reslope/connections";
 import { createSignIn, type Attempt, type Send, type Start } from "@reslope/connections/sign-in";
 import { routes } from "../../apps/api/src/http/listener";
+import { asPage } from "./csrf";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { closeDbForTests } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
@@ -59,6 +60,9 @@ export function installServer(baseUrl: string) {
     /** Up to 0.3.3 a server did not know the header `Reslope-Account`. */
     older: false,
     fault: undefined as ((request: Sent) => Fault | Promise<Fault>) | undefined,
+    /** A page of the server. */
+    page: asPage(request => inside(async () => app.fetch(request)), mount),
+    /** An app that knows nothing of the pages' token. */
     handle: (request: Request) => inside(async () => app.fetch(request)),
     person: (name: string) => inside(async () => {
       const email = name.toLowerCase() + "@example.org";

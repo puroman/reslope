@@ -1,4 +1,4 @@
-import { AUTH_CHANGE_COOKIE } from "@reslope/contracts/session-change";
+import { authChangeCookie } from "@reslope/contracts/session-change";
 export const AUTH_CHANGE_KEY = "reslope:auth-change";
 
 export function notifyAuthChange(eventId?: string) {
@@ -10,14 +10,15 @@ export function notifyAuthChange(eventId?: string) {
 let consumedLoginEvent: string | undefined;
 export function loginChangeMarker(): string | undefined {
   try {
-    return document.cookie.split(";").map(part => part.trim())
-      .find(part => part.startsWith(`${AUTH_CHANGE_COOKIE}=`))?.slice(AUTH_CHANGE_COOKIE.length + 1);
+    const prefix = authChangeCookie(location.protocol === "https:", "").name + "=";
+    return document.cookie.split(";").map(part => part.trim()).find(part => part.startsWith(prefix))?.slice(prefix.length);
   } catch { return undefined; }
 }
 export function consumeLoginChange(signedIn: boolean, marker: string | undefined, cookiePath: string) {
   if (!marker || loginChangeMarker() !== marker) return;
   try {
-    document.cookie = `${AUTH_CHANGE_COOKIE}=; Path=${cookiePath}; Max-Age=0; SameSite=Lax`;
+    const secure = location.protocol === "https:", { name, path } = authChangeCookie(secure, cookiePath);
+    document.cookie = `${name}=; Path=${path}; Max-Age=0; SameSite=Lax${secure ? "; Secure" : ""}`;
     if (marker === consumedLoginEvent) return;
     consumedLoginEvent = marker;
     if (signedIn) notifyAuthChange(marker);

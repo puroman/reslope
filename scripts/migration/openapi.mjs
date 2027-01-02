@@ -6,6 +6,7 @@ import { dataRuntimeRequest, personalDataRequest } from "@reslope/contracts/arti
 import { connectorsSchema, personalSharingSchema } from "@reslope/contracts/capabilities";
 import { answersOldNames, KEPT, NEW_NAMES, takesOldNames } from "@reslope/contracts/api-names";
 import { artifactStatusSchema, lifecycleChangeSchema } from "@reslope/contracts/artifact-status";
+import { pathFields, siteOperations } from "@reslope/contracts/site-operations";
 import { z } from "zod";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -165,6 +166,31 @@ document.paths["/api/v1/artifacts/{slug}/text"] = {
     },
   },
 };
+document.components.securitySchemes.SitesBearer = {
+  type: "http", scheme: "bearer", description: "A restricted agent token, the management credential of an account, a personal token or the operator token. Each operation says which of them it takes.",
+};
+for (const { name, summary, method, path, cli, input, person, scopes } of siteOperations) {
+  const { properties = {}, required = [] } = z.toJSONSchema(input, { io: "input" }), inPath = pathFields({ path });
+  const rest = Object.entries(properties).filter(([field]) => !inPath.includes(field)), needed = required.filter(field => !inPath.includes(field));
+  const error = { type: "object", properties: { error: { type: "string" }, code: { type: "string" }, details: { type: "object" } }, required: ["error", "code"] };
+  const id = "sites" + name.replace(/(?:^|_)(\w)/g, (_, letter) => letter.toUpperCase());
+  document.paths[path] = { ...document.paths[path], [method.toLowerCase()]: {
+    operationId: id, "x-agent": { mcp: method === "GET" ? "reslope_sites_read" : "reslope_sites_write", cli }, summary,
+    ...(scopes.length && { description: `An agent token needs ${scopes.join(" or ")}.` }),
+    parameters: [
+      ...inPath.map(field => ({ name: field, in: "path", required: true, schema: properties[field] })),
+      ...(method === "GET" ? rest.map(([field, schema]) => ({ name: field, in: "query", required: needed.includes(field), schema })) : []),
+    ],
+    ...((method === "DELETE" ? rest.length : method !== "GET") && { requestBody: { required: needed.length > 0, content: { "application/json": { schema: { type: "object", properties: Object.fromEntries(rest), ...(needed.length && { required: needed }), additionalProperties: false } } } } }),
+    responses: {
+      200: jsonResponse("The result of the operation.", { type: "object", additionalProperties: true }),
+      400: jsonResponse("A field is missing or wrong.", error), 401: jsonResponse("The token is missing, unknown, revoked or expired.", error),
+      403: jsonResponse("The token does not allow this.", error), 404: jsonResponse("There is no such thing, or Sites is off.", error),
+      409: jsonResponse("The state changed, or a condition is not met.", error), 429: jsonResponse("The token reached a limit.", error),
+    },
+    security: person === "open" ? [] : [{ SitesBearer: [] }],
+  } };
+}
 // Any limit says how long to wait. The one for images that wait for their comment is a number of images, and has no time.
 const wait = { description: "Seconds to wait before the next try. Missing if waiting alone does not help.", schema: { type: "integer", minimum: 1 } };
 for (const path of Object.values(document.paths)) for (const { responses } of Object.values(path)) {

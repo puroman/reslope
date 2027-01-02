@@ -1,5 +1,7 @@
 import type { PublicInstance } from "@reslope/contracts/instance";
 import { iconCache } from "./instance-icons";
+import { recent, siteHandler } from "./hosted-sites";
+import { classifyHost, hostGate, hostname as hostnameOf, siteConfig } from "@reslope/contracts/hosted-sites";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import type { IncomingHttpHeaders } from "node:http";
 import { readFileSync } from "node:fs";
@@ -14,7 +16,8 @@ import { launchAddress, launchManifest } from "./launch";
 import { launchWorker } from "./launch-offline";
 import { readWebApiBaseUrl, readWebPublicBase } from "./config";
 import { DocumentContext, type DocumentState } from "./document";
-import { LOCALE_COOKIE, URL_LOCALE_COOKIE, localeFor } from "./i18n";
+import { localeCookies, localeFor } from "./i18n";
+import { guardWritesScript } from "@reslope/ui/guard-writes";
 import { createPageLoader } from "./page-loader";
 import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
 import { routes } from "./routes";
@@ -45,6 +48,8 @@ type WebOptions = {
   fetch?: typeof fetch;
   basePath?: string;
   publicUrl?: string;
+  /** The address of a workspace on Reslope Cloud that this handler is for. */
+  workspace?: string;
 };
 
 function requestCookies(request: Pick<Request, "headers">) {
@@ -57,8 +62,19 @@ function requestCookies(request: Pick<Request, "headers">) {
 function requestLocale(request: Request) {
   const cookies = requestCookies(request);
   const browserLanguages = (request.headers.get("accept-language") ?? "").split(",");
-  return localeFor(cookies.get(URL_LOCALE_COOKIE)) ?? localeFor(cookies.get(LOCALE_COOKIE))
+  const secure = request.headers.get("x-forwarded-proto") === "https", names = localeCookies(secure), old = localeCookies(false);
+  return localeFor(cookies.get(names.url)) ?? localeFor(cookies.get(names.locale)) ?? localeFor(cookies.get(old.url)) ?? localeFor(cookies.get(old.locale))
     ?? browserLanguages.map(part => localeFor(part.split(";")[0])).find(Boolean) ?? "en";
+}
+
+/** Moves the language someone chose to the protected names and removes the old ones. Nothing else is taken over from an unprotected cookie. */
+function migrateLocale(request: Request) {
+  const cookies = requestCookies(request), names = localeCookies(true), old = localeCookies(false);
+  return (["locale", "url"] as const).flatMap(key => {
+    if (!cookies.has(old[key])) return [];
+    const value = localeFor(cookies.get(old[key])), gone = `${old[key]}=; Path=/; Max-Age=0; SameSite=Lax; Secure`;
+    return value && !cookies.has(names[key]) ? [`${names[key]}=${value}; Path=/; SameSite=Lax; Secure${key === "locale" ? "; Max-Age=31536000" : ""}`, gone] : [gone];
+  });
 }
 
 const defaultHeaders = {
@@ -95,7 +111,32 @@ export function createWebHandler({
   fetch: apiFetch,
   basePath = process.env.RESLOPE_BASE_PATH ?? "",
   publicUrl = process.env.RESLOPE_PUBLIC_URL,
+  workspace,
 }: WebOptions = {}) {
+  const sites = siteConfig(process.env);
+  const serveSite = sites && siteHandler(sites, process.env.RESLOPE_INTERNAL_TOKEN ?? "",
+    process.env.RESLOPE_INTERNAL_URL || "http://api:4302");
+  const ownOptions = { apiBaseUrl, fetch: apiFetch, basePath };
+  /** One handler for each workspace, made when somebody first comes. Each has its own public address. */
+  const workspaces = recent<ReturnType<typeof createWebHandler>>(500);
+  async function atWorkspace(host: string, request: WebRequest): Promise<Response> {
+    const refused = (status: number, text: string) => new Response(request.method === "HEAD" ? null : text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+    let found;
+    try { found = await serveSite!.workspace(host, request.signal); } catch { return refused(503, "Try again in a moment."); }
+    if (!found) return refused(404, "There is no workspace at this address.");
+    if (!found.open) return refused(403, "This workspace is suspended.");
+    let serve = workspaces.get(host);
+    if (!serve) workspaces.set(host, serve = createWebHandler({ ...ownOptions, publicUrl: `https://${host}${basePath}`, workspace: host }), 1);
+    return serve(request);
+  }
+  if (sites) {
+    const send = apiFetch ?? fetch;
+    apiFetch = (input, options) => {
+      const headers = new Headers(options?.headers ?? (input instanceof Request ? input.headers : undefined));
+      headers.set("Host", workspace ?? sites.app);
+      return send(input, { ...options, headers, redirect: "manual" });
+    };
+  }
   const apiBaseUrlValue = readWebApiBaseUrl(apiBaseUrl);
   const apiClient = createArtifactClient({ baseUrl: apiBaseUrlValue, fetch: apiFetch });
   // Keep only public appearance for shortcuts and for errors during an API outage.
@@ -132,6 +173,11 @@ export function createWebHandler({
   const handler = createStaticHandler(routes(createPageLoader({ readLaunch, apiClient, basePath, publicBase, requestLocale })), { basename });
 
   return async function serve(request: WebRequest) {
+    if (sites && !workspace) {
+      const early = hostGate(sites, request.headers.host ?? "", request.url, request.method);
+      if (early) return early.status === 404 && serveSite ? serveSite(request) : early;
+      if (classifyHost(sites, request.headers.host ?? "") === "workspace") return atWorkspace(hostnameOf(request.headers.host ?? "")!, request);
+    }
     const head = request.method === "HEAD";
     const responseHeaders = new Headers(defaultHeaders);
     const origin = publicOrigin(request);
@@ -162,7 +208,7 @@ export function createWebHandler({
 
       const localPath = path.slice(basePath.length);
       if (isCardImagePath(localPath)) {
-        return await relayCardImage(apiBaseUrlValue, localPath, request, responseHeaders, secure, origin + basePath);
+        return await relayCardImage(apiBaseUrlValue, localPath, request, responseHeaders, secure, origin + basePath, apiFetch);
       }
       if (localPath === assetPrefix + "THIRD-PARTY.txt") {
         const body = await readFile(new URL("THIRD-PARTY.txt", clientDir));
@@ -223,8 +269,9 @@ export function createWebHandler({
 
       const routeId = matchRoutes(handler.dataRoutes, path, basename)?.at(-1)?.route.id;
       const approvalPage = routeId === "authorize" || routeId === "activate";
-      responseHeaders.set("X-Frame-Options", approvalPage ? "DENY" : "SAMEORIGIN");
-      responseHeaders.set("Content-Security-Policy", approvalPage ? "frame-ancestors 'none'" : "frame-ancestors 'self'");
+      // Nothing may frame the app: a site on a sibling host could otherwise lay its own page over a signed-in one.
+      responseHeaders.set("X-Frame-Options", "DENY");
+      responseHeaders.set("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
       if (approvalPage) responseHeaders.set("Referrer-Policy", "same-origin");
       const noIndex = !indexingEnabled || routeId === "launch" || approvalPage || routeId === "account" || routeId === "inbox" || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
       const robots = noIndex ? "noindex, nofollow" : undefined;
@@ -245,7 +292,9 @@ export function createWebHandler({
       headers.set("x-forwarded-proto", secure ? "https" : "http");
       if (artifactOpening) headers.set(READER_NAVIGATION_HEADER, "1");
       if (routeId === "share" && (head || routeData)) headers.set("sec-purpose", "prefetch");
-      const context = await handler.query(new Request(url, { headers, signal }));
+      const pageRequest = new Request(url, { headers, signal });
+      if (secure) for (const line of migrateLocale(pageRequest)) responseHeaders.append("Set-Cookie", line);
+      const context = await handler.query(pageRequest);
       responseHeaders.set("Vary", "Accept, Accept-Language, Cookie");
       if (context instanceof Response) {
         for (const [name, value] of context.headers) responseHeaders.set(name, value);
@@ -254,7 +303,7 @@ export function createWebHandler({
 
       const pageId = context.matches[0].route.id;
       const cookie = context.loaderHeaders[pageId]?.get("set-cookie");
-      if (cookie) responseHeaders.set("Set-Cookie", cookie);
+      if (cookie) responseHeaders.append("Set-Cookie", cookie);
       const page = context.loaderData[pageId] as ShellPage;
       if (routeId === "artifact") page.appConnected = requestCookies({ headers }).get("reslope_app") === "1";
       if (page.instance) remember(page.instance);
@@ -267,14 +316,7 @@ export function createWebHandler({
       }
       responseHeaders.set("Content-Language", page.locale);
       if (page.page === "share") {
-        if (page.share.kind === "read") {
-          responseHeaders.delete("X-Frame-Options");
-          responseHeaders.delete("Content-Security-Policy");
-        } else if (page.share.kind === "login" || page.share.kind === "passcode" || page.share.kind === "invitation" || page.share.kind === "forbidden") {
-          responseHeaders.set("X-Frame-Options", "DENY");
-          responseHeaders.set("Content-Security-Policy", "frame-ancestors 'none'");
-          if (page.share.kind === "passcode") responseHeaders.set("Referrer-Policy", "same-origin");
-        }
+        if (page.share.kind === "passcode") responseHeaders.set("Referrer-Policy", "same-origin");
       }
       if (context.statusCode >= 400) page.errorStatus = context.statusCode;
       page.robots = robots ?? (context.statusCode >= 400 || page.page === "administration" ? "noindex" : undefined);
@@ -283,6 +325,9 @@ export function createWebHandler({
         return send(context.statusCode, SHELL_MEDIA_TYPE, JSON.stringify(page));
       }
 
+      // Without an answer the page asks for the token itself before its first write.
+      const csrf = headers.has("cookie") ? await apiClient.csrfToken({ signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        credential: { cookie: headers.get("cookie")!, protocol: secure ? "https" : "http" } }).catch(() => undefined) : null;
       const router = createStaticRouter(handler.dataRoutes, context);
       const state: DocumentState = {
         basename,
@@ -292,6 +337,7 @@ export function createWebHandler({
         fonts: (entry.assets ?? []).filter(file => /\/InterVariable-[\w-]+\.woff2$/.test(file) && !file.includes("Italic"))
           .map(file => basePath + assetPrefix + file),
         hydration: { loaderData: context.loaderData },
+        guard: guardWritesScript(basePath, csrf),
       };
       const markup = renderToString(
         <DocumentContext.Provider value={state}>

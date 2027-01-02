@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { recordSiteOpen } from "@/lib/db-shares";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { configureLogin, operator, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
 
@@ -231,7 +231,7 @@ it("checks sign-in, origin, admin scope and the guest owner's limits", async () 
   const path = "artifacts/" + slug, token = await personalToken(id);
   const errors = [
     await call({}, "GET", scopes, undefined, 401),
-    await call({ cookie: headers.cookie }, "POST", move, { slugs: [slug], folderId: null }, 403),
+    await call({ cookie: headers.cookie }, "POST", move, { slugs: [slug], folderId: null }, 401),
     await call(token, "GET", "admin/" + path + "/main-sharing", undefined, 403),
     await call(operator, "GET", "admin/" + path + "/main-sharing", undefined, 400),
     await call(headers, "POST", scopes, { enabled: true }, 400),

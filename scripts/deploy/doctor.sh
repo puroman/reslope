@@ -96,7 +96,24 @@ check_file() {
 }
 
 check_address() {
-  local first reserved path
+  local first reserved path name
+  if [ "${RESLOPE_SITES:-off}" = on ]; then
+    if [ -z "${RESLOPE_DOMAIN:-}" ] || [ "$url" != "https://$RESLOPE_DOMAIN${RESLOPE_BASE_PATH:-}" ]; then
+      error "Sites needs an HTTPS public URL matching RESLOPE_DOMAIN and the mount path."
+    fi
+    if [ -z "${RESLOPE_INTERNAL_TOKEN:-}" ] || [ -z "${RESLOPE_SITES_ASK_TOKEN:-}" ] || [ "${RESLOPE_INTERNAL_TOKEN:-}" = "${RESLOPE_SITES_ASK_TOKEN:-}" ]; then
+      error "Sites needs separate internal and certificate check tokens."
+    fi
+    for name in RESLOPE_INTERNAL_TOKEN RESLOPE_SITES_ASK_TOKEN; do
+      if ! [[ "${!name:-}" =~ ^[A-Za-z0-9._~-]*$ ]]; then error "$name may hold only letters, digits and . _ ~ -, because one of them is part of an address."; fi
+    done
+    "$ROOT/scripts/deploy/sites-config.sh" || error "The proxy configuration for Sites cannot be written."
+    if bundled_caddy; then ok "sites: on, with certificates from the bundled Caddy"
+    else info "sites: on. Your own proxy must send every host name of a site to the gateway with its Host header, and hold the certificates."; fi
+    if [ -z "${RESLOPE_SITES_PREVIEW_DOMAIN:-}" ]; then info "site previews: off. RESLOPE_SITES_PREVIEW_DOMAIN turns them on."; fi
+  elif [ "${RESLOPE_SITES:-off}" != off ]; then
+    error "RESLOPE_SITES must be on or off."
+  fi
   if [ -z "$url" ]; then
     caution "RESLOPE_PUBLIC_URL is not set. Behind a proxy, sign-in, the origin check and the addresses given to agents then depend on the Host header of each request."
   elif ! [[ "$url" =~ ^https?://[^/[:space:]?#@]+(/[a-zA-Z0-9_-]+)*$ ]]; then

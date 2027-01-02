@@ -10,7 +10,7 @@ import * as access from "@/lib/rbac-access";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
 import { createSite } from "@/lib/sites";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { operator, origin, personalToken, publication, request, route, signIn, workspace, type Credentials } from "./fixtures/administration";
 
 workspace("console");

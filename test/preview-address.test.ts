@@ -7,7 +7,7 @@ import { runNextPackageJob } from "@/lib/package-jobs";
 import { __setAnalyticsSinkForTests } from "@/lib/product-analytics";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { FRAME_MESSAGES } from "@reslope/contracts/preview-canvas";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { createArtifactClient } from "../packages/client/src/index";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, base, callback, moveTo } from "./fixtures/oauth-app";

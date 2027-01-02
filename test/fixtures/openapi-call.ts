@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import { sha256hex } from "@/lib/crypto";
 import { insertOauthTokens } from "@/lib/db-accounts";
 import { createId } from "@/lib/metadata-model";
-import { routes } from "../../apps/api/src/http/listener";
+import { routes } from "./page-routes";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../../scripts/migration/openapi.mjs";
 import { bearer, home, type Member } from "./agent-account";
@@ -12,6 +12,9 @@ import type { Headers } from "./scoped-tokens";
 
 /** The operations whose success answer a test file has checked. */
 export const covered = new Set<string>();
+
+/** The operations of Sites come from one list, and the tests of Sites call each of them. */
+export const notOfSites = ({ operationId }: { operationId: string }) => !/^sites[A-Z]/.test(operationId);
 
 type Options = { as?: Member; body?: unknown; headers?: Record<string, string>; query?: string; status?: number; sent?: { cookie?: string } };
 

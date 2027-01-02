@@ -1,7 +1,8 @@
 import { errorResponse, json } from "@/lib/api-http";
 import { localPath, appPath } from "@/lib/app-path";
 import { AuthError } from "@/lib/auth";
-import { authChangeCookiePath, AUTH_CHANGE_COOKIE } from "@/lib/auth-change";
+import { authChangeMark } from "@/lib/auth-change";
+import { isSecureRequest } from "@/lib/http";
 import { beginLogin } from "@/lib/oidc";
 import { handleOidcCallback, oidcFailureResponse, redirect } from "@/lib/oidc-callback";
 import { requestBase } from "@/lib/public-base";
@@ -50,7 +51,7 @@ export async function logout(request: Request) {
     await preferences.cancelPendingSilentLogins(request);
     await endSession(request);
     const response = json({ ok: true }, 200);
-    const reset = AUTH_CHANGE_COOKIE + "=; Path=" + authChangeCookiePath() + "; Max-Age=0";
+    const reset = authChangeMark(isSecureRequest(request), "", 0);
     for (const value of [reset, ...clearSessionCookies(request), ...preferences.autoLoginOptOutCookies(request)]) {
       response.headers.append("set-cookie", value);
     }

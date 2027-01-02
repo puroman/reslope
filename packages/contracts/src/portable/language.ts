@@ -2,6 +2,11 @@ export const DEFAULT_LOCALE = "en" as const;
 export const LOCALES = [DEFAULT_LOCALE] as const;
 export type Locale = typeof LOCALES[number];
 export const LOCALE_COOKIE = "reslope_locale", URL_LOCALE_COOKIE = "reslope_locale_url";
+/** Over HTTPS the browser refuses these names from any other host, so a sibling site cannot set them. */
+export const localeCookies = (secure: boolean) => {
+  const prefix = secure ? "__Host-" : "";
+  return { locale: prefix + LOCALE_COOKIE, url: prefix + URL_LOCALE_COOKIE };
+};
 export type Params = Record<string, number | string>;
 export type Translator = (key: string, params?: Params) => string;
 

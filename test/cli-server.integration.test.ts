@@ -22,6 +22,7 @@ import { installCommands } from "../packages/contracts/src/install-commands";
 import { bridgeText } from "../src/lib/comment-bridge/text";
 import { approving, runAdminGuide } from "./cli-admin-guide";
 import { buildCommentPdf } from "./fixtures/comment-pdf";
+import { pageFetch } from "./fixtures/csrf";
 
 describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line against a real server", () => {
   const operator = { token: randomBytes(24).toString("hex") };
@@ -2104,7 +2105,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
   it("a token that only reads", async () => {
     const readerOf = async (account: FeedAccount): Promise<Caller> => {
-      const made = await fetch(server!.base + "/api/v1/me/tokens", { method: "POST", headers: { ...await cookie(account), "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ name: "Reader", access: "read" }) });
+      const made = await pageFetch()(server!.base + "/api/v1/me/tokens", { method: "POST", headers: { ...await cookie(account), "content-type": "application/json", origin: "http://cli.example.test" }, body: JSON.stringify({ name: "Reader", access: "read" }) });
       expect(made.status).toBe(201);
       return made.json();
     };
@@ -2195,9 +2196,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(seen).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining('"forbidden"') });
     expect(await reslope(await readerOf("team"), "access", slug)).toEqual(seen);
     await mine("defaults", "clear", "--yes");
-    // The rest changes only what is kept here, needs a power that such a token cannot have, or adds work that was published without an account.
+    // The rest changes only what is kept here, needs a power or a grant that such a token cannot have, or adds work that was published without an account.
     const all = (await done(reader, "help")).commands.filter((row: { changes: boolean }) => row.changes).map((row: { command: string }) => row.command);
-    expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup) /.test(name))).toEqual(["login", "logout", "pull", "connectors set-key", "connectors approve", "connectors connect", "tokens create", "claim", "mcp"]);
+    expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup|sites|grants|reports) /.test(name))).toEqual(["login", "logout", "pull", "connectors set-key", "connectors approve", "connectors connect", "tokens create", "claim", "mcp"]);
   }, 60_000);
 
   it("login and tokens create --read-only, until a plain login", async () => {

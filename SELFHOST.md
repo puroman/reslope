@@ -344,3 +344,71 @@ See [the benchmarks](docs/BENCHMARKS.md) for the memory each service needs.
 | A large upload returns `413` | If the answer is an HTML page, the proxy refused it. If it is JSON, raise `RESLOPE_MAX_BYTES`. |
 | `/data is not a mounted volume` in the log | Files will be lost with the container. Check `RESLOPE_DATA_PATH`. |
 | An agent cannot connect | See [MCP troubleshooting](docs/MCP.md#troubleshooting). |
+
+### Sites
+
+`RESLOPE_SITES=on` serves chosen artifacts as websites on their own host names.
+[docs/SITES.md](docs/SITES.md) explains how people and agents use it. It is off
+by default, and then nothing in the proxy or the app changes.
+
+1. Set an HTTPS `RESLOPE_PUBLIC_URL`, and `RESLOPE_DOMAIN` to its host name.
+2. Set `RESLOPE_INTERNAL_TOKEN` and `RESLOPE_SITES_ASK_TOKEN` to different values
+   from `openssl rand -hex 32`.
+3. Run `make doctor`, then `make up`. Each start writes the proxy configuration
+   into `deploy/generated`.
+4. Add a domain: `reslope admin domains add --domain example.com`, then set the DNS record
+   it shows and run `reslope admin domains verify example.com`.
+
+| Setting | Use |
+| --- | --- |
+| `RESLOPE_SITES_DEFAULT_DOMAIN` | Gives each site a name below this domain, without a check of ownership. Point `*.` of it at the server. |
+| `RESLOPE_SITES_PREVIEW_DOMAIN` | Private previews of drafts. Needs a wildcard certificate. Empty turns previews off. |
+| `RESLOPE_PUBLIC_SHARE_DOMAIN` | Short public addresses for shared artifacts, on another registrable domain than the app. Point the domain and `*.` of it at the server. It stays off until a wildcard certificate is in use, which needs `RESLOPE_DNS_PROVIDER`. |
+| `RESLOPE_SITES_SAME_SITE` | `deny` keeps sites off the app's registrable domain. `allow` works only on a server with one account, and a stored choice of an administrator wins. |
+| `RESLOPE_SITES_DNS_SERVERS`, `RESLOPE_SITES_ADDRESSES` | The DNS servers that answer the domain checks, and the public addresses of this server, both with commas. Empty uses the server's DNS and the addresses of `RESLOPE_DOMAIN`. |
+| `RESLOPE_SITES_TLS_ADDRESS` | Where the API can read the certificates in use, `caddy:443` by default. |
+| `RESLOPE_SITES_DRAFT_REVISIONS` | How many drafts of one record stay, 100 by default. Published revisions always do. |
+| `RESLOPE_SITES_MEDIA_MAX_BYTES`, `RESLOPE_SITES_MEDIA_RETENTION_DAYS` | The largest picture or document of a site, 20 MiB by default, and after how many days one that nothing uses is removed, 30 by default. |
+| `RESLOPE_PRIVATE_DESTINATIONS` | Host names on your own network that webhooks, imports and plugins may reach, with commas. Every other private address is refused. |
+| `RESLOPE_MANAGEMENT_OIDC_AUDIENCE`, `RESLOPE_MANAGEMENT_OIDC_SCOPE` | Let an agent exchange a token of your OIDC provider for a management credential of the same person. The audience must differ from `RESLOPE_OIDC_CLIENT_ID`. |
+
+Use other registrable domains than the app's for these three domains. Previews
+stay off when theirs is the same as another one.
+
+**Certificates.** The bundled Caddy gets a certificate for a host name of a site at
+its first visit, and asks the API first. Share and preview names need wildcard
+certificates, and a name in `RESLOPE_SITES_PREISSUE` gets its certificate before its DNS points here.
+Both use DNS-01, so build Caddy with the plugin of your DNS provider and set
+`CADDY_IMAGE`, `RESLOPE_DNS_PROVIDER` and `RESLOPE_DNS_API_TOKEN`. Only Caddy
+gets that token. Certificate logs are public, so the name of a staging host is no secret.
+
+**Your own proxy.** Send every host name to the gateway with its `Host` header
+unchanged, and hold the certificates yourself. Without public ports 80 and 443
+the bundled Caddy cannot get certificates. Sites are at the root of their host
+name, also when the app has a `RESLOPE_BASE_PATH`.
+
+**Private port.** The web app and Caddy ask the API on port 4302
+(`RESLOPE_INTERNAL_PORT`, `RESLOPE_INTERNAL_URL`). Never publish it. Across hosts,
+use a private network or TLS. Keep query strings out of proxy logs, because the
+certificate question holds `RESLOPE_SITES_ASK_TOKEN`. After changing a token,
+restart the API, the web app and Caddy.
+
+**Many customers.** `RESLOPE_CLOUD=on` is for a server whose workspaces belong to
+unrelated customers. Nothing else needs it. It then
+requires `RESLOPE_SITES_DEFAULT_DOMAIN` on a registrable domain of its own, never
+allows sites on the domain of the app, and keeps the domains, tokens, records and
+media of each workspace apart.
+
+| Setting | Use |
+| --- | --- |
+| `RESLOPE_CLOUD_DOMAIN` | The app of each workspace is at its name below this domain, such as `acme.example.com`. Register only the callback of `RESLOPE_PUBLIC_URL` with your sign-in provider. |
+| `RESLOPE_ABUSE_CONTACT` | The email address in `GET /api/v1/abuse-reports`, where anybody can report a site. |
+| `RESLOPE_REPUTATION_URL`, `RESLOPE_REPUTATION_KEY` | A service with the protocol of Google Safe Browsing. It is asked before a host name goes online and every hour. A later match becomes a report, and an administrator decides. |
+
+Both domains need wildcard certificates through DNS-01. Add them to the
+[Public Suffix List](https://publicsuffix.org) long before the first customer, so
+browsers keep the customers apart. An agent with the scope `tenants:admin` makes
+and suspends workspaces, sets quotas and reads reports: see `reslope admin workspaces --help`.
+
+The first management credential can be made on the server:
+`docker compose exec api reslope-server grants bootstrap --user you@example.com --out /data/credential`.

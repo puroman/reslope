@@ -17,7 +17,7 @@ export function userCode(bytes: Uint8Array) {
   return letters.join("");
 }
 
-export const tokenSession = ({ id }: { id: string }) => /^(?:oat|pt):/.test(id);
+export const tokenSession = ({ id }: { id: string }) => /^(?:oat|pt|agt):/.test(id);
 export function bearer(header: string | null, prefix = "") {
   if (!header?.startsWith("Bearer ")) return null;
   const value = header.slice(7).trim();

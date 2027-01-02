@@ -20,6 +20,7 @@ export async function relayCardImage(
   responseHeaders: Headers,
   secure: boolean,
   recoveryBase: string,
+  send: typeof fetch = fetch,
 ): Promise<Response> {
   const head = request.method === "HEAD";
   const headers = new Headers({ "accept-encoding": "identity", "x-forwarded-proto": secure ? "https" : "http" });
@@ -29,7 +30,7 @@ export async function relayCardImage(
   }
   let upstream: Response;
   try {
-    upstream = await fetch(apiBaseUrl + localPath, {
+    upstream = await send(apiBaseUrl + localPath, {
       method: head ? "HEAD" : "GET",
       headers,
       redirect: "manual",

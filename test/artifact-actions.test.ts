@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { ReslopeClient } from "../cli/src/client";
 import { run } from "../cli/src/cli";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { isolatePostgres } from "./fixtures/isolated-postgres";
 import { activity } from "@/lib/template-library/starters/activity";
 import { validateCapabilityDeclaration } from "@reslope/contracts/capabilities";
@@ -77,7 +77,7 @@ it("separates callers on HTTP and applies live rules and action removal to old v
   const body = { name: log.name, input: { ...input, minutes: 30 } };
   expect((await request({ ...body, path: "another/record" })).status).toBe(400);
   expect((await request({ ...body, viewerId: alice.userId })).status).toBe(400);
-  expect((await request(body, { ...bob.headers, origin: "https://elsewhere.test" })).status).toBe(403);
+  expect((await request(body, { ...bob.headers, origin: "https://elsewhere.test" })).status).toBe(401);
   expect((await request(body)).status).toBe(200);
   expect((await request(body)).status).toBe(200);
   expect(await alice.ok("action_run", { slug, name: "getProgress" })).toMatchObject({ documents: [{ data: input }] });

@@ -33,7 +33,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     license: !isSsrBuild && { fileName: "licenses.json" },
     outDir: isSsrBuild ? "dist/server" : "dist/client",
     manifest: !isSsrBuild,
-    rolldownOptions: { input: isSsrBuild ? undefined : "src/entry.client.tsx" },
+    rolldownOptions: { input: isSsrBuild ? { "entry.server": "src/entry.server.tsx", "site-worker": "../../packages/sites/src/worker.ts" } : "src/entry.client.tsx" },
   },
-  ssr: { noExternal: ["@reslope/artifact-host", "@reslope/client", "@reslope/contracts", "@reslope/ui"] },
+  ssr: { noExternal: ["@reslope/sites", "@reslope/artifact-host", "@reslope/client", "@reslope/contracts", "@reslope/ui"] },
 }));

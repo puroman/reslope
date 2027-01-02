@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { home, member, separateAccounts, type Member } from "./fixtures/agent-account";
 
 separateAccounts();

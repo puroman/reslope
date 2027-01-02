@@ -4,7 +4,8 @@
     "lib": [
       "dom",
       "dom.iterable",
-      "es2022"
+      "es2022",
+      "es2024.string"
     ],
     "allowJs": false,
     "skipLibCheck": true,

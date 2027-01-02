@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./hosted-sites": "./src/hosted-sites.ts",
+    "./csrf": "./src/csrf.ts",
+    "./site-operations": "./src/site-operations.ts",
+    "./site-plugins": "./src/site-plugins.ts",
+    "./site-records": "./src/site-records.ts",
     "./i18n": "./src/portable/language.ts",
     "./mount-path": "./src/portable/paths.ts",
     "./session-change": "./src/session-change.ts",
@@ -56,6 +61,7 @@
     "./tag-format": "./src/tag-format.ts"
   },
   "dependencies": {
+    "tldts": "7.6.6",
     "zod": "4.6.7"
   }
 }

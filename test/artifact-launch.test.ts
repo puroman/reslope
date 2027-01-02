@@ -4,7 +4,7 @@ import { rbacQuery } from "@/lib/db";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { createSite, replaceSiteContent } from "@/lib/sites";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
 import { personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";

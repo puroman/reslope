@@ -23,7 +23,7 @@ interface Message {
   shareLabel: string | null;
 }
 
-export type NotificationItem = Received & ({ available: false } | { available: true } & Message);
+export type NotificationItem = Received & ({ available: false; /** A message from the server itself, such as about an agent that may publish sites. It has no discussion. */ notice?: string } | { available: true } & Message);
 export type ReadableNotification = Extract<NotificationItem, { available: true }>;
 
 /** Newest first. The cursor is null on the last page. */

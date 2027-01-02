@@ -22,6 +22,7 @@ async function liveCredential(q: RbacQuery, id: string) {
     if (tokens[0]?.expires_at != null && Number(tokens[0].expires_at) <= Date.now()) rejectBearer(true, "expired");
     return tokens;
   }
+  if (id.startsWith("agt:")) return q("SELECT id FROM hosted_sites_grants WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2", [id.slice(4), Date.now()]);
   const oauth = id.startsWith("oat:");
   return q(`SELECT id FROM ${oauth ? "oauth_tokens" : "sessions"}
     WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2 AND absolute_expires_at>$2${oauth ? "" : " AND " + connectionLives}`,
@@ -75,7 +76,7 @@ export async function commitAuthorizedVersion(id: string, version: InsertVersion
   return withPermissionCommit<VersionCommit>(request, id, action, async (q, site, session, viewerEdit) => {
     if (expected && expected !== site.currentVersionId) return "stale";
     await audit.authorizeCommit?.(site, session);
-    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session), keepCapabilities: viewerEdit });
+    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session), credential: session, keepCapabilities: viewerEdit });
     return "applied";
   }, { lockSite: true });
 }
@@ -108,7 +109,7 @@ export async function commitAuthorizedCreation(site: InsertSiteInput, version: I
     if (user !== (site.ownerId ?? null)) throw new EditForbiddenError("Creation identity changed");
     const visibility = await checkFork(q, request, session, audit, site, data);
     const input = { ...site, visibility: audit.privateCreation ? "private" as const : visibility, tenantId, editToken: site.ownerId ? "" : site.editToken };
-    await writePublicationCreation(q, input, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session) }, data?.snapshot);
+    await writePublicationCreation(q, input, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session), credential: session }, data?.snapshot);
     await audit.privateCreation?.(input, version);
   }).catch(translateSlugConflict);
 }

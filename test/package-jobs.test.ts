@@ -27,7 +27,7 @@ import { buildPasscodeCookie, hashPasscode, hashToken } from "@/lib/share";
 import { saveSiteViewerAccess } from "@/lib/sharing/viewer-access";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import { getPublisher } from "@/lib/storage";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { committed, folderFiles, testAudit } from "./helpers";
 
 const origin = "http://localhost";

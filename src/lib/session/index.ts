@@ -55,6 +55,8 @@ async function identify(request: Request, readOnly: boolean) {
     return job.session;
   }
   const access = oauthAccessTokenFromRequest(request), personal = publishTokenFromRequest(request);
+  // Agent tokens open the operations of Sites alone. They are never a session, and never fall back to one.
+  if (/^Bearer\s+rs[gm]_/.test(request.headers.get("authorization") ?? "")) return null;
   // A failed bearer must end the lookup even when a browser cookie would work.
   if (!access && !personal) {
     const { explicit, automatic, lookup } = requestCookies(request);

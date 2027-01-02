@@ -12,7 +12,7 @@ import { dropExpiredPackageJobs, runNextPackageJob } from "@/lib/package-jobs";
 import { takeJob } from "@/lib/packages/jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { getPublisher } from "@/lib/storage";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { bearer, draft, home, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, callback } from "./fixtures/oauth-app";
 

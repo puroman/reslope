@@ -489,8 +489,11 @@ for (const basePath of ["", "/team/artifacts"]) {
 
     const parent = await browser.newPage();
     await parent.setContent(`<iframe src="${api.apiUrl}/v/share-public"></iframe>`);
+    // No other page may frame the app, also not a shared link.
+    await parent.waitForFunction(() => document.readyState === "complete");
     const embedded = await frameOf(await parent.waitForSelector("iframe"));
-    await embedded.waitForSelector("main [data-artifact-version]");
+    assert.equal(await embedded.$("main [data-artifact-version]"), null);
+    assert.match(embedded.url(), /^chrome-error:/);
     await parent.close();
 
     await page.waitForFunction(() => !document.getElementById("web-state"));
@@ -499,7 +502,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await new Promise(resolve => setTimeout(resolve, 400));
     const [directory] = await Promise.all([page.waitForNavigation(), page.click("[data-viewer-return]")]);
     assert.equal(new URL(page.url()).pathname, basePath || "/");
-    assert.equal(directory!.headers()["x-frame-options"], "SAMEORIGIN");
+    assert.equal(directory!.headers()["x-frame-options"], "DENY");
 
     await page.setJavaScriptEnabled(false);
     assert.equal((await page.goto(api.apiUrl + "/v/share-passcode"))!.status(), 200);

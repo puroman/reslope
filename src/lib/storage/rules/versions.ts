@@ -1,6 +1,6 @@
 import { BadRequestError } from "@/lib/errors";
 import type { UploadFile } from "@/lib/types";
-import { thumbnails } from "./assets";
+import { siteMedia, thumbnails } from "./assets";
 import { mapLimit, StorageError, UnsafeObjectPath, type Objects } from "./objects";
 import { DATA_GENERATIONS_DIR, safeRelativePath, sitePrefix, treePrefix, type StoragePathMode } from "./paths";
 
@@ -152,5 +152,6 @@ export class Versions {
     if (this.settings.downloads) await this.io.remove(sitePrefix(site, "downloads"));
     const images = thumbnails(this.io);
     for (const slot of [false, true, "legacy-data"] as const) await images.removeThumbnail(site, slot);
+    await siteMedia(this.io).remove(site);
   }
 }

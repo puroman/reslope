@@ -4,7 +4,7 @@ import { rbacQuery } from "@/lib/db";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
 import { bearer, home, member, separateAccounts, signInEnabled } from "./fixtures/agent-account";
-import { appToken, call, covered } from "./fixtures/openapi-call";
+import { appToken, call, covered, notOfSites } from "./fixtures/openapi-call";
 import { schemaProblems } from "./fixtures/openapi-schema";
 import { app, send, token, type Headers } from "./fixtures/scoped-tokens";
 
@@ -125,7 +125,7 @@ const outside = /^\/api\/connectors\//;
 const operations = Object.entries(document.paths as Record<string, Record<string, Operation>>)
   .filter(([path]) => rest.test(path) && !path.startsWith("/api/v1/admin/") && !path.startsWith("/api/v1/authorization/") && !path.includes("/comments/"))
   .flatMap(([path, row]) => Object.entries(row).filter(([method]) => method !== "parameters")
-    .map(([method, operation]) => ({ method: method.toUpperCase(), path, ...operation })));
+    .map(([method, operation]) => ({ method: method.toUpperCase(), path, ...operation }))).filter(notOfSites);
 
 it("has sent a request for every one of these operations", () => {
   // openapi-answers.test.ts sends the requests for the main link, invitations and visits, with the rest of sharing.

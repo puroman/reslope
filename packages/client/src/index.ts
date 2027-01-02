@@ -247,6 +247,12 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       } };
     },
 
+    /** The token that every write signed with these cookies needs, or null for a visitor without any. */
+    async csrfToken(options: BrowserRequestOptions = {}): Promise<string | null> {
+      const data = await read("api/v1/auth/csrf", "Unable to load the page's token", protectedRead(options));
+      return typeof data?.token === "string" ? data.token : null;
+    },
+
     async notificationTarget(id: string, options: BrowserRequestOptions = {}): Promise<BrowserNotificationTarget> {
       const data = await read("api/v1/notifications/" + encodeURIComponent(id), "Unable to load the notification", protectedRead(options));
       const scope = commentScopeSchema.safeParse(data?.scope);

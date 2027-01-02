@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{ page.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/blog.css">
+{{ seo }}
+</head>
+<body>
+{% render "templates/top.html" %}
+<main>
+<h1>{{ record.title }}</h1>
+<time datetime="{{ record.publishedAt }}">{{ record.publishedAt | date: "%-d %B %Y" }}{% if record.author %} · {{ record.author }}{% endif %}</time>
+{{ record.image | picture: "(max-width: 44rem) 100vw, 44rem", "eager" }}
+{{ record.body | markdown }}
+</main>
+</body>
+</html>

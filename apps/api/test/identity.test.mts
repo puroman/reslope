@@ -8,6 +8,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { disposableDatabase, startApi } from "./fixture.mts";
+import { pageFetch } from "./page-fetch.mts";
 import { feedAccounts, startFeedOidcFixture } from "./feed-fixture.mts";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -64,7 +65,7 @@ test("standalone identity preserves browser, device and audience-bound PKCE sess
     RESLOPE_OIDC_CLIENT_ID: oidc.clientId,
     RESLOPE_OIDC_CLIENT_SECRET: oidc.clientSecret,
   });
-  const request = (path: string, init: RequestInit = {}) => fetch(api.base + path, {
+  const request = (path: string, init: RequestInit = {}) => pageFetch(mount)(api.base + path, {
     ...init, redirect: "manual", headers: { "x-forwarded-proto": "https", ...init.headers },
   });
   const submit = (path: string, body: any, headers = {}) => request(path, {
@@ -273,7 +274,7 @@ test("standalone identity preserves browser, device and audience-bound PKCE sess
     assert.deepEqual(await json(result, 200), { ok: true });
     const cookies = result.headers.getSetCookie();
     assert.ok(cookies.some(value => value.startsWith("__Host-reslope_session=;") && value.includes("Max-Age=0")));
-    assert.ok(cookies.some(value => value.startsWith("reslope_auth_change=;") && value.includes(`Path=${mount}`)));
+    assert.ok(cookies.some(value => value.startsWith("__Host-reslope_auth_change=;") && value.includes("Path=/;")));
     assert.equal((await whoami({ cookie: session })).user, null);
   });
   assert.deepEqual(await api.stop(), [0, null], api.log());

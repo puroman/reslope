@@ -29,7 +29,7 @@ const target = ({ id, messageId }: ReadableNotification) => `/notifications/${en
 /** A list of messages, newest first, and the open one beside it. On a phone the open one takes the place of the list, and Back returns to it. */
 function Mail({ show, setShow }: { show: Show; setShow: (show: Show) => void }) {
   const { t } = useUi(), { notifications, account: { user } } = useShell(), me = user?.displayName ?? undefined, phone = usePhone();
-  const { items, busy, failed, loaded, markRead, markAllRead, more } = useInbox(show, notifications.unread);
+  const { items, notices, busy, failed, loaded, markRead, markAllRead, more } = useInbox(show, notifications.unread);
   const { hash } = useLocation(), navigate = useNavigate(), remember = useNextRow("[data-inbox-list]", "[data-message]", busy);
   const list = useRef<HTMLDivElement>(null), pane = useRef<HTMLDivElement>(null);
   const chosen = items.find(({ id }) => id === decodeURIComponent(hash.slice(1))), current = chosen ?? (phone ? undefined : items[0]);
@@ -84,6 +84,7 @@ function Mail({ show, setShow }: { show: Show; setShow: (show: Show) => void }) 
     <div className="@container flex min-h-0 flex-1">
       {lists && <div ref={list} data-inbox-list tabIndex={-1} aria-busy={busy} className={cn("grid min-w-0 content-start gap-4 overflow-auto px-2 py-3 outline-none", phone ? "flex-1" : "w-84 flex-none border-e border-border max-lg:w-72", shown && "@max-[68rem]:hidden" /* the message and its artifact need the room */)}>
         {failed && <Banner again={failed.again}>{t(failed.text)}</Banner>}
+        {notices.map(({ id, text }) => <Banner key={id} actions={<Button variant="ghost" size="sm" onClick={() => markRead(id)}>{t("Mark as read")}</Button>}>{text}</Banner>)}
         {!loaded && busy && <Waiting picture className="grid gap-12 px-3 pt-2" />}
         {items.length > 0 && <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-0.5 p-0">
           {items.map(item => <InboxRow key={item.id} item={item} me={me} current={item === current} open={() => go(item.id)} />)}

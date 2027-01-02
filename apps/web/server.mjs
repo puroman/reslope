@@ -7,7 +7,7 @@ export function startWebServer(options) {
     port: Number(process.env.PORT ?? "4300"),
     development: false,
     idleTimeout: 30, // Allow the card-image upstream timeout to respond first.
-    routes: staticAssetRoutes(options?.basePath),
+    routes: process.env.RESLOPE_SITES === "on" ? {} : staticAssetRoutes(options?.basePath),
     fetch(request) {
       const url = new URL(request.url);
       return serve({

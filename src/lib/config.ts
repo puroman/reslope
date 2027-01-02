@@ -1,6 +1,8 @@
 import { instanceLook } from "@reslope/contracts/instance-look";
 import tokens from "./server-tokens.generated.json" with { type: "json" };
+import { siteConfig } from "@reslope/contracts/hosted-sites";
 import path from "node:path";
+import { workspaceHost } from "./workspace-host";
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { DEFAULT_RETRIEVAL_BUDGETS } from "@reslope/contracts/retrieval";
 import { DEFAULT_INLINE_BODY_MAX_BYTES, DEFAULT_UPLOAD_LIMITS } from "@reslope/contracts/upload-contract";
@@ -44,6 +46,11 @@ export const limits = {
   get archiveReader() { return raw("ARCHIVE_READER") || "dist-archive/reader"; },
   get archiveMaxBytes() { return positive("ARCHIVE_MAX_BYTES", 100 * 1024 ** 2); },
   get maxBytes() { return positive("MAX_BYTES", DEFAULT_UPLOAD_LIMITS.maxBytes); },
+  get siteMediaBytes() { return positive("SITES_MEDIA_MAX_BYTES", 20 * 1024 ** 2, 1, true); },
+  /** How long an object stays that nothing names any more. */
+  get siteMediaDays() { return positive("SITES_MEDIA_RETENTION_DAYS", 30, 1, true); },
+  /** How many drafts of one record stay. Published revisions always do. */
+  get siteDrafts() { return positive("SITES_DRAFT_REVISIONS", 100, 1, true); },
   get maxFiles() { return positive("MAX_FILES", DEFAULT_UPLOAD_LIMITS.maxFiles); },
   get maxFileBytes() { return positive("MAX_FILE_BYTES", DEFAULT_UPLOAD_LIMITS.maxFileBytes); },
   get inlineUploadMaxBytes() { return positive("INLINE_UPLOAD_MAX_BYTES", DEFAULT_INLINE_BODY_MAX_BYTES); },
@@ -81,6 +88,26 @@ function readLook(color: string, theme: string, mark: string) {
 }
 let look: ReturnType<typeof readLook> | undefined;
 export const config = {
+  get internalPort() { return positive("INTERNAL_PORT", 4302); },
+  get internalToken() { return text("INTERNAL_TOKEN"); },
+  get sitesAskToken() { return text("SITES_ASK_TOKEN"); },
+  /** What the sign-in provider puts into a token that may be exchanged for a management credential. Never the client id of the sign-in itself. */
+  get managementOidc() {
+    const audience = text("MANAGEMENT_OIDC_AUDIENCE");
+    return audience && audience !== text("OIDC_CLIENT_ID") ? { issuer: url("OIDC_ISSUER"), audience, scope: text("MANAGEMENT_OIDC_SCOPE") || "reslope:management" } : null;
+  },
+  /** The DNS servers that answer for the domains of sites. Empty for those of the machine. */
+  get siteDnsServers() { return csv("SITES_DNS_SERVERS"); },
+  /** The public addresses or names of this server. Empty for the address of the app. */
+  get siteAddresses() { return csv("SITES_ADDRESSES"); },
+  /** Where the web server with the certificates listens, as the API reaches it. */
+  get siteTlsAddress() { return text("SITES_TLS_ADDRESS") || "caddy:443"; },
+  /** `internal` for a test without public certificates. */
+  get siteTls() { return lower("SITES_TLS") || "acme"; },
+  get cloud() { return lower("CLOUD") === "on"; },
+  get hostedSites() { return siteConfig(process.env); },
+  /** Host names on a private network that webhooks, imports and plugins may reach. Reslope Cloud has none. */
+  get privateDestinations(): ReadonlySet<string> { return new Set(this.cloud ? [] : text("PRIVATE_DESTINATIONS").toLowerCase().split(",").map(host => host.trim()).filter(Boolean)); },
   get localMode() { return local; },
   get createPolicy() { return defaults.createPolicy; },
   get anonymousSites() { return defaults.anonymousSites; },
@@ -192,7 +219,12 @@ export const config = {
   get convertTimeoutMs() { return positive("CONVERT_TIMEOUT_MS", 60000); },
   get convertConcurrency() { return positive("CONVERT_CONCURRENCY", 2); },
   get basePath() { return text("BASE_PATH"); },
-  get publicUrl() { return url("PUBLIC_URL"); },
+  /** The address of the app for this request. On Reslope Cloud each workspace has its own. */
+  get publicUrl(): string { const workspace = workspaceHost(); return workspace ? workspace.origin + this.basePath : this.mainUrl; },
+  get mainUrl() { return url("PUBLIC_URL"); },
+  get abuseContact() { return text("ABUSE_CONTACT"); },
+  /** A service with the protocol of Google Safe Browsing, for the host names of sites on Reslope Cloud. */
+  get reputation() { return { url: text("REPUTATION_URL"), key: text("REPUTATION_KEY") }; },
   get apiBaseUrl() { return url("API_BASE_URL"); },
   get indexingEnabled() { return lower("INDEXING") !== "off"; },
   get hsts() { return lower("HSTS") === "off" ? null : text("HSTS") || "max-age=31536000"; },

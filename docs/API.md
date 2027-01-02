@@ -122,6 +122,17 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 - The passcode form and the consent page in the browser say it on the page.
 - Servers up to 0.3.9 send `Retry-After` only for connector runs. Wait a minute there.
 
+## Writes with a session cookie
+
+A program sends a token in `Authorization` and needs nothing from this section. A page that signs its requests with the session cookie has to prove two things with every `POST`, `PUT`, `PATCH` and `DELETE`:
+
+- `Origin` is exactly the address of the server. Otherwise the answer is `401` with the code `cross_site`.
+- The header `Reslope-CSRF` has the token of this session. A form can send it in the field `csrf_token`. Otherwise the answer is `403` with the code `csrf_token_required`, and nothing was changed. Ask for a new token and send the request once more.
+
+`GET /api/v1/auth/csrf` answers `{ "token": "…" }` to the server's own pages, and `GET /api/v1/auth/me` has the same value in `csrfToken`. It belongs to the cookie and changes only with it. Without a cookie it is `null` and is not needed.
+
+The session that an app opens with `POST /api/v1/auth/app-session` works without the token, because no browser holds its cookie. The command line works without an account by its anonymous cookie alone: without the token this takes a request that has no account and no `Sec-Fetch-Site`, which browsers send. The exact `Origin` is needed in both cases.
+
 ## Public addresses
 
 ### Server and sign-in
@@ -130,6 +141,7 @@ A request that a limit refuses gets `429`. `Retry-After` is the number of second
 | --- | --- |
 | `GET /api/v1/instance` | Name, appearance, sign-in options, release, features and the API versions this server speaks |
 | `GET /api/v1/auth/me` | Who you are, which personal token you sent, and the limits for uploads and data |
+| `GET /api/v1/auth/csrf` | [The token for a write that is signed with a cookie](#writes-with-a-session-cookie) |
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
@@ -316,6 +328,137 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/authorization/resources` | What you can manage |
 | `GET /api/v1/authorization/roles` | Roles you can give |
 | `GET /api/v1/authorization/subjects` | Who can get a role |
+
+### [Sites](SITES.md)
+
+Each address is also an operation of the MCP tools `reslope_sites_read` and `reslope_sites_write`, and a command of the CLI. All three take the same fields and need the same rights.
+They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
+
+<!-- sites:start -->
+| Address | What it does | Who |
+| --- | --- | --- |
+| `POST /api/v1/auth/management-credential` | Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account. | no account |
+| `DELETE /api/v1/auth/management-credential` | End the management credential that sends this request. | management credential |
+| `POST /api/v1/me/agent-grants` | Give an agent a restricted token for listed artifacts, host names and scopes. The secret is shown once. | management credential |
+| `GET /api/v1/me/agent-grants` | List your agent grants and what each one may do. | management credential |
+| `PATCH /api/v1/me/agent-grants/<grantId>` | Change the scopes, artifacts, host names, limits or end of a grant. It counts from the next request. | management credential |
+| `DELETE /api/v1/me/agent-grants/<grantId>` | End a grant at once. Its scheduled publications are cancelled and its previews stop. Published content stays. | management credential |
+| `POST /api/v1/me/agent-grants/<grantId>/revoke-and-recover` | End a grant and take back what it published. Without apply it only lists the changes and the conflicts. | management credential |
+| `PUT /api/v1/me/connections/<connectionId>/agent-grant` | Give the same rights to an app that is already connected, such as an MCP client. It keeps its own token. | management credential |
+| `GET /api/v1/admin/agent-grants` | List the agent grants of every account on this server. | server administrator |
+| `DELETE /api/v1/admin/agent-grants/<grantId>` | End anybody's agent grant as a safety action. | server administrator |
+| `GET /api/v1/me/sites/audit` | Read what was changed on your sites, by whom and with which credential, including refused attempts. | management credential |
+| `GET /api/v1/artifacts/<slug>/site-policy` | Show whether publications of this site need a second approval. | `sites:write`, `sites:publish`, `sites:review`, management credential |
+| `PUT /api/v1/artifacts/<slug>/site-policy` | Turn the second approval for publications of this site on or off. | management credential |
+| `GET /api/v1/admin/sites-policy` | Show the policy of this server for sites: same-site host names and the default for second approvals. | `domains:admin`, server administrator |
+| `PUT /api/v1/admin/sites-policy` | Change the policy of this server for sites. Each loosened rule comes back as a warning. | `domains:admin` with `configurePolicy`, server administrator |
+| `POST /api/v1/admin/domains` | Add a domain or a pattern such as *.sites.example.com to the pool. The answer holds the DNS record that proves control. | `domains:admin`, server administrator |
+| `GET /api/v1/admin/domains` | List the domains of the pool with their DNS record, their state and their host names. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/<domain>/verify` | Look the DNS record up now and trust the domain if it is there. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/<domain>/suspend` | Stop trusting a domain at once. Each of its host names goes offline. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/<domain>/restore` | Trust a suspended domain again after a successful DNS check. One that a person suspended never comes back by itself. Its host names return to their earlier state. | `domains:admin`, server administrator |
+| `DELETE /api/v1/admin/domains/<domain>` | Remove a domain from the pool. Each of its host names goes offline and is unbound. Only an administrator of the server removes a suspended one. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/hostnames/<hostname>/unlock-reuse` | Let a host name that served another artifact be bound to this one, once, within 24 hours. | `domains:admin` with `unlockHostnameReuse`, server administrator |
+| `GET /api/v1/admin/certificates/<hostname>` | Show the certificate that this server presents for a host name, before or after its DNS moves. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/certificates/<hostname>` | Ask the web server in front for the certificate of a bound host name now, before its first visitor. | `domains:admin`, server administrator |
+| `GET /api/v1/admin/workspaces` | List the workspaces of Reslope Cloud with their address, their use and their quotas. | `tenants:admin`, server administrator |
+| `GET /api/v1/admin/workspaces/<workspace>` | Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas. | `tenants:admin`, `domains:admin`, server administrator |
+| `POST /api/v1/admin/workspaces` | Make a workspace on Reslope Cloud with its own address and its first administrator. | `tenants:admin`, server administrator |
+| `PATCH /api/v1/admin/workspaces/<workspace>` | Rename a workspace of Reslope Cloud or change its quotas. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/workspaces/<workspace>/suspend` | Close a workspace at once. Its app, its artifacts and all its sites stop from the next request. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/workspaces/<workspace>/restore` | Open a suspended workspace again. Its sites serve what they served before. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/sites/<slug>/suspend` | Take one artifact of any workspace down at once, with each of its host names and shares. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/sites/<slug>/restore` | Put an artifact back that was taken down. | `tenants:admin`, server administrator |
+| `GET /api/v1/admin/cloud-policy` | Show the quotas that every workspace starts with, and whether new sites wait for a review. | `tenants:admin`, server administrator |
+| `PUT /api/v1/admin/cloud-policy` | Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review. | `tenants:admin`, server administrator |
+| `GET /api/v1/admin/site-reviews` | List the new sites that wait for the review of this server. Answer with review_decide. | `tenants:admin`, server administrator |
+| `GET /api/v1/abuse-reports` | Show where anybody can report abuse of a site on this server. | no account |
+| `POST /api/v1/abuse-reports` | Report phishing, malware or other abuse of a site on this server. Nobody needs an account for it. | no account |
+| `GET /api/v1/admin/abuse-reports` | List the reports of abuse, the open ones first. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/abuse-reports/<report>/close` | Close a report of abuse with what was decided. Suspend the site or its workspace with site_suspend or workspace_suspend. | `tenants:admin`, server administrator |
+| `GET /api/v1/admin/sites-plugins` | List the plugins of this server with what each may do and which sites use it. | `plugins:admin`, server administrator |
+| `GET /api/v1/admin/sites-plugins/<plugin>` | Show one plugin with its settings and its code. | `plugins:admin`, server administrator |
+| `POST /api/v1/admin/sites-plugins` | Install a plugin or a new version of it from one JavaScript file. It does nothing until it is enabled. A new version that asks for more is switched off again. | `plugins:admin`, server administrator |
+| `POST /api/v1/admin/sites-plugins/<plugin>/enable` | Let sites use a plugin, and allow exactly what it asks for. | `plugins:admin`, server administrator |
+| `POST /api/v1/admin/sites-plugins/<plugin>/disable` | Switch a plugin off on every site at once. Its settings stay. | `plugins:admin`, server administrator |
+| `PATCH /api/v1/admin/sites-plugins/<plugin>` | Change settings of a plugin. Null puts one back to its default. | `plugins:admin`, server administrator |
+| `DELETE /api/v1/admin/sites-plugins/<plugin>` | Remove a plugin with its settings. | `plugins:admin`, server administrator |
+| `GET /api/v1/me/sites` | List your sites with their host names, what each serves, and why one is offline. | `sites:write`, `sites:publish`, `sites:bind`, `sites:unsandbox`, `sites:preview`, `sites:review`, management credential |
+| `GET /api/v1/sites/rules-schema` | Read the JSON Schema of reslope.site.json, the file with the rules of a site. | no account |
+| `POST /api/v1/sites` | Create a site from your files, or from a small starter. It is private and has no host name yet. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site` | Show a site: its latest and its official version, who can open it, its rules, collections and host names. | `sites:write`, `sites:publish`, `sites:bind`, `sites:unsandbox`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/files` | List the files of a version. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/file` | Read one file of a version, as text or as base64. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/versions` | Save a new version made of exactly these files. Visitors see it only after you publish it. | `sites:write`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/files` | Save a new version with some files added, replaced or deleted. The others stay as they are. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/validate` | Check the rules of a version, or of your changes to it, without saving anything. | `sites:write`, `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/compare` | Compare a site with the website that it takes the place of: status, type, title, canonical address and content of every address. It asks the web server in front directly, so it works before the DNS moves. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/publish` | Make one exact version the official one. Every host name that is on shows it at once. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/unpublish` | Clear the official version. The site is offline on every host name from the next request. | `sites:publish`, the owner in person |
+| `PUT /api/v1/artifacts/<slug>/site/access` | Open the main link of a site to everybody, or close it. A closed site is offline on every host name. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/history` | List every change that visitors saw: versions, records and who published them. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/rollback` | Go back to an earlier published version, and to the records of that moment if you ask for them. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/records` | List the records of a site with their drafts and what is published. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/records/<collection>/<record>` | Read a record: its latest draft, or the revision that you name. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>` | Write a new record, such as an article. It is a draft until it is published. | `sites:write`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/records/<collection>/<record>` | Save a new draft of a record. Fields that you leave out stay, null removes one, and visitors see no change. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/records/import` | Write up to 200 records at once. Either all of them are saved or none. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/publish` | Show one exact revision to visitors, now or at a time. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/unpublish` | Take a record away from visitors. Its drafts and its history stay. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/archive` | Unpublish a record and put it away. A new draft brings it back. | `sites:publish`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/records/<collection>/<record>` | Delete a record with its history. One that was published before needs sites:publish. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/records/<collection>/<record>/revisions` | List the revisions of a record, newest first. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/restore` | Make a new draft from an earlier revision. Visitors see no change. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/rollback` | Publish an earlier published revision again. It becomes a new revision, and your draft stays. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/schedules` | List the planned publications of a site and what became of them. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/records/<collection>/<record>/schedule` | Cancel the planned publication of a record. | `sites:publish`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/slugs/<collection>/<recordSlug>` | Free an earlier slug of a record, so that another record can have it. Its redirect ends. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/data-copies` | List the collections that moved from artifact data into records, and read the copy that was kept. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/data-copies/<collection>` | Delete the kept copy of a collection that moved into records. | `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/media` | Add a picture or a document to the media store of a site. It is private until published content shows it. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/media` | List the media store of a site. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/media/<media>` | Show one object with its sizes and the published content that shows it. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/media/<media>/content` | Read the file of an object as base64. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/media/<media>` | Change the description of an object that is not published. Not possible while the site needs approvals. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/media/<media>/replace` | Add a new object in place of another. Content that names the old one keeps it until you change it. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/media/<media>` | Delete an object and its file. Published content must not show it any more. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/content` | Read all records and the list of the media store as one JSON document, to copy or keep. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/content` | Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site-reviews/requests` | Ask for the approval of one exact version, or of one exact revision of a record. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site-reviews/requests` | Take back a request for approval that nobody has answered. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site-reviews` | List what waits for an approval, and what was approved or rejected. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, `tenants:admin`, management credential |
+| `GET /api/v1/artifacts/<slug>/site-reviews/compare` | Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, `tenants:admin`, management credential |
+| `POST /api/v1/artifacts/<slug>/site-reviews` | Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review. | `sites:review`, `tenants:admin`, management credential |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/comments` | Comment on a record, on one of its fields or on words in it, or answer a comment. | `sites:write`, `sites:publish`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/comments` | List the comments on the records of a site, each with its answers. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/comments/<comment>` | Close a comment, and name the revision that settled it. Or open it again. | `sites:write`, `sites:publish`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/previews` | Make a private preview of drafts. Its link works once, soon, and ends with your rights. | `sites:preview`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/previews` | List the previews of a site that can still be used. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/previews/<preview>/page` | Read one page of a preview as visitors would get it: its status, its headers and its text. | `sites:preview`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/previews/<preview>` | End a preview at once. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/webhooks` | Send signed messages about a site to an HTTPS address. The secret for the signature is shown once. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/webhooks` | List the webhooks of a site. | `sites:write`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/webhooks/<webhook>` | Change the address or the events of a webhook, or switch it off and on. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/webhooks/<webhook>` | Delete a webhook and its log. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/webhooks/<webhook>/deliveries` | Read what was sent to a webhook and how it answered. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/webhooks/<webhook>/deliveries/<delivery>` | Send one message again. | `sites:write`, the owner in person |
+| `PUT /api/v1/artifacts/<slug>/site/imports/<import>` | Read records from the JSON API of another CMS into a collection, as drafts. This saves where they come from. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/imports` | List the imports of a site and how each one ended last. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/imports/<import>/run` | Import now. What changed becomes a new draft, and nothing is published or deleted. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/imports/<import>` | Forget an import and its key. The records stay. | `sites:write`, the owner in person |
+| `GET /api/v1/me/sites/domains` | List the domains whose host names you can bind. | `sites:bind`, `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/hosts` | Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on. | `sites:bind`, `domains:admin`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/hosts/<hostname>` | Make a host name the main address, or turn it into a staging address and back. | `sites:bind`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/hosts/<hostname>` | Take a host name off the artifact. It can redirect to the main address for a while, which only the owner's credentials can ask for. | `sites:bind`, `domains:admin`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/hosts/<hostname>/enable` | Serve the exact official version on this host name, without the sandbox of the app. | `sites:unsandbox`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/hosts/<hostname>/disable` | Take a host name offline from the next request. It stays bound. | `sites:unsandbox`, `domains:admin`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/public-shares` | List the links that anybody can open, and which of them are open on the share domain. | `sites:unsandbox`, `sites:publish`, `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/public-shares` | Open a public link on the share domain, without the sandbox of the app. Visitors without an account then go there. Comments stay in the app. | `sites:unsandbox`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/public-shares/<share>` | Take a shared page off the share domain. Its link opens the reader of the app again, and its address is never used again. | `sites:unsandbox`, `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/public-links` | Create a link of its own to one exact version, which anybody can open. | `sites:publish`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/public-links/<link>` | Fix a link to another version, or change its mode or its end. Another version takes the link off the share domain. | `sites:publish`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/public-links/<link>` | End a link for good, here and on the share domain. | `sites:publish`, the owner in person |
+<!-- sites:end -->
 
 ### [Running a server](../SELFHOST.md)
 
@@ -1581,6 +1724,8 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 - `GET /api/preview/<slug>`
 - `GET /api/preview/<slug>/`
 - `GET /api/preview/<slug>/<asset>`
+- `GET /api/site-previews/open/<link>`
+- `GET /api/site-previews/<session>/<path>`
 - `GET /api/slack/card/<slug>`
 - `POST /api/slack/events`
 - `GET, POST /api/thumbnail-render/<slug>`

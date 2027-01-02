@@ -9,6 +9,7 @@ import { policy as settings } from "@/lib/settings";
 import * as rules from "@/lib/sharing/main";
 import * as viewers from "@/lib/sharing/viewer-access";
 import { viewerEditSql } from "@/lib/sharing-sql";
+import { mainLinkChanged } from "@/lib/site-publishing";
 import type { Auditor } from "@/lib/token-powers";
 import type { Site, Visibility } from "@/lib/types";
 
@@ -26,6 +27,7 @@ function contextFor(q: RbacQuery, site: Site, by: Auditor | null): rules.MainLin
     now: Date.now(), fallback: fallback(site.tenantId),
     ownerIsGuest: () => isGuestUser(site.ownerId, q),
     assertMayOpen: audience => assertOwnerMayOpen(q, site, audience),
+    opened: (audience, before, origin) => mainLinkChanged(q, site, { before, audience, followed: origin.source !== "manual" }, by?.credential ?? null),
     audit: async (action, detail) => { if (by) await recordRbacAudit(q, site.tenantId, by, action, site.id, detail); },
   };
 }

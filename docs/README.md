@@ -4,6 +4,7 @@
 
 ## Using Reslope
 
+- [Websites on your own host names](SITES.md)
 - [Comments](COMMENTS.md) · [Official versions](OFFICIAL-VERSIONS.md) · [Access and permissions](RBAC.md) · [Artifact data](ARTIFACT-DATA.md) · [Live artifacts](LIVE-ARTIFACTS.md)
 - [`reslope.json`](RESLOPE-JSON.md) · [Slack link previews](SLACK.md) · [Local mode](LOCAL-MODE.md)
 

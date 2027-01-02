@@ -20,7 +20,7 @@ const delegates = new Map([
 // These values carry router state, approved redirects or client-generated reader links.
 // Keep them scoped to the component that owns the destination.
 const navigationValues = {
-  "page-loader.ts": ["authorization.location"],
+  "page-loader.ts": ["authorization.location", "publicAddress"],
   "collection.tsx": ["next"],
   "feed-filters.tsx": ["artifactReferenceHref(slug, status)"],
   "feed-item-actions.tsx": ["href"],

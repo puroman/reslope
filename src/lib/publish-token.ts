@@ -16,5 +16,7 @@ export const personalTokenIdOf = (value: string) => sha256hex((value.startsWith(
 export const createUserCode = () => userCode(randomBytes(8));
 /** Whether a program sends a token of any kind, also one that does not work. A browser sends the password of a proxy in front of the server in the same header, and that names nobody here. */
 export const presentsToken = (request: Request) => /^bearer\b/i.test(request.headers.get("authorization") ?? "");
+/** One that this server can have issued. Only such a token takes the place of a cookie. */
+export const presentsKnownToken = (request: Request) => /^Bearer\s+(?:ahp_|aho_|rsg_|rsm_)/.test(request.headers.get("authorization") ?? "");
 export const publishTokenFromRequest = (request: Request) => bearer(request.headers.get("authorization"), personalPrefix);
 export const oauthAccessTokenFromRequest = (request: Request) => bearer(request.headers.get("authorization"), accessPrefix);

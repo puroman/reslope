@@ -247,7 +247,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
     const cookies = finish.headers.getSetCookie();
     const session = cookies.find(cookie => cookie.startsWith("__Host-reslope_session="));
     assert.match(session!, /; HttpOnly; SameSite=Lax.*; Secure/);
-    assert.ok(cookies.some(cookie => cookie.startsWith("reslope_auth_change=")));
+    assert.ok(cookies.some(cookie => cookie.startsWith("__Host-reslope_auth_change=")));
     assert.equal(oidc.exchanges, 1);
     const authenticated = await request("/api/v1/feed?sort=title", {
       headers: { ...externalScheme, cookie: session!.split(";", 1)[0] },

@@ -6,7 +6,7 @@ import { tailwindEslint } from "./scripts/design/tailwind-lint.mjs";
 import { ownLook } from "./scripts/design/exceptions.mjs";
 
 export default defineConfig([
-  globalIgnores([".data/**", "coverage/**", "playwright-report/**", "public/vendor/**", "apps/mobile/{android,ios}/**", "apps/**/dist/**", "website/**/dist/**"]),
+  globalIgnores([".data/**", "coverage/**", "playwright-report/**", "public/vendor/**", "apps/mobile/{android,ios}/**", "apps/**/dist/**", "website/**/dist/**", "website/dist.site/**"]),
   reactHooks.configs.flat.recommended,
   // Everywhere, so that a new folder is under these rules from its first file.
   sharedEslint(["**/*.{ts,tsx,mts,js,mjs,cjs}"], Object.keys(ownLook)),

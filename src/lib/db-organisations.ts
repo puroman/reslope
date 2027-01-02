@@ -6,6 +6,7 @@ import { recordRbacAudit } from "./rbac-access";
 import type { RbacQuery } from "./rbac-store";
 import { putTenantAdmin } from "./role-bindings";
 import type { Auditor } from "./token-powers";
+import { workspaceSql } from "./workspace-host";
 
 export async function available(slug: string, query = rbacQuery) {
   return !(await query("SELECT 1 FROM tenants WHERE lower(coalesce(slug, id)) = $1", [slug])).length;
@@ -46,7 +47,7 @@ export async function directory(user: string | null) {
         (SELECT count(*) FROM sites WHERE tenant_id=t.id AND deleted_at IS NULL) AS sites
         FROM tenants t ORDER BY t.name, t.id`)
     : await rbacQuery(`SELECT ${fields}, m.role FROM authorization_tenant_members m
-        JOIN tenants t ON m.tenant_id=t.id WHERE m.user_id=$1 ORDER BY t.id`, [user]);
+        JOIN tenants t ON m.tenant_id=t.id WHERE m.user_id=$1${workspaceSql("t.id")} ORDER BY t.id`, [user]);
   return rows.map(({ id, name, slug, disabled_at: disabledAt, role, defaults, sites }) => ({
     id, name, slug, disabledAt, role: role ?? "platform-admin",
     ...(user === null ? { defaultUserCount: Number(defaults), siteCount: Number(sites) } : {}),

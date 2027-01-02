@@ -28,7 +28,9 @@ function loadPostHog(apiKey: string, host: string, basePath: string) {
       advanced_disable_flags: true,
       mask_all_text: true,
       respect_dnt: true,
-      persistence: "localStorage+cookie",
+      // No cookie: PostHog would set one for the whole domain, where other sites can read and replace it.
+      persistence: "localStorage",
+      cross_subdomain_cookie: false,
       before_send: event => scrubEvent(event, origin, basePath),
     });
     return posthog;

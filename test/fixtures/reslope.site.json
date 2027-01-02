@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "site": {
+    "name": "Example",
+    "canonicalHost": "www.example.com",
+    "trailingSlash": "never",
+    "preserveTrailingSlash": ["/app/previews/*"],
+    "language": "en"
+  },
+  "collections": {
+    "posts": {
+      "public": true,
+      "publicFields": ["slug", "title", "description", "body", "image", "publishedAt", "updatedAt", "tags", "seo"],
+      "fields": {
+        "slug":        { "type": "slug", "required": true },
+        "title":       { "type": "string", "maxLength": 120, "required": true },
+        "description": { "type": "string", "maxLength": 200 },
+        "body":        { "type": "markdown", "required": true },
+        "image":       { "type": "asset" },
+        "tags":        { "type": "strings" },
+        "seo":         { "type": "object", "fields": { "title": { "type": "string" }, "noindex": { "type": "boolean" }, "canonical": { "type": "url" } } },
+        "internalNotes": { "type": "string" }
+      }
+    }
+  },
+  "routes": [
+    { "path": "/", "file": "public/index.html" },
+    { "path": "/neon-reaper.html", "file": "public/neon-reaper.html" },
+    { "path": "/blog", "template": "templates/list.html",
+      "collection": "posts", "orderBy": ["publishedAt", "desc"],
+      "pagination": { "pageSize": 20 } },
+    { "path": "/blog/:slug", "template": "templates/article.html",
+      "collection": "posts", "lookup": "slug", "schemaType": "BlogPosting" },
+    { "path": "/blog/tag/:tag", "template": "templates/list.html",
+      "collection": "posts", "filter": { "field": "tags", "op": "array-contains", "value": ":tag" },
+      "orderBy": ["publishedAt", "desc"], "pagination": { "pageSize": 20 } },
+    { "path": "/_assets/*", "dir": "public/_assets", "cache": "immutable" }
+  ],
+  "static": { "root": "public", "index": "index.html" },
+  "redirects": [
+    { "from": "/index.html", "to": "/", "status": 301 }
+  ],
+  "redirectHosts": [],
+  "csp": {
+    "default-src": ["'self'"],
+    "script-src": ["'self'", "https://stats.example.com"],
+    "connect-src": ["'self'", "https://stats.example.com"],
+    "img-src": ["'self'", "data:"],
+    "style-src": ["'self'"]
+  },
+  "inlineStyles": "hashes",
+  "headers": {
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "SAMEORIGIN"
+  },
+  "cache": { "html": 0, "assets": 3600, "feeds": 0 },
+  "seo": {
+    "sitemap": "generated",
+    "robots": "generated",
+    "staticFiles": "error",
+    "rss": [{ "path": "/blog/rss.xml", "collection": "posts", "limit": 20 }]
+  },
+  "indexing": {
+    "default": "index",
+    "noindex": ["/traffic.html", "/blog/tag/*"]
+  },
+  "notFound": { "template": "templates/404.html" },
+  "gone": []
+}

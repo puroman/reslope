@@ -11,7 +11,7 @@ import { mintSession } from "@/lib/session";
 import { getSession, insertPublishToken, listOauthConnections, revokeBrowserSessions, revokeOauthGrant, revokePublishToken } from "@/lib/db-accounts";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { bearer, draft, home, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, callback } from "./fixtures/oauth-app";
 
@@ -248,7 +248,7 @@ const outside: [RegExp, string][] = [
   [/^\/oauth\/|^\/api\/auth\/|^\/v1\/access\/auth\//, "opens or ends a sign-in"],
   [/^\/mcp$/, "agents, which have no window and no account to show"],
   [/^\/api\/slack\/|\/og-image\.png$/, "called by other services, never as a person"],
-  [/^\/api\/(?:icons|preview|thumbnails|thumbnail-render)\//, "loaded by a frame or an image, which cannot send a header"],
+  [/^\/api\/(?:icons|preview|site-previews|thumbnails|thumbnail-render)\//, "loaded by a frame or an image, which cannot send a header"],
   [/^\/api\/connectors\//, "the return from another service in the browser"],
 ];
 
@@ -283,9 +283,9 @@ it("never answers a read with less when the session ends on the way", async () =
   const query = `?q=survey&versionId=${versionId}&version_id=${versionId}`;
   let refused = 0;
   // Without random keys and times.
-  const stable = (text: string) => text.replace(/~v3\.[^/"]+|[\da-f-]{6,}/g, "");
+  const stable = (text: string) => text.replace(/"csrfToken":"[^"]+"/, "").replace(/~v3\.[^/"]+|[\da-f-]{6,}/g, "");
   for (const { method, path } of table) {
-    if (method !== "GET" || !path.startsWith("/api/v1/") || path.endsWith("/events")) continue;
+    if (method !== "GET" || !path.startsWith("/api/v1/") || path.endsWith("/events") || path.endsWith("/auth/csrf")) continue;
     const call = { path: fill(path, items) + (/search|grep|comments/.test(path) ? query : "") };
     const full = await send(call, ada.headers, ada.id);
     for (let n = 1; ; n++) {
@@ -322,6 +322,8 @@ const refusal = ({ status, json, echo }: Answer) => [status, json.code, echo];
 
 it("refuses any bearer token next to a session cookie, and touches neither account", async () => {
   const ada = await withToken(), ben = await person(), both = { ...ada.headers, ...ben.headers };
+  // The key behind the tokens of pages is made at their first use.
+  await send({ path: "auth/csrf" }, ben.headers);
   const before = await dump(), refused = [400, "two_credentials", null], operator = { ...ben.headers, authorization: "Bearer operator" };
   for (const account of [ada.id, ben.id]) for (const call of [post("auth/logout"), post("artifacts", draft), { path: "feed" }]) {
     for (const headers of [both, operator]) expect(refusal(await send(call, headers, account))).toEqual(refused);

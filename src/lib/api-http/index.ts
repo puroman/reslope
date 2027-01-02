@@ -4,6 +4,7 @@ import { RoleRequiredError } from "../sign-in/errors";
 import { limits } from "../config";
 import { AccessChangedError, CommentImageError, CommentQuoteError, QuotaExceededError, SourceChangedError, UploadConflictError } from "../errors";
 import { SKILL_VERSION_HEADER, getSkillVersion } from "../publish-skill";
+import { SiteError } from "../hosted-sites/errors";
 import { withRetryAfter } from "../ratelimit";
 import { PayloadTooLargeError, expectedVersion } from "../requests/limits";
 import { SharingRuleError } from "../sharing/links";
@@ -24,6 +25,7 @@ function details(cause: object) {
   if (cause instanceof UploadConflictError || cause instanceof SourceChangedError) return { code: cause.code, retryable: cause.retryable };
   if (cause instanceof AccessChangedError || cause instanceof CommentImageError || cause instanceof TokenRejectedError) return { code: cause.code };
   if (cause instanceof CommentQuoteError) return { code: cause.code, count: cause.count, places: cause.places };
+  if (cause instanceof SiteError) return { code: cause.code, ...(Object.keys(cause.details).length && { details: cause.details }) };
   if (cause instanceof QuotaExceededError) return { code: cause.code, details: cause.details };
   if (cause instanceof InsufficientScopeError || cause instanceof RoleRequiredError) return { code: cause.code, scope: cause.scope };
   if (cause instanceof SharingRuleError) return { code: cause.code, revision: cause.revision };

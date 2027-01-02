@@ -11,7 +11,7 @@ import { AGENT_LINK, HOST, MODES } from "./src/content.ts";
 /** What GitHub Pages sends: text is compressed, pictures and fonts are already. */
 const FIRST_LOAD = 1024 * 1024, sent = file => /\.(?:html|css|js|svg|txt)$/.test(file) ? gzipSync(readFileSync(file)).length : statSync(file).size;
 /** What people, agents and search engines have links to. An address may join this list and never leave it. */
-const ADDRESSES = ["index.html", "llms.txt", "traffic.html", "social.png", "icon.svg", "inter.woff2", "inter-license.txt", "licenses.txt", "robots.txt", "sitemap.xml", "analytics.js", "CNAME", ".nojekyll"];
+const ADDRESSES = ["index.html", "llms.txt", "traffic.html", "social.png", "icon.svg", "inter.woff2", "inter-license.txt", "licenses.txt", "robots.txt", "sitemap.xml", "analytics.js", "schemas/reslope.site.v1.json", "CNAME", ".nojekyll"];
 const ANCHORS = ["home", "main", "demo", "features", "agents", "start"];
 /** Words that only this screen of the app has. */
 const SCREENS = { library: "All artifacts", apps: "Espresso Dial-In", dashboards: "Sandboxed bridge latency", templates: "Launch slide deck", docs: "Commands, device sign-in" };
