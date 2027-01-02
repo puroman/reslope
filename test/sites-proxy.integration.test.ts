@@ -53,6 +53,7 @@ describe.skipIf(process.env.RESLOPE_DEPLOY_CONTAINERS !== "1")("the proxy in fro
     for (const part of ["scripts/deploy", "deploy"]) cpSync(part, path.join(root, part), { recursive: true });
     writeFileSync(path.join(root, ".env"), SETTINGS);
     writeFileSync(path.join(root, "upstream"), UPSTREAM);
+    writeFileSync(path.join(root, "deploy/extra.caddy"), "other.test, http://other.test {\n\ttls internal\n\tredir https://blog.site.test{uri} 302\n}\n");
     execFileSync(path.join(root, "scripts/deploy/sites-config.sh"), { env: { PATH: process.env.PATH, NODE_ENV: "test" } });
     docker("network", "create", id);
     docker("run", "-d", "--name", names.upstream, "--network", id, "--network-alias", "api", "--network-alias", "web", "-v", `${root}/upstream:/etc/caddy/Caddyfile:ro`, image);
@@ -94,6 +95,10 @@ describe.skipIf(process.env.RESLOPE_DEPLOY_CONTAINERS !== "1")("the proxy in fro
       expect(await ask(host, kind)).toMatchObject({ status: 308, location: "https://app.test/page?x=1" });
     for (const host of ["app.test", "blog.site.test", "abc.shares.test"])
       expect(await ask(host, "http")).toMatchObject({ status: 308, location: `https://${host}/page?x=1` });
+  });
+
+  it("redirects the domains that only this server has", async () => {
+    for (const kind of ["https", "http"] as const) expect(await ask("other.test", kind)).toMatchObject({ status: 302, location: "https://blog.site.test/page?x=1" });
   });
 
   it("gets no certificate for a host that the API does not know, and logs no token", async () => {
