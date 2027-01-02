@@ -1,3 +1,4 @@
+import os
 import subprocess
 import unittest
 from unittest.mock import call, patch
@@ -9,25 +10,36 @@ PR_RUN = dict(event="pull_request", display_title="PR #7 into main",
               head_repository=dict(full_name="puroman/reslope"))
 
 
+MERGE = call("pr", "merge", "7", "--auto", "--merge", "--match-head-commit", "abc")
+
+
+def head(ref, sha="abc", repo="puroman/reslope"):
+    return dict(ref=ref, sha=sha, repo=repo and dict(full_name=repo))
+
+
 class PromotionTests(unittest.TestCase):
     def setUp(self):
-        self.pr = dict(number=7, head=dict(sha="abc"), auto_merge=None)
+        self.pr = dict(number=7, head=head("promote/20270102-061700"), auto_merge=None)
         self.runs = {}
         self.jobs = []
         self.pulls = [self.pr]
         self.ahead = 1
+        self.enterContext(patch.dict(os.environ, GH_REPO="puroman/reslope"))
 
         def api(path, *args):
-            if path.startswith("compare/"):
+            if path == "compare/main...abc?per_page=1":
                 return dict(ahead_by=self.ahead)
             if path.startswith("pulls?"):
                 return self.pulls
+            if path == "git/refs":
+                return dict(ref=args[1].removeprefix("ref="))
             if path == "pulls":
+                self.pr["head"]["ref"] = args[3].removeprefix("head=")
                 return self.pr
             if path == "branches/dev":
                 return dict(commit=dict(sha="abc"))
             if path.startswith("actions/workflows/"):
-                self.assertIn("branch=dev&head_sha=abc", path)
+                self.assertIn(f"branch={promote.quote(self.pr['head']['ref'], safe='')}&head_sha=abc", path)
                 return dict(workflow_runs=self.runs.get(path.split("/")[2].split(".")[0], []))
             if path == "actions/runs/8/jobs":
                 return dict(jobs=self.jobs)
@@ -39,7 +51,7 @@ class PromotionTests(unittest.TestCase):
     def test_no_changes(self):
         self.ahead = 0
         promote.promote()
-        self.assertEqual(self.api.call_count, 1)
+        self.assertEqual(self.api.call_count, 2)
         self.gh.assert_not_called()
 
     def test_create_and_dispatch(self):
@@ -48,11 +60,31 @@ class PromotionTests(unittest.TestCase):
                               dict(PR_RUN,
                                    status="completed", conclusion="action_required")]
         promote.promote()
-        self.assertEqual(self.api.call_args_list[2].args[:5], ("pulls", "-f", "base=main", "-f", "head=dev"))
+        ref, pull = [c.args for c in self.api.call_args_list if c.args[0] in ("git/refs", "pulls")]
+        branch = self.pr["head"]["ref"]
+        self.assertRegex(branch, r"^promote/\d{8}-\d{6}$")
+        self.assertEqual(ref, ("git/refs", "-f", f"ref=refs/heads/{branch}", "-f", "sha=abc"))
+        self.assertEqual(pull[:5], ("pulls", "-f", "base=main", "-f", f"head={branch}"))
         self.assertEqual(self.gh.call_args_list, [
-            call("workflow", "run", name + ".yml", "--ref", "dev")
+            call("workflow", "run", name + ".yml", "--ref", branch)
             for name in ("design", "desktop-postgres", "desktop-mac", "check")
-        ] + [call("pr", "merge", "7", "--auto", "--merge", "--match-head-commit", "abc")])
+        ] + [MERGE])
+
+    def test_never_reuses_dev_forks_or_other_branches(self):
+        self.pulls = [dict(number=n, head=h) for n, h in enumerate((
+            head("dev"), head("hotfix/x"), head("promote/x", repo="contributor/reslope"),
+            head("promote/x", repo=None)))]
+        promote.promote()
+        self.assertIn("git/refs", [c.args[0] for c in self.api.call_args_list])
+        self.assertEqual(self.gh.call_args_list[-1], MERGE)
+
+    def test_dev_moved_past_open_promotion(self):
+        self.pulls = [dict(number=5, head=head("promote/20270102-001700", "old")),
+                      dict(number=6, head=head("promote/manual", "old"))]
+        promote.promote()
+        self.assertEqual(self.gh.call_args_list[-3:], [
+            MERGE, call("pr", "close", "5", "--comment", "Replaced by #7."),
+            call("api", "-X", "DELETE", "repos/puroman/reslope/git/refs/heads/promote/20270102-001700")])
 
     def test_existing_pr(self):
         self.pr["auto_merge"] = dict(merge_method="merge")
@@ -62,6 +94,7 @@ class PromotionTests(unittest.TestCase):
             self.jobs = [dict(name="ci-pass", status="completed", conclusion="failure")]
             promote.promote()
             self.gh.assert_not_called()
+            self.assertNotIn("git/refs", [c.args[0] for c in self.api.call_args_list])
 
     def test_successful_dispatch(self):
         self.runs["check"] = [dict(event="workflow_dispatch", status="completed", conclusion="success", id=8)]
@@ -84,7 +117,13 @@ class PromotionTests(unittest.TestCase):
         self.gh.assert_not_called()
 
     def test_creation_denied(self):
-        self.api.side_effect = [dict(ahead_by=1), [], subprocess.CalledProcessError(1, "gh")]
-        with self.assertRaisesRegex(SystemExit, "::error::Cannot open"):
+        denied = subprocess.CalledProcessError(1, "gh")
+        start = [dict(commit=dict(sha="abc")), dict(ahead_by=1), []]
+        self.api.side_effect = [*start, denied]
+        with self.assertRaisesRegex(SystemExit, "::error::Cannot create promote/"):
             promote.promote()
         self.gh.assert_not_called()
+        self.api.side_effect = [*start, {}, denied]
+        with self.assertRaisesRegex(SystemExit, "::error::Cannot open promote/"):
+            promote.promote()
+        self.assertRegex(self.gh.call_args.args[-1], r"/git/refs/heads/promote/\d{8}-\d{6}$")

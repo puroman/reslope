@@ -1,7 +1,10 @@
 """Run only from main. Never check out dev with the promotion token."""
 import json
 import os
+import re
 import subprocess
+from datetime import datetime, timezone
+from urllib.parse import quote
 
 
 def gh(*args):
@@ -14,8 +17,8 @@ def api(path, *fields):
 
 def covered(workflow, pr):
     # Look up the workflow itself, not an arbitrary check with the same name.
-    sha = pr["head"]["sha"]
-    runs = api(f"actions/workflows/{workflow}.yml/runs?branch=dev&head_sha={sha}&per_page=100")
+    sha, branch = pr["head"]["sha"], quote(pr["head"]["ref"], safe="")
+    runs = api(f"actions/workflows/{workflow}.yml/runs?branch={branch}&head_sha={sha}&per_page=100")
     for run in runs["workflow_runs"]:
         if run["event"] == "pull_request":
             # Metadata-only runs have no gate. The API can omit PR associations.
@@ -38,20 +41,42 @@ def covered(workflow, pr):
     return False
 
 
+def open_promotion(sha):
+    # Merging deletes the head branch, so the head must never be dev itself.
+    branch = datetime.now(timezone.utc).strftime("promote/%Y%m%d-%H%M%S")
+    try:
+        api("git/refs", "-f", f"ref=refs/heads/{branch}", "-f", f"sha={sha}")
+    except subprocess.CalledProcessError:
+        raise SystemExit(f"::error::Cannot create {branch}. GitHub can refuse the workflow token when dev "
+                         "changes workflow files. A maintainer can run: git push origin "
+                         f"{sha}:refs/heads/{branch} and open a PR from it into main.") from None
+    try:
+        return api("pulls", "-f", "base=main", "-f", f"head={branch}",
+                   "-f", "title=Promote dev to main",
+                   "-f", "body=Merge the integration branch after ci-pass succeeds.")
+    except subprocess.CalledProcessError:
+        gh("api", "-X", "DELETE", f"repos/{os.environ['GH_REPO']}/git/refs/heads/{branch}")
+        raise SystemExit(f"::error::Cannot open {branch} into main. Check branch conflicts and "
+                         "whether GitHub Actions may create pull requests.") from None
+
+
+def close_superseded(pulls, current):
+    # Only branches this script named. A maintainer's promote/<name> stays open.
+    for pr in pulls:
+        branch = pr["head"]["ref"]
+        if pr["number"] != current["number"] and re.fullmatch(r"promote/\d{8}-\d{6}", branch):
+            gh("pr", "close", str(pr["number"]), "--comment", f"Replaced by #{current['number']}.")
+            gh("api", "-X", "DELETE", f"repos/{os.environ['GH_REPO']}/git/refs/heads/{branch}")
+
+
 def promote():
-    if not api("compare/main...dev?per_page=1")["ahead_by"]:
+    sha = api("branches/dev")["commit"]["sha"]
+    if not api(f"compare/main...{sha}?per_page=1")["ahead_by"]:
         return
-    pulls = api("pulls?state=open&base=main&head=puroman:dev")
-    if pulls:
-        pr = pulls[0]
-    else:
-        try:
-            pr = api("pulls", "-f", "base=main", "-f", "head=dev",
-                     "-f", "title=Promote dev to main",
-                     "-f", "body=Merge the integration branch after ci-pass succeeds.")
-        except subprocess.CalledProcessError:
-            raise SystemExit("::error::Cannot open dev into main. Check branch conflicts and "
-                             "whether GitHub Actions may create pull requests.") from None
+    pulls = [pr for pr in api("pulls?state=open&base=main&per_page=100")
+             if pr["head"]["ref"].startswith("promote/")
+             and (pr["head"]["repo"] or {}).get("full_name") == "puroman/reslope"]
+    pr = next((pr for pr in pulls if pr["head"]["sha"] == sha), None) or open_promotion(sha)
 
     number = str(pr["number"])
     if pr.get("mergeable") is False:
@@ -61,15 +86,14 @@ def promote():
         for workflow in ("design", "desktop-postgres", "desktop-mac", "check"):
             if covered(workflow, pr):
                 continue
-            if api("branches/dev")["commit"]["sha"] != pr["head"]["sha"]:
-                raise SystemExit("::error::dev moved during promotion. Check the new head on the next run.")
-            gh("workflow", "run", workflow + ".yml", "--ref", "dev")
+            gh("workflow", "run", workflow + ".yml", "--ref", pr["head"]["ref"])
     if not pr.get("auto_merge"):
         try:
             gh("pr", "merge", number, "--auto", "--merge", "--match-head-commit", pr["head"]["sha"])
         except subprocess.CalledProcessError:
             raise SystemExit(f"::error::Cannot enable auto-merge on PR #{number}. Check conflicts, "
                              "head changes and the workflow token's merge permissions.") from None
+    close_superseded(pulls, pr)
 
 
 if __name__ == "__main__":

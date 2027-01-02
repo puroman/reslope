@@ -28,7 +28,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - if: github.event_name == 'pull_request'
         run: bun run check:commit-msg "${{ github.event.pull_request.base.sha }}"
-      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
+      - if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/promote/')
         run: bun run check:commit-msg origin/main
       - run: bun run ci:docs --check
       - run: bun scripts/check-fork-ci.mjs && bun test test/ci-workflow.test.mjs
@@ -185,7 +185,10 @@ jobs:
             if [[ -n "$HEAD_REPO" ]]; then
               if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then exit 0; fi
               case "$GITHUB_HEAD_REF" in
-                dev|promote/?*|hotfix/?*) exit 0 ;;
+                promote/?*|hotfix/?*) exit 0 ;;
+                dev)
+                  echo "::error::Promote through a promote/* branch; merging from dev deletes dev"
+                  exit 1 ;;
               esac
             fi
             echo "::error::Internal PRs target dev. Retarget this PR to dev; it reaches main through a promotion."

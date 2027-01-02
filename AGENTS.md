@@ -22,9 +22,12 @@ Branch internal work from the latest `dev` and open PRs into `dev`. Run the
 checks below locally before opening a PR. No CI starts on pushes or PRs to `dev`.
 External contributors open fork PRs into the default branch, `main`.
 
-Every six hours a workflow checks for changes to promote from `dev` to `main`.
-Promotion PRs from `dev` or `promote/*` run full CI and merge by merge commit
-once `ci-pass` is green. Use `hotfix/*` for urgent fixes to `main` and merge
+When opening a PR with T3 `pull_request_create`, pass `stack: false`. By default it
+adds the new PR to the stack of the PR its base belongs to, such as an open promotion.
+
+Every six hours a workflow copies the tip of `dev` to a `promote/*` branch and opens
+a PR from it into `main`. Promotion PRs run full CI and merge by merge commit once
+`ci-pass` is green. Never open a PR from `dev` itself: merging it deletes `dev`. Use `hotfix/*` for urgent fixes to `main` and merge
 them back into `dev`. Other same-repository branches fail [the CI guard](docs/CI.md).
 
 > Internal PRs target dev. Retarget this PR to dev; it reaches main through a promotion.
