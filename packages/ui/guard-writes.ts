@@ -72,8 +72,8 @@ function install({ header, field, code, endpoint, token }: Names) {
 const names = (basePath: string, token?: string | null): Names =>
   ({ header: CSRF_HEADER, field: CSRF_FIELD, code: CSRF_REQUIRED, endpoint: basePath + CSRF_PATH, token });
 
-/** For a page that the server did not write. It asks for the token before its first write. */
-export const guardWrites = (basePath: string) => install(names(basePath));
+/** For a page that the server did not write. It asks for the token before its first write, or with `null` only after a refused one. */
+export const guardWrites = (basePath: string, token?: null) => install(names(basePath, token));
 
 /** For the head of a page from the server. The token is in the page itself, never in a script that another origin could load. */
 export const guardWritesScript = (basePath: string, token: string | null | undefined) =>
