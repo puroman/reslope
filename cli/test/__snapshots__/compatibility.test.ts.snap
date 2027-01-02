@@ -125,6 +125,8 @@ Commands:
                                    list and disconnect them
   notifications                    Mentions of me, and replies in discussions
                                    that I follow
+  shortcuts                        Personal shortcuts that open an artifact at
+                                   its current version, for one account
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
@@ -2731,6 +2733,36 @@ Options:
   "reslope share": "Usage: reslope share [options] [words...]
 
 Renamed: use access links create
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts": "Usage: reslope shortcuts [options] [command]
+
+Personal shortcuts that open an artifact at its current version, for one account
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  prepare <slug>          Get the artifact ID and the account value to keep in a
+                          shortcut. Neither grants access
+  resolve <id> <account>  Show what a shortcut opens now, after checking your
+                          access again
+  help [command]          display help for command",
+  "reslope shortcuts prepare": "Usage: reslope shortcuts prepare [options] <slug>
+
+Get the artifact ID and the account value to keep in a shortcut. Neither grants
+access
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts resolve": "Usage: reslope shortcuts resolve [options] <id> <account>
+
+Show what a shortcut opens now, after checking your access again
+
+Arguments:
+  id          artifact ID from shortcuts prepare
+  account     account value from shortcuts prepare
 
 Options:
   -h, --help  display help for command",

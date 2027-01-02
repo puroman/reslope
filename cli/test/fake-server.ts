@@ -161,7 +161,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "artifact-launch"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -609,6 +609,7 @@ export class Library {
       if (!this.can(page, owner, operator).permissions.canReadAudit) fail(403, "You do not have permission to perform this action on this report");
       return json({ entries: this.activity.get(slug) ?? [], truncated: false, limit: 200 });
     }
+    if (command === "GET launch") return json({ id: "site_" + slug, account: "account_1", slug, versionId: head.id });
     if (action === "likes") {
       const rows = this.likes.get(slug) ?? [], mine = rows.find(row => row.user === owner && owner !== null);
       if (method === "PUT") {
@@ -1535,6 +1536,7 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "me" && ["tokens", "connections"].includes(id)) return this.signIns(request, identity, id, action);
+    if (area === "launch") return identity ? json({ id, account: action, slug: id.replace("site_", ""), versionId: "ver_1" }) : fail(401, "Please sign in first");
     if (area === "notifications") return this.inbox(request, url, identity);
     if (area === "authorization" && id === "effective") {
       const page = this.sites.get(url.searchParams.get("resourceId")!) ?? fail(404, "Resource not found");
