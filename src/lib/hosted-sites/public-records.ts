@@ -16,7 +16,7 @@ export interface Visible {
 const iso = (at: number) => new Date(at).toISOString();
 const times: Record<string, string> = { publishedAt: "r.first_published_at", updatedAt: "r.published_at", createdAt: "r.created_at", id: "r.id" };
 
-export async function publicRecords(q: RbacQuery, siteId: string, { collection, slug, filter, orderBy, limit, offset }: RecordQuery, { postgres, locale, fallback, fields, declared, spoken }: Visible): Promise<RecordAnswer> {
+export async function publicRecords(q: RbacQuery, siteId: string, { collection, slug, filter, orderBy, limit, offset, fields: wanted }: RecordQuery, { postgres, locale, fallback, fields, declared, spoken }: Visible): Promise<RecordAnswer> {
   const values: (string | number | null)[] = [siteId, collection, locale, fallback];
   const bind = (value: string | number) => `$${values.push(value)}`;
   // As text first: the driver would write a value for a JSON parameter as JSON once more.
@@ -47,7 +47,7 @@ export async function publicRecords(q: RbacQuery, siteId: string, { collection, 
     const { data, slug } = revisions.get(item.publishedId!)!;
     return {
       id: item.id, collection, slug, locale: spoken(item.locale), createdAt: iso(item.createdAt), updatedAt: iso(item.publishedAt!), publishedAt: iso(item.firstPublishedAt!),
-      data: Object.fromEntries(fields.filter(name => Object.hasOwn(data, name)).map(name => [name, data[name]])),
+      data: Object.fromEntries(fields.filter(name => Object.hasOwn(data, name) && (!wanted || wanted.includes(name))).map(name => [name, data[name]])),
       translations: related.filter(row => row.related === (item.translationOf ?? item.id)).map(row => ({ locale: spoken(String(row.locale)), slug: row.slug as string | null })),
     };
   }) };

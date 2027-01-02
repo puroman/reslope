@@ -4,7 +4,7 @@ import { getSiteBySlug } from "@/lib/db-sites";
 import { getStorage } from "@/lib/storage";
 import { createId } from "@/lib/metadata-model";
 import { createSite } from "@/lib/sites";
-import { account, audited, call, grant, manager, notices, sitesOff, sitesOn, visitor, type Account } from "./fixtures/sites-api";
+import { account, audited, call, grant, liveSite, manager, notices, sitesOff, sitesOn, type Account, visitor } from "./fixtures/sites-api";
 
 beforeEach(() => sitesOn());
 afterEach(sitesOff);
@@ -44,7 +44,7 @@ describe("an agent", () => {
     expect((await visit(host + "/new.txt")).status).toBe(404);
     expect((await call(token, "POST", at(site.slug) + "/publish", { version: changed.json.version, expectedRevision: 0 })).json.code).toBe("revision_conflict");
     expect((await call(token, "POST", at(site.slug) + "/publish", { version: changed.json.version, expectedRevision: 1 })).status).toBe(200);
-    expect((await visit(host + "/")).text).toBe("<h1>Second</h1>");
+    expect((await visit(host + "/")).text).toMatch(/<title>My site<\/title>[\s\S]*<h1>Second<\/h1>$/);
     expect((await visit(host + "/style.css")).status).toBe(404);
     expect(await notices(owner)).toContain(`A version of "My site" was published on ${host}.`);
     expect((await audited("site_publish"))[1]).toMatchObject({ result: "done", credential_name: "Agent" });
@@ -164,5 +164,31 @@ describe("a visitor", () => {
     expect((await visit(host + "/", { "if-none-match": headers.get("etag")! })).status).toBe(404);
     expect((await call(token, "PUT", at(site.slug) + "/access", { audience: "public" })).status).toBe(200);
     expect((await visit(host + "/")).status).toBe(200);
+  });
+});
+
+describe("a blog", () => {
+  it("changes every list and page with one publication", async () => {
+    const { starter } = await import("@/lib/site-rules"), site = await liveSite(await account(), starter("blog", "Notes")), visit = visitor();
+    const read = async (path: string) => (await visit(site.host + path)).text;
+    expect(await read("/")).toContain("There is nothing here yet.");
+    await site.ask("POST", site.at + "/records/posts", { id: "first", data: { slug: "first", title: "First <post>", body: "Hello **world**", tags: ["big news"] } });
+    for (const path of ["/", "/rss.xml", "/sitemap.xml"]) expect(await read(path)).not.toContain("first");
+    await site.ask("POST", site.at + "/records/posts/first/publish", { revision: (await site.ask("GET", site.at + "/records/posts/first")).record.revision.id });
+    expect(await read("/posts/first")).toMatch(/<title>First &lt;post&gt; · Notes<\/title>[\s\S]*<strong>world<\/strong>/);
+    for (const path of ["/", "/rss.xml", "/sitemap.xml", "/tags/big%20news"]) expect(await read(path)).toContain(`/posts/first`);
+    expect(await read("/sitemap.xml")).toContain(`<loc>https://${site.host}/tags/big%20news</loc>`);
+    const etag = (await visit(site.host + "/posts/first")).headers.get("etag")!;
+    expect((await visit(site.host + "/posts/first", { "if-none-match": etag })).status).toBe(304);
+    await site.ask("PATCH", site.at + "/records/posts/first", { data: { slug: "one" }, publish: true, redirectOldSlug: true });
+    expect([(await visit(site.host + "/posts/first")).headers.get("location"), (await read("/sitemap.xml")).includes("/posts/first")]).toEqual(["/posts/one", false]);
+    await site.ask("POST", site.at + "/records/posts/first/unpublish", {});
+    for (const path of ["/", "/rss.xml", "/sitemap.xml"]) expect(await read(path)).not.toContain("/posts/one");
+    expect((await visit(site.host + "/posts/one", { "if-none-match": etag })).status).toBe(404);
+  });
+  it("refuses a template that could run a value as code", async () => {
+    const site = await liveSite(await account(), { "public/index.html": "x" });
+    const answer = await call(site.token, "PATCH", site.at + "/site/files", { set: { "reslope.site.json": JSON.stringify({ schemaVersion: 1, routes: [{ path: "/a", template: "t/a.html" }] }), "t/a.html": "\n<script>{{ page.path }}</script>" } });
+    expect([answer.status, answer.json.code, answer.json.details.issues]).toEqual([422, "invalid_site_rules", [{ field: "t/a.html", message: expect.stringMatching(/^t\/a.html, line 2: A value cannot be used in a script/) }]]);
   });
 });

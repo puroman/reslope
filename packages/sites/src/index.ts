@@ -3,6 +3,7 @@ export * from "./files";
 export * from "./fields";
 export { digest } from "./html";
 export * from "./paths";
+export { checkTemplates, view, type Source } from "./pages";
 export * from "./policy";
 export * from "./resolve";
 export * from "./rules";

@@ -10,7 +10,7 @@ export function* elements(node: Dom.ParentNode): Generator<Element> {
   }
 }
 export const textOf = (element: Element) => element.childNodes.map(node => tree.isTextNode(node) ? node.value : "").join("");
-export const read = (html: string): Dom.Document => parse(html);
+export const read = (html: string, places = false): Dom.Document => parse(html, { sourceCodeLocationInfo: places });
 
 const MOST = 50;
 /** The sources for the policy. A page with more blocks than this keeps its styles in a file. */

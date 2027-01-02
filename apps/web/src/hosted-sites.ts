@@ -1,6 +1,6 @@
 // Serves the host names of sites. This process knows no account and no draft: it asks the API which version a host name shows, at every request, and keeps what never changes.
-import { classifyHost, hostname, type HostState, type SiteConfig, type SiteManifest } from "@reslope/contracts/hosted-sites";
-import { digest, readRules, serve, type Page, type SiteRules } from "@reslope/sites";
+import { classifyHost, hostname, type HostState, type RecordAnswer, type RecordQuery, type SiteConfig, type SiteManifest } from "@reslope/contracts/hosted-sites";
+import { digest, questionOf, readRules, serve, type Page, type SiteRules } from "@reslope/sites";
 import type { IncomingHttpHeaders } from "node:http";
 
 const CLEAR = { "Clear-Site-Data": "\"cache\", \"cookies\", \"storage\"" };
@@ -57,17 +57,18 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     if (answer.status === 404) return null;
     throw new Error(`The API answered ${answer.status}`);
   };
-  const rules = recent<SiteRules>(32 * MB), files = recent<Uint8Array>(64 * MB), pages = recent<{ page: Page; etag: string }>(64 * MB);
+  const rules = recent<{ rules: SiteRules; modified?: string }>(32 * MB), files = recent<Uint8Array>(64 * MB), pages = recent<{ page: Page; etag: string }>(64 * MB);
 
   async function rulesOf({ host, site, version }: Live, signal: AbortSignal) {
     const key = `${site} ${version}`, known = rules.get(key);
     if (known) return known;
     const answer = await given(await ask("manifest", { host, version }, signal));
     if (!answer) return null;
-    const text = await answer.text(), { rules: source, files: names } = JSON.parse(text) as SiteManifest, result = readRules(source, names);
+    const text = await answer.text(), { rules: source, files: names, createdAt: modified } = JSON.parse(text) as SiteManifest, result = readRules(source, names);
     if ("issues" in result) throw new Error("The rules of the version are not valid");
-    rules.set(key, result.rules, text.length * 3);
-    return result.rules;
+    const found = { rules: result.rules, modified };
+    rules.set(key, found, text.length * 3);
+    return found;
   }
   async function fileOf({ host, site, version }: Live, path: string, signal: AbortSignal) {
     const key = `${site} ${version} ${path}`, known = files.get(key);
@@ -77,6 +78,10 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     const body = new Uint8Array(await answer.arrayBuffer());
     files.set(key, body, body.length + 200);
     return body;
+  }
+  async function recordsOf({ host, version }: Live, query: RecordQuery, signal: AbortSignal) {
+    const answer = await given(await ask("records", { host, version, query: JSON.stringify(query) }, signal));
+    return answer && await answer.json() as RecordAnswer;
   }
   async function send(live: Live, page: Page, etag: string, visitor: Visitor) {
     const headers = new Headers({ ...page.headers, ETag: etag, ...(live.clear && CLEAR) });
@@ -121,13 +126,13 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
       const state = await answer.json() as HostState;
       if (state.kind === "missing") return unavailable(404, state.clear ? CLEAR : {});
       if (state.kind === "redirect") return new Response(null, { status: 301, headers: { Location: `https://${state.to}${url.startsWith("/") ? url : "/"}`, "Cache-Control": "no-store" } });
-      const [path, query = ""] = url.split("?", 2), number = new URLSearchParams(query).get("page");
       // The generation moves with every change that visitors can see, so an old page is never found again.
-      const key = [state.site, state.generation, host, path, number].join(" "), known = pages.get(key);
+      const key = [state.site, state.generation, host, url.split(/[?#]/, 1)[0], questionOf(url)].join(" "), known = pages.get(key);
       if (known) return await send(state, known.page, known.etag, visitor);
       const own = await rulesOf(state, signal);
       if (!own) return unavailable(404);
-      const page = await serve(own, { file: path => fileOf(state, path, signal) }, { target: url, app: config.app, noindex: state.staging });
+      const source = { file: (path: string) => fileOf(state, path, signal), records: (query: RecordQuery) => recordsOf(state, query, signal), modified: own.modified };
+      const page = await serve(own.rules, source, { target: url, app: config.app, host: state.canonical ?? host, mirror: !!state.canonical && state.canonical !== host, noindex: state.staging });
       if (page.status !== 200) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers: { ...page.headers, ...(state.clear && CLEAR) } });
       const etag = page.file || page.media ? await tag(page.media ?? state.version, page.file ?? "", JSON.stringify(page.headers)) : await tag(page.body!, JSON.stringify(page.headers));
       pages.set(key, { page, etag }, (page.body?.length ?? 0) + 1000);

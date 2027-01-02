@@ -9,10 +9,10 @@ import { invalid } from "@/lib/hosted-sites/errors";
 import { createId, createSlug, type InsertVersionInput } from "@/lib/metadata-model";
 import { writePublicationCreation, writePublicationVersion } from "@/lib/publication-commit";
 import type { RbacQuery } from "@/lib/rbac-store";
-import { checkRules, RULES_FILE, versionManifest, type SiteRules } from "@/lib/site-rules";
+import { checkSite, RULES_FILE, versionManifest, type SiteRules } from "@/lib/site-rules";
 import { newSiteRow, stagedTree, startFollowUp } from "@/lib/sites";
 import { notifySiteVersion } from "@/lib/site-events";
-import { getPublisher, safeRelativePath } from "@/lib/storage";
+import { getPublisher, getStorage, safeRelativePath } from "@/lib/storage";
 import type { Session, Site } from "@/lib/types";
 import { assertProjectSize } from "@/lib/uploads";
 
@@ -68,7 +68,7 @@ async function store(siteId: string, files: Map<string, Uint8Array>, base: { ver
 export async function stageFiles(siteId: string, given: FileMap): Promise<Staged> {
   const files = decodeFiles(given);
   if (!files.size) throw invalid("no_files", "Send at least one file.");
-  return store(siteId, files, null, checkRules(text(files.get(RULES_FILE)), files.keys()));
+  return store(siteId, files, null, await checkSite(text(files.get(RULES_FILE)), files.keys(), async path => files.get(path) ?? null));
 }
 /** The files as they would be after a change, with the rules checked. Nothing is stored. */
 export async function previewChange(siteId: string, version: string, change: { set: FileMap; delete: string[] }) {
@@ -76,7 +76,7 @@ export async function previewChange(siteId: string, version: string, change: { s
   const drop = new Set(change.delete.map(path => safeRelativePath(path))), unknown = [...drop].find(path => !present.includes(path));
   if (unknown) throw invalid("file_not_found", `The version has no file ${unknown}.`);
   const names = [...new Set([...present.filter(path => !drop.has(path)), ...files.keys()])];
-  return { files, present, drop, rules: checkRules(files.has(RULES_FILE) ? text(files.get(RULES_FILE)) : drop.has(RULES_FILE) ? null : before, names) };
+  return { files, present, drop, rules: await checkSite(files.has(RULES_FILE) ? text(files.get(RULES_FILE)) : drop.has(RULES_FILE) ? null : before, names, async path => files.get(path) ?? getStorage().read(siteId, version, path)) };
 }
 export async function stageChange(siteId: string, version: string, change: { set: FileMap; delete: string[] }): Promise<Staged> {
   const { files, present, drop, rules } = await previewChange(siteId, version, change);

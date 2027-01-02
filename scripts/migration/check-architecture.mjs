@@ -29,7 +29,7 @@ for (const file of globSync(workspaces.map(pattern => pattern + "/package.json")
 }
 const inside = (file, directory) => file === directory || file.startsWith(directory + "/");
 /** Cores that receive storage, the database and the clients from their caller, with the few files they may import. */
-const guarded = { "packages/sites/src": ["@reslope/contracts/hosted-sites", "parse5", "zod"], "src/lib/publishing": [],
+const guarded = { "packages/sites/src": ["@reslope/contracts/hosted-sites", "liquidjs", "marked", "parse5", "sanitize-html", "zod"], "src/lib/publishing": [],
   "src/lib/hosted-sites": ["@reslope/contracts/site-operations", "@reslope/contracts/hosted-sites", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/sharing-sql.ts"], "src/lib/uploads": ["src/lib/errors.ts"], "src/lib/archives": ["src/lib/errors.ts", "node:buffer", "node:zlib"],
   "src/lib/data/personal.ts": ["@reslope/contracts/artifact-data-http", "@reslope/contracts/capabilities", "node:crypto"],
   "src/lib/data/actions.ts": ["@reslope/contracts/artifact-actions", "@reslope/contracts/artifact-data", "node:util"],

@@ -1,19 +1,23 @@
 // Answers one request for a site. Everything it needs comes from the caller, so a live page and a preview are made in the same way.
 import { requestPath, typeOf } from "./files";
 import { read, styleHashes } from "./html";
+import { generate, headOfFile, numberOf, renderTemplate, type Place, type Source } from "./pages";
 import { hashedName, policyOf, SVG_POLICY } from "./policy";
 import { indexed, resolve } from "./resolve";
 import type { SiteRules } from "./rules";
+import { readPage, withHead } from "./seo";
 
-/** What a page may read: files of the one version that was approved, and nothing else. */
-export interface Source { file(path: string): Promise<Uint8Array | null> }
 export interface Visit {
   /** The address as the browser sent it, with its query. */
   target: string;
   /** The host name of the app, which no page of a site may reach. */
   app: string;
+  /** The main host name of the site, which every page names as its address. */
+  host: string;
   /** A staging address, or a page that must not be found. */
   noindex: boolean;
+  /** The main host name is another one, so lists of addresses are right here too. */
+  mirror?: boolean;
   /** A preview. Nothing of it may stay in a browser or anywhere else. */
   preview?: boolean;
 }
@@ -27,48 +31,80 @@ export interface Page {
   media?: string;
 }
 
-const age = (seconds: number) => seconds ? `public, max-age=${seconds}` : "public, max-age=0, no-cache";
-const isPage = (type: string) => type.startsWith("text/html");
+const REVALIDATE = "public, max-age=0, no-cache", HTML = "text/html; charset=utf-8", MOST_HTML = 5 * 1024 * 1024;
+const age = (seconds: number) => seconds ? `public, max-age=${seconds}` : REVALIDATE;
+const encode = (text: string) => new TextEncoder().encode(text);
+
+/** What of a query can change an answer. Anything else in it must not fill a cache. */
+export function questionOf(target: string): string {
+  const query = new URLSearchParams(target.split("#", 1)[0].split("?", 2)[1] ?? ""), number = numberOf(query), size = query.get("pageSize"), locale = query.get("locale");
+  return [number ?? "none", size && /^\d{1,3}$/.test(size) ? size : "", locale ? locale.slice(0, 20) : ""].join(" ");
+}
 
 export async function serve(rules: SiteRules, source: Source, visit: Visit): Promise<Page> {
-  const path = requestPath(visit.target), answer = path === null ? { kind: "missing" as const } : resolve(rules, path);
-  const found = visit.noindex || visit.preview ? "noindex, nofollow" : path !== null && !indexed(rules, path) ? "noindex" : null;
-  const headers = (type: string, cache: string): Record<string, string> => ({
+  const path = requestPath(visit.target), answer = path === null ? { kind: "missing" as const } : resolve(rules, path), query = new URLSearchParams(visit.target.split("#", 1)[0].split("?", 2)[1] ?? "");
+  const closed = visit.noindex || !!visit.preview, place: Place = { rules, source, origin: `https://${visit.host}`, noindex: closed };
+  const headers = (type: string, cache: string, noindex = false): Record<string, string> => ({
     "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": visit.preview ? "no-store" : cache,
     "Referrer-Policy": rules.headers["Referrer-Policy"] ?? "strict-origin-when-cross-origin",
     "Content-Security-Policy": type === "image/svg+xml" ? SVG_POLICY : policy(rules, visit.app),
     ...(rules.headers["X-Frame-Options"] && { "X-Frame-Options": rules.headers["X-Frame-Options"] }),
     ...(rules.headers["Permissions-Policy"] && { "Permissions-Policy": rules.headers["Permissions-Policy"] }),
-    ...(found && { "X-Robots-Tag": found }),
+    ...(closed ? { "X-Robots-Tag": "noindex, nofollow" } : noindex || (path !== null && !indexed(rules, path)) ? { "X-Robots-Tag": "noindex" } : {}),
   });
-  const html = async (body: Uint8Array, cache: string, status = 200): Promise<Page> => {
-    const result = { status, headers: headers("text/html; charset=utf-8", cache), body, file: null };
-    if (rules.inlineStyles === "hashes") result.headers["Content-Security-Policy"] = policy(rules, visit.app, await styleHashes(read(new TextDecoder().decode(body))));
+  const html = async (text: string, cache: string, status = 200, noindex = false): Promise<Page> => {
+    const result = { status, headers: headers(HTML, cache, noindex), body: encode(text), file: null };
+    if (rules.inlineStyles === "hashes") result.headers["Content-Security-Policy"] = policy(rules, visit.app, await styleHashes(read(text)));
     return result;
   };
   const absent = async (status: 404 | 410): Promise<Page> => {
-    const file = rules.notFound?.file, body = file ? await source.file(file) : null;
-    const page = body ? await html(body, "no-store", status) : { status, headers: headers("text/html; charset=utf-8", "no-store"), body: null, file: null };
+    const { file, template } = rules.notFound ?? {};
+    const made = template ? await renderTemplate(place, template, null, path ?? "/", {}, query, status) : null, body = file ? await source.file(file) : null;
+    const text = made?.kind === "page" ? withHead(readPage(made.html), made.head && made.head.html, made.lang) : body && new TextDecoder().decode(body);
+    const page = text ? await html(text, "no-store", status) : { status, headers: headers(HTML, "no-store"), body: null, file: null };
     page.headers["X-Robots-Tag"] = "noindex";
     return page;
   };
+  const redirect = (to: string, status: number): Page => ({ status, headers: { Location: to, "Cache-Control": visit.preview ? "no-store" : REVALIDATE }, body: null, file: null });
 
-  if (answer.kind === "redirect") {
-    const query = visit.target.indexOf("?"), to = answer.to + (query < 0 || answer.to.includes("?") ? "" : visit.target.slice(query).split("#")[0]);
-    return { status: answer.status, headers: { Location: to, "Cache-Control": visit.preview ? "no-store" : "public, max-age=0, no-cache" }, body: null, file: null };
+  switch (answer.kind) {
+    case "redirect": {
+      const query = visit.target.indexOf("?");
+      return redirect(answer.to + (query < 0 || answer.to.includes("?") ? "" : visit.target.slice(query).split("#")[0]), answer.status);
+    }
+    case "gone": return absent(410);
+    case "missing": return absent(404);
+    case "media": {
+      // It stops with the last publication that shows it, so a browser always asks again.
+      const type = typeOf(answer.path), result: Page = { status: 200, headers: headers(type, REVALIDATE), body: null, file: null, media: answer.path };
+      if (!/^image\/|\/pdf$/.test(type)) result.headers["Content-Disposition"] = "attachment";
+      return result;
+    }
+    case "template": {
+      const made = await renderTemplate(place, answer.template, answer.route, path!, answer.params, query);
+      if (made.kind === "missing") return absent(404);
+      if (made.kind === "moved") return redirect(made.to, 301);
+      // Only a whole page is completed. Nothing is added to one that wrote {{ seo }} itself.
+      return html(withHead(readPage(made.html), made.head && made.head.html, made.lang), age(rules.cache.html), 200, made.noindex);
+    }
+    case "file": break;
+    default: {
+      // The address of a test site belongs into no list. One that stands for another host name shows the list of that one.
+      const made = answer.kind === "sitemap" && closed && !visit.mirror ? null : await generate(place, answer, path!, query);
+      if (!made) return absent(404);
+      const result = { status: 200, headers: headers(made.type, age(answer.kind === "feed" ? rules.cache.feeds : 0), answer.kind === "json"), body: encode(made.body), file: null };
+      if (answer.kind === "json") result.headers["Access-Control-Allow-Origin"] = "*";
+      return result;
+    }
   }
-  if (answer.kind === "gone") return absent(410);
-  if (answer.kind === "media") {
-    // It stops with the last publication that shows it, so a browser always asks again.
-    const type = typeOf(answer.path), result: Page = { status: 200, headers: headers(type, "public, max-age=0, no-cache"), body: null, file: null, media: answer.path };
-    if (!/^image\/|\/pdf$/.test(type)) result.headers["Content-Disposition"] = "attachment";
-    return result;
-  }
-  if (answer.kind !== "file") return absent(404);
   const type = typeOf(answer.file);
-  if (isPage(type)) {
+  if (type === HTML) {
     const body = await source.file(answer.file);
-    return body ? html(body, age(rules.cache.html)) : absent(404);
+    if (!body) return absent(404);
+    const text = new TextDecoder().decode(body);
+    if (answer.route?.preserveHead || body.length > MOST_HTML) return html(text, age(rules.cache.html));
+    const page = readPage(text), noindex = closed || !indexed(rules, path!), head = headOfFile(place, path!, answer.route, page.about, noindex);
+    return html(withHead(page, head.html, answer.route?.locale ?? rules.site.language ?? rules.site.locales?.default ?? ""), age(rules.cache.html), 200, noindex);
   }
   const lasting = answer.immutable || hashedName(answer.file);
   const result = { status: 200, headers: headers(type, lasting ? "public, max-age=31536000, immutable" : age(rules.cache.assets)), body: null, file: answer.file };

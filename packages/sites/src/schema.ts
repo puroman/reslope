@@ -45,6 +45,7 @@ const route = z.strictObject({
   cache: z.literal("immutable").optional().describe("The files never change under the same name, so browsers keep them for a year."),
 });
 export type Route = z.output<typeof route>;
+export type Filter = z.output<typeof filter>;
 
 export const rulesSchema = z.strictObject({
   $schema: z.string().max(500).optional(),
@@ -85,6 +86,7 @@ export const rulesSchema = z.strictObject({
   gone: z.array(path).max(5000).default([]),
 });
 export type RulesFile = z.output<typeof rulesSchema>;
+export type Feed = RulesFile["seo"]["rss"][number];
 export type Collection = RulesFile["collections"][string];
 
 /** The published JSON Schema, for the completion of an editor. */

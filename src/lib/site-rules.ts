@@ -4,16 +4,22 @@ import { invalid } from "@/lib/hosted-sites/errors";
 import { makeCanonical } from "@/lib/hosted-sites/hosts";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { getStorage } from "@/lib/storage";
-import { addressOf, assetsOf, checkRecord, isMedia, jsonSchema, readRules, RULES_FILE, servesFile, spokenLocale, starter, storedLocale, typeOf, type SiteRules } from "@reslope/sites";
+import { addressOf, assetsOf, checkRecord, checkTemplates, isMedia, jsonSchema, readRules, RULES_FILE, servesFile, spokenLocale, starter, storedLocale, typeOf, type SiteRules } from "@reslope/sites";
 
 export { addressOf, assetsOf, checkRecord, isMedia, jsonSchema, RULES_FILE, servesFile, spokenLocale, starter, storedLocale, typeOf, type SiteRules };
 const app = () => config.hostedSites?.app;
 
-export function checkRules(source: string | null, files: Iterable<string>): SiteRules {
+function checkRules(source: string | null, files: Iterable<string>): SiteRules {
   const result = readRules(source, files, app());
-  if ("rules" in result) return result.rules;
-  const { issues } = result;
-  throw invalid("invalid_site_rules", `${RULES_FILE} cannot be used. ${issues.slice(0, 5).map(({ field, message }) => field ? `${field}: ${message}` : message).join(" ")}`, { issues });
+  return "rules" in result ? result.rules : refuse(result.issues);
+}
+/** With the templates of the version, whose files the caller reads. */
+export async function checkSite(source: string | null, files: Iterable<string>, read: (path: string) => Promise<Uint8Array | null>): Promise<SiteRules> {
+  const rules = checkRules(source, files), issues = await checkTemplates(rules, read);
+  return issues.length ? refuse(issues) : rules;
+}
+function refuse(issues: { field: string; message: string }[]): never {
+  throw invalid("invalid_site_rules", `${RULES_FILE} cannot be used. ${issues.slice(0, 5).map(({ field, message }) => field && !message.startsWith(field) ? `${field}: ${message}` : message).join(" ")}`, { issues });
 }
 export async function versionManifest(siteId: string, versionId: string): Promise<{ rules: string | null; files: string[] }> {
   const storage = getStorage(), files = await storage.list(siteId, versionId);
@@ -24,7 +30,7 @@ const known = new Map<string, SiteRules>();
 export async function versionRules(siteId: string, versionId: string): Promise<SiteRules> {
   const key = `${siteId}/${versionId}`, cached = known.get(key);
   if (cached) return cached;
-  const { rules, files } = await versionManifest(siteId, versionId), checked = checkRules(rules, files);
+  const { rules, files } = await versionManifest(siteId, versionId), checked = await checkSite(rules, files, path => getStorage().read(siteId, versionId, path));
   if (known.size >= 200) known.delete(known.keys().next().value!);
   known.set(key, checked);
   return checked;

@@ -80,7 +80,9 @@ export const hostedSiteReader = {
 
   async manifest(host: string, version: string): Promise<SiteManifest | null> {
     const state = await this.state(host);
-    return state.kind === "site" && state.version === version ? versionManifest(state.site, version) : null;
+    if (state.kind !== "site" || state.version !== version) return null;
+    const [row] = await rbacQuery("SELECT created_at FROM versions WHERE id=$1", [version]);
+    return { ...await versionManifest(state.site, version), createdAt: new Date(Number(row.created_at)).toISOString() };
   },
   /** Published records of a public collection, with the fields that the rules make public. */
   async records(host: string, version: string, query: RecordQuery): Promise<RecordAnswer | null> {

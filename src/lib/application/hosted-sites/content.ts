@@ -14,7 +14,7 @@ import { changeOfficial } from "@/lib/sharing/official";
 import { actingAs, afterCommit, commitFiles, commitSite, discard, previewChange, stageChange, stageFiles, versionExists, type Staged } from "@/lib/site-content";
 import { assertMayPublish, followOfficial } from "@/lib/site-publishing";
 import { adopt, assertRecordsFit, publishOne } from "@/lib/site-records";
-import { checkRules, jsonSchema, starter, typeOf, versionManifest, versionRules, type SiteRules } from "@/lib/site-rules";
+import { checkSite, jsonSchema, starter, typeOf, versionManifest, versionRules, type SiteRules } from "@/lib/site-rules";
 import { getStorage, safeRelativePath } from "@/lib/storage";
 import type { Site } from "@/lib/types";
 import { lockSuffix, openArtifact, requireHosts } from "./artifact";
@@ -122,7 +122,7 @@ export const contentHandlers = {
     async run({ q, caller, now }, { slug, version: wanted }) {
       const site = await openArtifact({ q, caller }, slug, "drafts"), version = await versionFor(site, wanted), { rules: source, files } = await versionManifest(site.id, version), { generation, requireReview, held } = await readState(q, site.id);
       let rules: unknown, problems: unknown = [];
-      try { rules = summary(checkRules(source, files)); } catch (error) { problems = (error as { details?: { issues?: unknown } }).details?.issues ?? [{ field: "", message: (error as Error).message }]; }
+      try { rules = summary(await checkSite(source, files, path => getStorage().read(site.id, version, path))); } catch (error) { problems = (error as { details?: { issues?: unknown } }).details?.issues ?? [{ field: "", message: (error as Error).message }]; }
       return { site: { ...about(site), access: (await getSiteSharing(site, q)).policy.audience, requireReview, waitingForPublisher: held, generation, hosts: await hostViews(q, site.id, now) }, version, files: files.length, rules: rules ?? null, problems };
     },
   }),

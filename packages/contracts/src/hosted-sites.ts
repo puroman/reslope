@@ -97,7 +97,7 @@ export type HostState =
   | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean };
 
 /** The rules and the names of the files of one version. Neither ever changes. */
-export interface SiteManifest { rules: string | null; files: string[] }
+export interface SiteManifest { rules: string | null; files: string[]; createdAt?: string }
 
 /** A published record with its public fields alone. Times are ISO dates. */
 export interface PublicRecord {
@@ -108,6 +108,8 @@ export interface PublicRecord {
 export interface RecordQuery {
   collection: string; locale?: string; slug?: string; filter?: { field: string; op: "eq" | "array-contains"; value: string | number | boolean };
   orderBy?: [field: string, direction: "asc" | "desc"]; limit: number; offset: number;
+  /** Only these of the public fields, for a long list. */
+  fields?: string[];
 }
 /** An object of the media store that a published record shows. */
 export interface PublicMedia { id: string; url: string; type: string; width: number | null; height: number | null; alt: string; variants: { url: string; width: number; height: number }[] }

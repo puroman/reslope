@@ -3,10 +3,18 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "dependencies": {
     "@reslope/contracts": "0.0.0",
+    "liquidjs": "10.31.2",
+    "marked": "18.0.12",
     "parse5": "8.1.1",
+    "sanitize-html": "2.19.0",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/sanitize-html": "2.16.2"
   }
 }
