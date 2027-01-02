@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/launch": {
       "get": {
         "operationId": "prepareArtifactShortcut",
+        "x-agent": {"mcp": "reslope_shortcut_prepare", "cli": "shortcuts prepare"},
         "summary": "Bind a personal shortcut to the current account and artifact",
         "description": "Requires an authenticated reader. A share key, edit token or version parameter cannot be used. Keep the server base URL with the artifact ID and account discriminator. Never store the session in a shortcut.",
         "security": [
@@ -59,6 +60,7 @@
     "/api/v1/launch/{id}/{account}": {
       "get": {
         "operationId": "resolveArtifactShortcut",
+        "x-agent": {"mcp": "reslope_shortcut_resolve", "cli": "shortcuts resolve"},
         "summary": "Look up the latest accessible version for a saved shortcut",
         "description": "Requires an authenticated reader. A share key, edit token or version parameter cannot be used. Keep the server base URL with the artifact ID and account discriminator. Never store the session in a shortcut.",
         "security": [

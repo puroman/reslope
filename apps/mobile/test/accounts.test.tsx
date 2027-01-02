@@ -1,4 +1,4 @@
-import { generate } from "@reslope/client";
+import { BRAND_MARK, generate } from "@reslope/client";
 import { Platform } from "react-native";
 import { phonePalette } from "../src/theme.ts";
 import assert from "node:assert/strict";
@@ -677,6 +677,8 @@ describe("the pages", () => {
     });
     assert.equal(currentLook(), undefined);
     assert.equal(accountsNow()!.looks?.get(team.baseUrl), undefined);
+    const ours = (BRAND_MARK as readonly { path: string }[]).map(({ path }) => path);
+    assert.deepEqual([...document.querySelectorAll("svg path")].map(path => path.getAttribute("d")), [...ours, ...ours]);
   });
 
   it("goes from the address to the library and says once who is signed in", async () => {

@@ -61,6 +61,7 @@ interface Props {
   shortcut?: { siteId: string; versionId: string };
   /** The comment that the person came for. The comments open there. */
   goal?: Goal;
+  showComments?: boolean;
   /** The server did not answer a moment ago, so what the phone keeps opens first. */
   copyFirst?: boolean;
   /** The timestamp on the sidebar shortcut, used to reject snapshots of a different revision. */
@@ -98,7 +99,7 @@ const inFront = (signal?: AbortSignal) => new Promise<void>(done => {
 });
 
 /** One artifact below a bar, or on the whole screen with nothing of the app around it and one button over it. */
-export function ArtifactPage({ library, slug, title: given, kind, version, goal, shortcut, copyFirst, pin, published, onCopies, onBack, onLeave }: Props) {
+export function ArtifactPage({ library, slug, title: given, kind, version, goal, showComments, shortcut, copyFirst, pin, published, onCopies, onBack, onLeave }: Props) {
   const { previewAddress, findFile, isGone, commentServer, sendFor, beginSave, loadFile, openInBrowser, openLink, openLinked, readDetails, isUnlocked, share, recents, copies } = useData(), [colors, setColors] = useState<Edges>();
   const offer = useShortcut();
   // A notification does not say what it is, and a link not even its title.
@@ -124,7 +125,7 @@ export function ArtifactPage({ library, slug, title: given, kind, version, goal,
     return view && { copy, view };
   }, version, copyFirst, pin !== undefined);
   const there = shown && !stopped && !problem, { state, setState, back, touched } = useControls(there), open = state !== "rest", [list, setList] = useState(false), [said, setSaid] = useState<{ text: string; key: number; waits?: boolean; action?: MessageProps["action"] } | undefined>(() => published ? { text: t("Published"), key: 0, action: { label: t("Share"), onPress: () => share(title, `${library.baseUrl}/s/${encodeURIComponent(slug)}`) } } : undefined);
-  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { width, height } = useWindowDimensions(), insets = useSafeAreaInsets(), { side, hold } = useSide(), beside = usePanelWidth(), /** Once the phone has turned, other parts of the page are covered. */ ask = useMemo((): PageQuestion => ({ covered: { top: insets.top + 120, bottom: side ? 0 : 0.6 * height } }), [insets.top, height, side]), [comes, setComes] = useState(goal !== undefined);
+  const /** The version in which the comments of the link are open, until the person chooses another one. */ [at, setAt] = useState(version), [barred, setBarred] = useState(false), /** The link that let the person in has ended. */ ended = problem === "missing" && at !== undefined && goal?.link !== undefined, /** It goes on in the newest version, if it opens that one. Its discussion does not come back after another version: what the person writes would go to other readers than they think. */ stays = !moved || chosen === undefined && !barred, link = ended || address && stays ? goal?.link : undefined, comments = useComments(library, slug, ended ? at : there ? address?.versionId : undefined, link), [talk, setTalk] = useState(false), /** They have chosen a place for a new comment. */ [writes, setWrites] = useState(false), [trip, setTrip] = useState<Trip>(), [missed, setMissed] = useState<{ thread: string; text: string; action?: MessageProps["action"] }>(), /** The file that a comment led to, in place of the first page. */ [file, setFile] = useState<{ path: string; version: string; turn: number }>(), { width, height } = useWindowDimensions(), insets = useSafeAreaInsets(), { side, hold } = useSide(), beside = usePanelWidth(), /** Once the phone has turned, other parts of the page are covered. */ ask = useMemo((): PageQuestion => ({ covered: { top: insets.top + 120, bottom: side ? 0 : 0.6 * height } }), [insets.top, height, side]), [comes, setComes] = useState(goal !== undefined || Boolean(showComments));
   const [alone, setAlone] = useState(false);
   /** This phone's web view is too old for the app's own page. */
   const [unable, setUnable] = useState(false);

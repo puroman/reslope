@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { artifactAt } from "../src/web-address.ts";
+import { artifactAt, stayInBrowser } from "../src/web-address.ts";
 
 const root = "https://team.example.test", mounted = `${root}/team`, local = "http://192.0.2.7:3000";
 
@@ -9,6 +9,10 @@ it("the plain page of an artifact on the same server is for the reader, with a v
     [root, `${root}/s/q3-review`, "q3-review"], [root, `${root}/s/q3_Review-2?version=ver_1-a`, "q3_Review-2", "ver_1-a"],
     [root, "HTTPS://TEAM.example.test:443/s/a", "a"], [mounted, `${mounted}/s/a`, "a"], [mounted, `${mounted}/s/a?version=v2`, "a", "v2"], [local, `${local}/s/a`, "a"],
   ] as const) assert.deepEqual(artifactAt(server, address), { slug, version }, address);
+});
+
+it("keeps an explicit browser visit out of the automatic handoff", () => {
+  assert.equal(stayInBrowser(mounted + "/s/plan?version=v2#comment=t1"), mounted + "/s/plan?version=v2&browser=1#comment=t1");
 });
 
 it("everything else is for the browser", () => {

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { test } from "node:test";
 
 const load = async name => Bun.YAML.parse(await Bun.file(`.github/workflows/${name}.yml`).text());
@@ -37,5 +39,49 @@ test("the main source guard accepts forks and named promotion or hotfix branches
     assert.equal(run.success, allowed, `${head}:${branch} into ${base}`);
     if (!allowed) assert.equal(run.stdout.toString().trim(),
       "::error::Internal PRs target dev. Retarget this PR to dev; it reaches main through a promotion.");
+  }
+});
+
+test("static checks the generated CI documentation before installing dependencies", () => {
+  const steps = check.jobs.static.steps;
+  const index = steps.findIndex(step => step.run === "bun run ci:docs --check");
+  assert.ok(index >= 0 && index < steps.findIndex(step => step.run === "bun install --frozen-lockfile"));
+  assert.ok(!steps[index].if && !steps[index]["continue-on-error"]);
+});
+
+test("only direct PR instructions with reversed targets fail", async () => {
+  const { wrongTarget } = await import("../scripts/ci-docs.mjs");
+  for (const line of [
+    "Open internal PRs into `main`.", "Fork PRs target dev.",
+    "Branch internal work from the latest `dev` and open PRs into `main`.",
+    "Fork Reslope, create a branch from `main` in your fork and open a pull request\ninto `puroman/reslope:dev`.",
+  ]) assert.ok(wrongTarget(line), line);
+  for (const line of [
+    "Internal PRs target dev.", "Fork PRs target main.", "Never open internal PRs into main.",
+    "Promotion PRs target main.", "Retarget internal PRs to dev.",
+  ]) assert.ok(!wrongTarget(line), line);
+});
+
+test("the workflow reference follows YAML and preserves prose outside its markers", async () => {
+  const cwd = mkdtempSync(`${tmpdir()}/ci-docs-`);
+  try {
+    const doc = Bun.file(`${cwd}/docs/CI.md`);
+    await Bun.write(doc, "before\n<!-- ci-docs:start -->\nstale\n<!-- ci-docs:end -->\nafter\n");
+    await Bun.write(`${cwd}/.github/dependabot.yml`, "updates: []");
+    await Bun.write(`${cwd}/.github/workflows/sample.yml`, `
+on: {push: {branches: [topic]}}
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {shard: [1, 2]}}
+`);
+    const run = Bun.spawnSync([process.execPath, import.meta.resolveSync("../scripts/ci-docs.mjs")], { cwd });
+    assert.equal(run.exitCode, 0, run.stderr.toString());
+    const generated = await doc.text();
+    assert.ok(generated.startsWith("before\n<!-- ci-docs:start -->"));
+    assert.match(generated, /push.*topic.*sample.*ubuntu-latest.*shard.*1.*2/);
+    assert.ok(generated.endsWith("<!-- ci-docs:end -->\nafter\n"));
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
   }
 });

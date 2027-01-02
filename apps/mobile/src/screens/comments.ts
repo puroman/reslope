@@ -47,7 +47,7 @@ export interface Discussion {
   /** The person wants to see the resolved ones too, until they close the comments. */
   withResolved?: boolean;
   /** The comment that the person came for, until they leave its thread or close the comments. `problem`: its thread did not come, or is gone. */
-  goal?: { thread: string; message: string; problem?: unknown };
+  goal?: { thread: string; message?: string; problem?: unknown };
   /** What the person writes in the thread that is open, or was until it was gone. */
   composer?: Composer;
   /** What was open when the person closed the comments. It is still to be seen while they slide away. */
@@ -252,7 +252,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
       }
       const list = discussion.resolved?.getState().selected ? discussion.resolved : discussion.open!, rest = () => {
         const now = chosen()?.messages;
-        return isHere() && stopAsking && now?.nextCursor && !now.items.some(({ id }) => id === message);
+        return message && isHere() && stopAsking && now?.nextCursor && !now.items.some(({ id }) => id === message);
       };
       // What failed because the app was away is asked once more.
       for (let run: object | undefined, came = false; rest() && (came || run !== stopAsking);) {
@@ -871,7 +871,7 @@ export function createComments(connect: (signal: AbortSignal) => CommentServer, 
     picture: (id: string, signal: AbortSignal) => server.picture(id, signal),
     seek,
     /** The person opens or closes the comments. `goal`: they came for this comment. */
-    look(on: boolean, goal?: { thread: string; message: string }) {
+    look(on: boolean, goal?: { thread: string; message?: string }) {
       if (!on && looking) forget();
       looking = on ? {} : undefined;
       unread.poll.watched(on);

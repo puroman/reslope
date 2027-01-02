@@ -64,6 +64,9 @@ Commands:
                                    artifact, leaving its source unchanged
   open [options] <slug>            Open an artifact in the browser, and print
                                    its address
+  preview-url [options] <slug>     Get a temporary address that opens one
+                                   version without signing in, for a web view or
+                                   a screenshot
   info [options] <slug>            Inspect a remote artifact: kind, current
                                    version, files and history; optionally
                                    sharing records
@@ -122,6 +125,8 @@ Commands:
                                    list and disconnect them
   notifications                    Mentions of me, and replies in discussions
                                    that I follow
+  shortcuts                        Personal shortcuts that open an artifact at
+                                   its current version, for one account
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
@@ -2513,6 +2518,16 @@ Options:
   --for <what>                     with --save: the picture that chats show for
                                    a link to the artifact (choices: "link")
   -h, --help                       display help for command",
+  "reslope preview-url": "Usage: reslope preview-url [options] <slug>
+
+Get a temporary address that opens one version without signing in, for a web
+view or a screenshot
+
+Options:
+  --version-id <id>  open this version
+  --binding <id>     renew the address that came with this binding
+  -h, --help         display help for command
+The address is a secret: whoever has it can open that version until it ends, after at most 30 minutes. To share an artifact, use its normal address.",
   "reslope publish": "Usage: reslope publish [options] <path>
 
 Publish a file (.html / pdf / pptx / docx / .zip), a directory, or HTML from
@@ -2718,6 +2733,36 @@ Options:
   "reslope share": "Usage: reslope share [options] [words...]
 
 Renamed: use access links create
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts": "Usage: reslope shortcuts [options] [command]
+
+Personal shortcuts that open an artifact at its current version, for one account
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  prepare <slug>          Get the artifact ID and the account value to keep in a
+                          shortcut. Neither grants access
+  resolve <id> <account>  Show what a shortcut opens now, after checking your
+                          access again
+  help [command]          display help for command",
+  "reslope shortcuts prepare": "Usage: reslope shortcuts prepare [options] <slug>
+
+Get the artifact ID and the account value to keep in a shortcut. Neither grants
+access
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts resolve": "Usage: reslope shortcuts resolve [options] <id> <account>
+
+Show what a shortcut opens now, after checking your access again
+
+Arguments:
+  id          artifact ID from shortcuts prepare
+  account     account value from shortcuts prepare
 
 Options:
   -h, --help  display help for command",

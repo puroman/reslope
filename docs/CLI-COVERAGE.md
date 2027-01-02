@@ -9,15 +9,15 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Signing in and accounts | 18 | 4 | 0 |
 | Publishing and editing | 33 | 0 | 0 |
 | Templates | 8 | 0 | 0 |
-| Finding and reading | 28 | 2 | 0 |
+| Finding and reading | 29 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 37 | 0 | 0 |
-| Folders, pins, sharing defaults | 23 | 0 | 0 |
+| Folders, pins, sharing defaults | 25 | 0 | 0 |
 | Comments, likes, notifications | 25 | 0 | 0 |
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 239 | 9 | 0 |
+| **All** | 242 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -63,8 +63,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
 | Recover a publication by its operation key | author | `reslope publish --operation-key` | `reslope_operation_status` |
 | Look up the result of an operation key | author | `reslope uploads operation KEY` | `reslope_operation_status` |
-| List my open uploads | author | `reslope uploads list` |  |
-| List my uploads and their failures | author | `reslope uploads list` |  |
+| List my open uploads | author | `reslope uploads list` | `reslope_upload_list` |
+| List my uploads and their failures | author | `reslope uploads list` | `reslope_upload_list` |
 | See one upload | author | `reslope uploads status ID` | `reslope_upload_status` |
 | Retry a failed upload without sending it again | author | `reslope uploads retry ID` | `reslope_upload_retry` |
 | Cancel an unfinished upload | author | `reslope uploads cancel ID` | `reslope_upload_cancel` |
@@ -75,9 +75,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Delete an artifact | owner | `reslope delete` | `reslope_delete` |
 | Save a copy as my own artifact | reader | `reslope fork` | `reslope_fork` |
 | Copy a chosen version, or copy including its shared data | reader | `reslope fork --version-id --with-data` | `reslope_fork` |
-| See whether data can be copied, and how much | reader | `reslope fork --check` |  |
-| Allow or forbid copying the data | owner | `reslope set --data-copy` |  |
-| Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` |  |
+| See whether data can be copied, and how much | reader | `reslope fork --check` | `reslope_fork_options` |
+| Allow or forbid copying the data | owner | `reslope set --data-copy` | `reslope_set_data_copy` |
+| Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` | `reslope_transfer_ownership` |
 | Read the publishing guide | author | `reslope skill` | `reslope_guide` |
 | Get the agent skill, editor rule or project instructions as files | author | `reslope setup agent --write --out --user --project --dry-run --force` |  |
 | Get the set-up for connecting an agent | anyone | `reslope setup mcp` |  |
@@ -118,17 +118,18 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Search inside one artifact | reader | `reslope grep` | `reslope_grep` |
 | Download a version as ZIP, or its manifest | reader | `reslope export` | `reslope_export` |
 | Download a public artifact without signing in | reader | `reslope export` |  |
-| Download the original file byte for byte | reader | `reslope export --original` |  |
+| Download the original file byte for byte | reader | `reslope export --original` | `reslope_export` |
 | Download a version together with its data | editor | `reslope export --with-data` |  |
 | Save the picture of an artifact, to look at it without a browser | reader | `reslope preview --save` |  |
 | Save the picture that chats show for a link | reader | `reslope preview --save --for` |  |
 | Open an artifact or version in the browser, or print its address | reader | `reslope open --version-id --print` |  |
+| Get a temporary address that shows one version without signing in | reader | `reslope preview-url --version-id --binding` | `reslope_preview_address` |
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
-| Open a share link from its address alone: what it is, what it allows | reader | `reslope info ADDRESS` |  |
-| Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` |  |
+| Open a share link from its address alone: what it is, what it allows | reader | `reslope info ADDRESS` | `reslope_open_share` |
+| Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` | `reslope_unlock` |
 | List a shared folder or library by its link | reader | `reslope find --collection` |  |
 | Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
-| What may I do with this artifact, and why | reader | `reslope access explain` |  |
+| What may I do with this artifact, and why | reader | `reslope access explain` | `reslope_access_explain` |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
 
@@ -149,46 +150,48 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
 | Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
-| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` |  |
-| Protect the main link with a passcode | editor | `reslope access set --audience --out --show-passcode` |  |
-| Read the main passcode again | editor | `reslope access passcode --out --show-passcode` |  |
-| Replace the main passcode | editor | `reslope access passcode --reset --yes --dry-run` |  |
-| Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
-| Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
-| See where the current access comes from | editor | `reslope access show` |  |
-| Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` |  |
-| Stop all sharing at once | owner | `reslope access stop --yes --dry-run` |  |
-| See who has access | editor | `reslope access people` |  |
-| Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` |  |
-| Give the workspace or everyone a role | editor | `reslope access grant --to --role` |  |
-| Appoint an artifact administrator | owner | `reslope access grant --role` |  |
-| Change a role | editor | `reslope access grant --role` |  |
-| Remove a role | editor | `reslope access revoke --from --yes --dry-run` |  |
-| List the roles I can give | editor | `reslope access roles` |  |
-| List what I can manage | editor | `reslope access managed` |  |
+| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` | `reslope_set_main_sharing` |
+| Protect the main link with a passcode | editor | `reslope access set --audience --out --show-passcode` | `reslope_set_main_sharing` |
+| Read the main passcode again | editor | `reslope access passcode --out --show-passcode` | `reslope_get_main_sharing` |
+| Replace the main passcode | editor | `reslope access passcode --reset --yes --dry-run` | `reslope_set_main_sharing` |
+| Turn comments on or off for one artifact | editor | `reslope comments policy` | `reslope_set_comment_settings` |
+| Choose who may comment: signed-in readers or members | editor | `reslope comments policy` | `reslope_get_comment_settings`, `reslope_set_comment_settings` |
+| See where the current access comes from | editor | `reslope access show` | `reslope_get_main_sharing` |
+| Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` | `reslope_set_main_sharing` |
+| Stop all sharing at once | owner | `reslope access stop --yes --dry-run` | `reslope_set_main_sharing` |
+| See who has access | editor | `reslope access people` | `reslope_access_people` |
+| Give a person a role | editor | `reslope access grant --to --role --yes --dry-run` | `reslope_access_grant`, `reslope_access_candidates` |
+| Give the workspace or everyone a role | editor | `reslope access grant --to --role` | `reslope_access_grant` |
+| Appoint an artifact administrator | owner | `reslope access grant --role` | `reslope_access_grant` |
+| Change a role | editor | `reslope access grant --role` | `reslope_access_people`, `reslope_access_grant` |
+| Remove a role | editor | `reslope access revoke --from --yes --dry-run` | `reslope_access_people`, `reslope_access_revoke` |
+| List the roles I can give | editor | `reslope access roles` | `reslope_access_roles` |
+| List what I can manage | editor | `reslope access managed` | `reslope_access_managed` |
 | See and change who can open someone else's artifact, with a recorded reason | workspace admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
 | Look up a person by name or address | signed-in person | `reslope people search` |  |
-| Invite someone to use one private app | editor | `reslope access app invite` |  |
-| List invited people and revoke app access | editor | `reslope access app list`, `reslope access app revoke` |  |
-| Accept an app invitation or leave the app | signed-in person | `reslope access app join`, `reslope access app leave` |  |
+| Invite someone to use one private app | editor | `reslope access app invite` | `reslope_app_invite` |
+| List invited people and revoke app access | editor | `reslope access app list`, `reslope access app revoke` | `reslope_get_main_sharing`, `reslope_app_end` |
+| Accept an app invitation or leave the app | signed-in person | `reslope access app join`, `reslope access app leave` | `reslope_app_join`, `reslope_app_end` |
 | List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
-| Invite people when creating a link | editor | `reslope access links create --to` |  |
-| Rename a link | editor | `reslope access links update --label` |  |
-| Change who can open a link | editor | `reslope access links update --policy` |  |
-| Change view, comment or edit on a link | editor | `reslope access links update --mode` |  |
-| Change or remove the expiry of a link | editor | `reslope access links update --expires` |  |
-| Fix a link to one version, or let it follow the newest | editor | `reslope access links update --version-id` |  |
-| Change the passcode of a link | editor | `reslope access links update --new-passcode` |  |
-| Add or remove people on a link | editor | `reslope access links update --add --remove` |  |
+| Invite people when creating a link | editor | `reslope access links create --to` | `reslope_share_invite` |
+| Rename a link | editor | `reslope access links update --label` | `reslope_update_share` |
+| Change who can open a link | editor | `reslope access links update --policy` | `reslope_update_share` |
+| Change view, comment or edit on a link | editor | `reslope access links update --mode` | `reslope_update_share` |
+| Change or remove the expiry of a link | editor | `reslope access links update --expires` | `reslope_update_share` |
+| Fix a link to one version, or let it follow the newest | editor | `reslope access links update --version-id` | `reslope_update_share` |
+| Change the passcode of a link | editor | `reslope access links update --new-passcode` | `reslope_update_share` |
+| Add or remove people on a link | editor | `reslope access links update --add --remove` | `reslope_share_invite`, `reslope_share_uninvite`, `reslope_update_share` |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
-| See who opened an artifact, and how often | editor | `reslope views` |  |
+| See who opened an artifact, and how often | editor | `reslope views` | `reslope_views` |
 | See what administrators did to an artifact | editor | `reslope audit` |  |
 
 ## Folders, pins, sharing defaults
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
+| Prepare a personal shortcut to an artifact | signed-in person | `reslope shortcuts prepare` | `reslope_shortcut_prepare` |
+| See what a personal shortcut opens now | signed-in person | `reslope shortcuts resolve` | `reslope_shortcut_resolve` |
 | List folders | signed-in person | `reslope folders list` | `reslope_folders` |
 | Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
 | Create a folder | signed-in person | `reslope folders create` |  |
@@ -198,8 +201,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
 | Restore folders from a file | signed-in person | `reslope folders import --dry-run` |  |
 | Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
-| List pinned artifacts | signed-in person | `reslope pins list` |  |
-| Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` |  |
+| List pinned artifacts | signed-in person | `reslope pins list` | `reslope_pins` |
+| Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` | `reslope_pin`, `reslope_unpin` |
 | See my sharing defaults and where they come from | signed-in person | `reslope defaults show` |  |
 | Set or clear my default audience and comments | signed-in person | `reslope defaults set --audience --comments --yes --dry-run`, `reslope defaults clear` |  |
 | See which folders are shared | signed-in person | `reslope folders list` |  |
@@ -220,25 +223,25 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List comments | reader | `reslope comments list` | `reslope_comments_list`, `reslope_feedback` |
 | Search comments, or only those I took part in | reader | `reslope comments list --query --participated` | `reslope_comments_list` |
 | Filter comments: unread, mentions me, answered, by author, over all links | reader | `reslope comments list --unread --mentioned --answered --author` |  |
-| Count comments, by place, author and version | reader | `reslope comments summary` |  |
-| What may I do in this discussion | reader | `reslope access explain` |  |
+| Count comments, by place, author and version | reader | `reslope comments summary` | `reslope_comments_summary` |
+| What may I do in this discussion | reader | `reslope access explain` | `reslope_comments_summary` |
 | Collect open comments as one request for an agent | author | `reslope comments handoff --limit` | `reslope_feedback` |
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
 | Download an image from a comment | reader | `reslope comments image --out --force` | `reslope_comment_image` |
-| Start a thread | reader | `reslope comments add --file --request-id --share-id` |  |
-| Comment on an exact place: a quote or a point in a picture | reader | `reslope comments add --quote --at` |  |
+| Start a thread | reader | `reslope comments add --file --request-id --share-id` | `reslope_comment_add` |
+| Comment on an exact place: a quote or a point in a picture | reader | `reslope comments add --quote --at` | `reslope_comment_add` |
 | Reply | reader | `reslope comments reply --request-id` | `reslope_comment_result` |
-| Edit my message | reader | `reslope comments edit` |  |
-| Delete a message | reader | `reslope comments delete --yes --dry-run` |  |
+| Edit my message | reader | `reslope comments edit` | `reslope_comment_edit` |
+| Delete a message | reader | `reslope comments delete --yes --dry-run` | `reslope_comment_delete` |
 | Resolve or reopen a thread | reader | `reslope comments resolve`, `reslope comments reopen` | `reslope_comment_status` |
-| Link the version that answers a comment | editor | `reslope comments result --version-id --clear` | `reslope_comment_result` |
-| Attach or discard an image | reader | `reslope comments add --image`, `reslope comments reply --image` |  |
-| React to a message | reader | `reslope comments react --remove` |  |
-| Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` |  |
-| See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` |  |
-| Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` |  |
-| Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` |  |
+| Link the version that answers a comment | editor | `reslope comments result --version-id --clear` | `reslope_comment_result`, `reslope_comment_options` |
+| Attach or discard an image | reader | `reslope comments add --image`, `reslope comments reply --image` | `reslope_comment_image_add`, `reslope_comment_image_discard` |
+| React to a message | reader | `reslope comments react --remove` | `reslope_comment_react` |
+| Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` | `reslope_comment_follow`, `reslope_comment_options` |
+| See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` | `reslope_comments_unread`, `reslope_comments_mark_read` |
+| Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` | `reslope_comment_people` |
+| Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` | `reslope_likes`, `reslope_like` |
 | See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
 | Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
 | Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |
@@ -273,20 +276,20 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
-| List my workspaces | member | `reslope workspace list` |  |
-| See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` |  |
-| Find an artifact in the workspace | workspace admin | `reslope workspace artifacts --query --cursor` |  |
-| Rename a workspace | workspace admin | `reslope workspace rename`, `reslope admin apply` |  |
-| List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` |  |
-| Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` |  |
-| Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` |  |
-| Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` |  |
-| See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` |  |
-| Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` |  |
-| See and set whether viewers may edit, or follow the server | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
+| List my workspaces | member | `reslope workspace list` | `reslope_workspaces` |
+| See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` | `reslope_workspace_get` |
+| Find an artifact in the workspace | workspace admin | `reslope workspace artifacts --query --cursor` | `reslope_workspace_artifacts` |
+| Rename a workspace | workspace admin | `reslope workspace rename`, `reslope admin apply` | `reslope_workspace_update` |
+| List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` | `reslope_workspace_members` |
+| Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` | `reslope_workspace_member_set` |
+| Change a member's role | workspace admin | `reslope workspace members set --role`, `reslope admin apply` | `reslope_workspace_member_set` |
+| Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` | `reslope_workspace_member_set` |
+| See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` | `reslope_workspace_defaults` |
+| Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` | `reslope_workspace_defaults_set` |
+| See and set whether viewers may edit, or follow the server | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` | `reslope_workspace_defaults`, `reslope_workspace_defaults_set` |
 | Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
-| Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` |  |
-| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` |  |
+| Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` | `reslope_workspace_create` |
+| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` | `reslope_workspace_update` |
 
 ## Running the server
 

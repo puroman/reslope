@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../packages/contracts/", import.meta.url));
 const document = {
   openapi: "3.1.0",
-  info: { title: "Reslope API", version: "0.6.5" },
+  info: { title: "Reslope API", version: "0.6.6" },
   paths: { ...templatePaths },
   components: { schemas: { ...templateSchemas }, securitySchemes: {} },
 };
@@ -69,6 +69,7 @@ const grepRecovery = { $ref: "#/components/schemas/GrepRecoveryError" };
 document.paths["/api/v1/artifacts/{slug}/grep"] = {
   get: {
     operationId: "grepArtifact",
+    "x-agent": { mcp: "reslope_grep", cli: "grep" },
     summary: "Search an artifact for literal text",
     description: "Search extracted text or original UTF-8 files with source-export permission. To continue, send next as cursor and versionId as version_id.",
     parameters: Object.entries(grepRequestSchema.properties).map(([name, schema]) => ({
@@ -97,6 +98,7 @@ const validationError = { type: "object", properties: { error: { type: "string" 
 document.paths["/api/v1/artifacts/{slug}/edit"] = {
   post: {
     operationId: "editArtifactFile",
+    "x-agent": { mcp: "reslope_edit", cli: "edit" },
     summary: "Patch or replace one artifact file",
     description: "Patch requests require expected_version and a relative path. Ordered edits each match old_str exactly once and commit together. Complete replacements use content. Omit both for a capabilities-only edit.",
     parameters: [
@@ -141,6 +143,7 @@ const readResponseSchema = {
 document.paths["/api/v1/artifacts/{slug}/text"] = {
   get: {
     operationId: "readArtifactText",
+    "x-agent": { mcp: "reslope_read", cli: "read" },
     summary: "Read artifact text and status",
     description: "Supply status.recommended.versionId as version_id to read the designated reference. An unqualified read selects latest or the share\u2019s fixed version. Page with at=<locator> or offset (characters for extracted text, bytes with at/offset on one file); without at or offset a file reads exactly as before, with max_chars counted in characters. To continue, send next as at.",
     parameters: Object.entries(readRequestSchema.properties).map(([name, schema]) => ({

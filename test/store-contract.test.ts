@@ -609,6 +609,25 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
       expect(await store.rbacQuery("SELECT opens FROM archived_view_counts WHERE site_id=$1", [id])).toEqual([{ opens: 2406 }]);
     });
 
+    it.skipIf(driver !== "postgres")("resumes a legacy upload and leaves earlier receipt rows untouched on append", async () => {
+      const versionId = createId("ver"), first = { relpath: "a", bytes: 1 }, next = { relpath: "b", bytes: 2 };
+      await store.insertUploadSession({ versionId, siteId: "s", ownerKey: "legacy", files: [first], createdAt: 1 });
+      const swap = (before: typeof first[], after: typeof first[]) => store.compareUploadSessionFiles(versionId, before, after);
+      expect(await swap([first], [first, next])).toBe(true);
+      const records = () => store.rbacQuery("SELECT xmin::text AS revision FROM upload_receipts WHERE version_id=$1 ORDER BY position", [versionId]);
+      const original = await records();
+      expect(original).toHaveLength(2);
+      const files = [first, next, { relpath: "c", bytes: 3 }];
+      expect(await swap([first, next], files)).toBe(true);
+      expect((await records()).slice(0, 2)).toEqual(original);
+      expect((await store.getUploadSessionRow(versionId))?.files).toEqual(files);
+      expect(await swap(files, [next])).toBe(true);
+      expect((await store.getUploadSessionRow(versionId))?.files).toEqual([next]);
+      expect(await records()).toEqual([original[1]]);
+      await store.deleteUploadSession(versionId);
+      expect(await records()).toEqual([]);
+    });
+
     it("swaps an upload's file list only from the state the caller saw", async () => {
       const file = (relpath: string) => ({ relpath, bytes: 1, sha256: "h" }), ownerKey = createId("own");
       const upload = { versionId: createId("ver"), siteId: "s", tenantId: "init", targetSlug: "t", title: "T", packageOptions: undefined, ownerKey, files: [file("a")], createdAt: 3 };

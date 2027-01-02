@@ -1,7 +1,9 @@
+import { PACKAGE_ORIGINAL } from "@reslope/contracts/package-contract";
 import type { PreviewCard } from "@/lib/site-preview";
 import { readCommentAttachment, COMMENT_ATTACHMENT_MAX_BYTES } from "@/lib/comments/attachments";
 import { forReaders } from "@/lib/comments/http";
 import { limits } from "@/lib/config";
+import { getSiteBySlug } from "@/lib/db-sites";
 import { BadRequestError } from "@/lib/errors";
 import { recoverMcpOperation } from "@/lib/publish-operation";
 import { getReadableView } from "@/lib/read-view";
@@ -11,6 +13,7 @@ import { apiRequest, callApi } from "./api-dispatch";
 import { publishArtifact } from "./publication";
 import { applyPublicationEffects, pendingPublication, type PublicationInput } from "./publication-effects";
 import { publicationPreview } from "./publication-preview";
+import { openExport } from "./source-export";
 import { CHUNK_BYTES } from "./staged-upload";
 
 export { MAX_TITLE_LENGTH } from "@/lib/sites";
@@ -23,10 +26,20 @@ export async function connection(request: Request, baseUrl: string) {
   return { ...info, baseUrl, limits: { chunkBytes: CHUNK_BYTES, inlineRequestBytes: 2 * 1024 * 1024, maxFileBytes, maxBytes, maxFiles, archiveBytes: archiveMaxBytes, packageUploads, asyncPackages, archiveChunks, shellUploads, officeZipBytes: Math.max(0, limits.inlineUploadMaxBytes - 4096) }, transport: "streamable-http" };
 }
 
+/** The authorization API names an artifact by its ID. It answers an unknown one like one that the caller cannot open, so nothing is checked here. */
+export const artifactId = async (slug: string) => (await getSiteBySlug(slug))?.id ?? slug;
+
 type Result = Record<string, unknown>;
 async function advise(site: Result) {
   const previewNextStep = !site.previewError && await publicationPreview(site);
   return previewNextStep ? { ...site, previewNextStep } : site;
+}
+
+export async function uploadList(request: Request) {
+  // Open uploads first: one that is submitted between the two reads is then in both lists, never in neither.
+  const { uploads } = await callApi(request, "upload_list"), { jobs } = await callApi(request, "upload_jobs");
+  const submitted = new Set(jobs.map((job: { versionId: string }) => job.versionId));
+  return { uploads: uploads.filter((upload: { versionId: string }) => !submitted.has(upload.versionId)), jobs };
 }
 
 export async function uploadStatus(request: Request, versionId: string) {
@@ -117,8 +130,35 @@ export async function fork(request: Request, { slug, title, folder_id, tags, vis
   return applyPublicationEffects(request, result, { visibility });
 }
 
-type Download = { slug: string; version_id?: string; path?: string; offset?: number; length?: number };
-export async function download(request: Request, base: string, { slug, version_id, path, offset = 0, length = CHUNK_BYTES }: Download) {
+type Download = { slug: string; version_id?: string; path?: string; original?: boolean; offset?: number; length?: number };
+const DOWNLOAD_AUTHORIZATION = "Send your configured Bearer token; it is not embedded in the URL.";
+function chunk(versionId: string, offset: number, { bytes, total }: { bytes: Uint8Array; total: number }) {
+  const nextOffset = offset + bytes.length;
+  return { versionId, offset, total, base64: Buffer.from(bytes).toString("base64"), nextOffset, done: nextOffset >= total };
+}
+
+/** The version as it was uploaded, with the access checks and the log entry of the download address. */
+async function downloadOriginal(request: Request, base: string, { slug, version_id, path, offset, length = CHUNK_BYTES }: Download) {
+  if (path !== undefined) throw new BadRequestError("Pass original or path, not both");
+  if (offset === undefined && length !== CHUNK_BYTES) throw new BadRequestError("length requires offset");
+  if (offset !== undefined && !version_id) throw new BadRequestError("version_id is required with offset");
+  const route = "/api/v1/artifacts/" + encodeURIComponent(slug) + "/download";
+  const opened = await openExport(apiRequest(request, route), slug, () => version_id ?? null);
+  if (opened instanceof Response || !opened.version) throw Object.assign(new Error("Site or requested version not accessible"), { statusCode: 404 });
+  const { site, version, audit } = opened, archive = version.packageMeta?.archive;
+  if (offset === undefined) {
+    return { slug, versionId: version.id, original: archive ? { name: archive.name, format: archive.format, size: archive.size } : null,
+      downloadUrl: base + route + "?version=" + encodeURIComponent(version.id), authorization: DOWNLOAD_AUTHORIZATION };
+  }
+  if (!archive) throw new BadRequestError("This version was not uploaded as an archive. Read its files with path");
+  const part = await getStorage("package").readRange(site.id, version.id, PACKAGE_ORIGINAL, offset, offset + length - 1);
+  await audit();
+  return chunk(version.id, offset, part);
+}
+
+export async function download(request: Request, base: string, input: Download) {
+  if (input.original) return downloadOriginal(request, base, input);
+  const { slug, version_id, path, offset = 0, length = CHUNK_BYTES } = input;
   if (path !== undefined && !version_id) throw new BadRequestError("version_id is required with path");
   if (path === undefined && (offset || length !== CHUNK_BYTES)) throw new BadRequestError("Download parameters require path");
   const route = "/api/v1/artifacts/" + encodeURIComponent(slug) + "/export";
@@ -128,12 +168,10 @@ export async function download(request: Request, base: string, { slug, version_i
   const { site, version } = view, versionId = version.id;
   if (path === undefined) {
     const files = version.packageMeta?.files.map(entry => entry.path) ?? await getStorage().list(site.id, versionId);
-    return { slug, versionId, files, ...versionCapabilities(version.capabilities), downloadUrl: base + route + "?version_id=" + encodeURIComponent(versionId), authorization: "Send your configured Bearer token; it is not embedded in the URL." };
+    return { slug, versionId, files, ...versionCapabilities(version.capabilities), downloadUrl: base + route + "?version_id=" + encodeURIComponent(versionId), authorization: DOWNLOAD_AUTHORIZATION };
   }
   const kind = version.packageMeta ? "package" : "website";
-  const { bytes, total } = await getStorage(kind).readRange(site.id, versionId, safeRelativePath(path, kind), offset, offset + length - 1);
-  const nextOffset = offset + bytes.length;
-  return { versionId, path, offset, total, base64: Buffer.from(bytes).toString("base64"), nextOffset, done: nextOffset >= total };
+  return { path, ...chunk(versionId, offset, await getStorage(kind).readRange(site.id, versionId, safeRelativePath(path, kind), offset, offset + length - 1)) };
 }
 
 export async function image(request: Request, slug: string, id: string) {

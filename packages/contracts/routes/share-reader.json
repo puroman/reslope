@@ -3,6 +3,7 @@
     "/api/v1/shares/{token}": {
       "get": {
         "operationId": "readSharedArtifact",
+        "x-agent": {"mcp": "reslope_open_share", "cli": "info"},
         "summary": "Prepare an independent share reader",
         "parameters": [
           {
@@ -75,6 +76,7 @@
     "/api/v1/shares/{token}/unlock": {
       "post": {
         "operationId": "unlockSharedArtifact",
+        "x-agent": {"mcp": "reslope_unlock", "cli": "info"},
         "summary": "Submit a share passcode",
         "parameters": [
           {
@@ -187,6 +189,7 @@
     "/api/v1/artifacts/{slug}/app-access": {
       "post": {
         "operationId": "inviteToApp",
+        "x-agent": {"mcp": "reslope_app_invite", "cli": "access app invite"},
         "summary": "Invite a verified address to use a private app",
         "parameters": [
           {
@@ -281,6 +284,7 @@
       },
       "delete": {
         "operationId": "endAppAccess",
+        "x-agent": {"mcp": "reslope_app_end", "cli": "access app revoke"},
         "summary": "Revoke an invitation by ID or leave with your account ID",
         "parameters": [
           {
@@ -385,6 +389,7 @@
     "/api/v1/shares/{token}/join": {
       "post": {
         "operationId": "joinApp",
+        "x-agent": {"mcp": "reslope_app_join", "cli": "access app join"},
         "summary": "Accept an invitation with the account shown",
         "parameters": [
           {

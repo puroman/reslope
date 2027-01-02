@@ -71,6 +71,12 @@ async function appOf(user: Member) {
   };
 }
 
+async function tokenOf(user: Member, expiresAt?: number) {
+  const secret = "ahp_" + randomBytes(32).toString("base64url"), id = sha256hex(secret);
+  await insertPublishToken({ id, userId: user.id, name: "Laptop", createdAt: Date.now(), expiresAt });
+  return { secret, id };
+}
+
 const seen = async (reply: Response) => ({ status: reply.status, headers: [...reply.headers], body: await reply.text() });
 
 describe("who gets an address", () => {
@@ -149,15 +155,24 @@ describe("who gets an address", () => {
     }
   });
 
-  it("asks for a session instead of any token, also for an unknown artifact", async () => {
-    const owner = await member(), { slug } = await publish(owner), personal = "ahp_" + "p".repeat(43);
-    await insertPublishToken({ id: sha256hex(personal), userId: owner.id, name: "Laptop", createdAt: Date.now() });
-    const { token } = await appOf(owner);
-    for (const key of [token, personal, "unknown"]) for (const name of [slug, "missing"]) {
-      const reply = await ask(name, { ...owner.headers, ...bearer(key) });
-      expect(reply.status).toBe(403);
-      expect(await reply.json()).toEqual({ code: "session_required", error: expect.stringContaining("/api/v1/auth/app-session") });
+  it("refuses a token that no longer works, also for an unknown artifact", async () => {
+    const owner = await member(), { slug } = await publish(owner, "public"), { secret, id } = await tokenOf(owner);
+    await rbacQuery("UPDATE publish_tokens SET revoked_at=1 WHERE id=$1", [id]);
+    for (const key of [secret, "ahp_unknown", "aho_unknown"]) for (const name of [slug, "missing"]) expect((await ask(name, { ...owner.headers, ...bearer(key) })).status).toBe(401);
+  });
+
+  it("gives a token what its person may read, and nothing of anybody else", async () => {
+    const [owner, other] = [await member(), await member()], { slug, versionId } = await publish(owner);
+    const { token } = await appOf(owner), mine = await tokenOf(owner), theirs = await tokenOf(other);
+    for (const key of [token, mine.secret]) {
+      const answer = await address(slug, bearer(key));
+      expect(answer).toMatchObject({ versionId });
+      expect(await open(answer.url)).toBe(200);
+      expect(await address(slug, bearer(key), `?v=${versionId}&binding=${answer.binding}`)).toMatchObject({ versionId, binding: answer.binding });
     }
+    expect(await seen(await ask(slug, bearer(theirs.secret)))).toEqual(await seen(await ask("missing", bearer(theirs.secret))));
+    vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
+    expect(await open((await address(slug, bearer("operator"))).url)).toBe(200);
   });
 });
 
@@ -359,6 +374,20 @@ describe("when an address ends", () => {
     const fresh = await appOf(owner), second = await address(slug, await fresh.session());
     await ends(second.url, () => fresh.session());
     expect(await open(url)).toBe(200);
+  });
+
+  it("ends when the token that asked for it is revoked or renewed", async () => {
+    const owner = await member(), { slug } = await publish(owner), { secret, id } = await tokenOf(owner), app = await appOf(owner);
+    await ends((await address(slug, bearer(secret))).url, () => rbacQuery("UPDATE publish_tokens SET revoked_at=1 WHERE id=$1", [id]));
+    await ends((await address(slug, bearer(app.token))).url, app.renew);
+  });
+
+  it("names the end of a token that is nearer", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const owner = await member(), { slug } = await publish(owner), until = Date.now() + 10 * minute, { secret } = await tokenOf(owner, until);
+    const { url, expiresAt } = await address(slug, bearer(secret));
+    expect(expiresAt).toBe(until);
+    await ends(url, async () => vi.setSystemTime(until));
   });
 
   it("ends when the person loses access", async () => {

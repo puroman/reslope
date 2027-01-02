@@ -118,7 +118,7 @@ export function Library({ library, signedIn, searchFor, initialCollections = fal
     <View className="flex-1 bg-background">
       {!usable && <Sidebar {...sidebar} />}
       <Header title={usable && collections ? t("Collections") : name} menu={{
-        library, look: looks?.get(library.baseUrl), about: expired ? `${about}. ${t("Your session has expired.")}` : about,
+        look: looks?.get(library.baseUrl), about: expired ? `${about}. ${t("Your session has expired.")}` : about,
         hideTitle: !usable || !collections, onPress: () => drawer?.show(),
       }} hidden={Platform.OS === "android" && usable && searching}
         display={usable && !searching ? display : undefined} buttons={usable ? [

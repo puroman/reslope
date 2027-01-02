@@ -247,6 +247,15 @@ it("opens an artifact in the browser, or prints its address without any token", 
   expect(opened).toHaveLength(2);
 });
 
+it("prints a temporary address of one version, says that it is secret, and renews it", async ({ server }) => {
+  const token = server.token(), { slug, ids: [first, second] } = await versions(server, token, { "index.html": page }, { "index.html": page }), { cli } = terminal(server, { token });
+  const shown = await cli("preview-url", slug);
+  expect(shown).toMatchObject({ code: 0, out: `${server.url}/api/preview/${slug}~v3.key/`, err: expect.stringContaining("Keep this address secret. It ends at 1970-01-02T00:00:00.000Z.") });
+  expect((await cli("preview-url", slug, "--json")).value).toMatchObject({ versionId: second, binding: "binding-1" });
+  expect((await cli("preview-url", slug, "--version-id", first, "--binding", "binding-0", "--json")).value).toMatchObject({ versionId: first, binding: "binding-0" });
+  expect((await cli("preview-url", slug, "--version-id", "ver_none", "--json")).error.code).toBe("not_found");
+});
+
 it("edits on top of an earlier version, and still needs the current one", async ({ server }) => {
   const token = server.token(), { cli } = terminal(server, { token }), { slug, page: { versions: rows }, ids: [first, second] } = await versions(server, token, { "index.html": page, "a.txt": "first" }, { "index.html": page, "a.txt": "second" });
   const edit = (...more: string[]) => cli("edit", slug, "-", "--file", "index.html", ...more, "--json");

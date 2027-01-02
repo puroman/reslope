@@ -47,7 +47,12 @@ export async function decide(request: Request) {
     const user = await browserAccount(request);
     const form = await new Response(await smallBody(request), { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData();
     const result = await flow.answer(String(form.get("request") ?? ""), user, requestBase(request), form.get("decision") === "allow");
-    return new Response(null, { status: 303, headers: { ...headers, location: result.location } });
+    const response = new Response(null, { status: 303, headers: { ...headers, location: result.location } });
+    // Only the registered phone callback after consent. This host-only flag is never a credential.
+    if (result.location.startsWith("dev.reslope.app:/signed-in?") && new URL(result.location).searchParams.has("code")) {
+      response.headers.set("Set-Cookie", `reslope_app=1; Path=${appPath("/")}; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure`);
+    }
+    return response;
   } catch (error) {
     const status = error instanceof Error && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : 500;
     if (status >= 500) console.error("[oauth-consent]", error);

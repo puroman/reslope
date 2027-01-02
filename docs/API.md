@@ -14,7 +14,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 ### What a server can do
 
-`GET /api/v1/instance` includes the public `displayName` and, only where they differ from Reslope's defaults, `color` (six-digit `#rrggbb`), `theme` (`neutral`, `warm` or `cool`) and `mark` (one filled SVG path in a 24 by 24 box). Clients validate each value independently and generate the colors locally. [Server settings](../SELFHOST.md#give-the-server-its-own-look) include an example.
+`GET /api/v1/instance` includes the public `displayName` and, only where they differ from Reslope's defaults, `color` (six-digit `#rrggbb`), `theme` (`neutral`, `warm` or `cool`) and `mark` (one filled SVG path in a 24 by 24 box). A build with its own `identity.json` sends all three. Clients validate each value independently and generate the colors locally. [Server settings](../SELFHOST.md#give-the-server-its-own-look) include an example.
 
 `GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
 
@@ -618,9 +618,12 @@ Discard earlier answers. A 401 calls for sign-in. A 404 can mean the wrong accou
 Offer to reconnect without revealing details. Neither endpoint accepts a share key or version query.
 An ordinary link that specifies a version still opens that revision.
 
+Agents use `reslope_shortcut_prepare` and `reslope_shortcut_resolve`. On the command line, use
+`reslope shortcuts prepare <slug>` and `reslope shortcuts resolve <id> <account>`.
+
 ## Show a version in an app
 
-A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie. `v` picks a version; without it you get the one the person would see.
+A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie, or a token as `Authorization: Bearer`. `v` picks a version; without it you get the one the person would see.
 
 ```json
 {
@@ -671,7 +674,7 @@ If the artifact opens another of its pages, that page starts from the beginning:
 
 **Keep a copy that opens without a network.** Everyone who can open an artifact may keep a copy. It needs nothing beyond the address:
 
-1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file. If it answers 404, do not offer a copy. This happens to a person who once commented through a share link and comes back without it: they get an address for that discussion, but cannot open the artifact.
+1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file. If it answers 404, do not offer a copy. This happens to a person who once commented through a share link and comes back without it: with a web session they get an address for that discussion, but cannot open the artifact.
 2. Load `url` itself, which is the first page, and `url` plus each path, with every part of the path percent-encoded. A file that answers 415 is not one a page can load: leave it out. In an uploaded folder these include text files, which only the server can show. Renew the address if it ends on the way.
 3. Store the files under names of your own, because two paths can differ only in upper and lower case. HTML and CSS contain the path of the address, `/api/preview/…/`, without the server: put your own in its place.
 4. Show the copy in the same `sandbox`, and send each file with the headers it came with: `Content-Type`, `Content-Security-Policy`, `Access-Control-Allow-Origin`, `X-Content-Type-Options` and `Referrer-Policy`. Without the third one, scripts and fonts of the page do not load in the sandbox.
@@ -683,6 +686,7 @@ If the artifact opens another of its pages, that page starts from the beginning:
 **When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
 
 - the person signs out, or the app opens a new session for the same connection;
+- the token that asked for it is revoked, renewed or expires. An app that shows a page for longer should use a web session, which outlives a renewed token;
 - the person loses access, or the artifact is deleted or taken down;
 - a newer version is published and the person may not open older ones.
 
@@ -691,7 +695,8 @@ A version that is public and current opens for everyone, so its address does not
 | Answer | Meaning |
 | --- | --- |
 | `400` `invalid_binding` | Send `binding` exactly as you got it, or leave it out |
-| `403` `session_required` | The request has an `Authorization: Bearer` header. A token is refused, because the address would end when the token is renewed |
+| `401` | The token no longer works |
+| `403` `session_required` | Only from older servers, which refuse a token. Send a web session |
 | `404` | No such artifact or version, no access, or nobody is signed in. The answer does not say which. A taken-down artifact answers this too, except to its owner and moderators |
 
 ## Show a person's library

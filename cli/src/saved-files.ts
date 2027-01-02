@@ -101,4 +101,14 @@ export function opening({ program, client, emit, io, err, context }: Session) {
       emit({ slug, versionId, url, opened }, () => io.out(oneLine(url)));
       if (context().shareToken) err("The address leaves out the share token, so it opens only what the browser may open without it.");
     });
+
+  reads(program.command("preview-url")).description(t("Get a temporary address that opens one version without signing in, for a web view or a screenshot")).argument("<slug>", undefined, identifier)
+    .option("--version-id <id>", t("open this version"), identifier).option("--binding <id>", t("renew the address that came with this binding"))
+    .addHelpText("after", t("The address is a secret: whoever has it can open that version until it ends, after at most 30 minutes. To share an artifact, use its normal address."))
+    .action(async (slug: string, { versionId, binding }: { versionId?: string; binding?: string }) => {
+      emit(await client(false).previewAddress(slug, { v: versionId, binding }), ({ url, expiresAt }) => {
+        io.out(oneLine(url));
+        err(t("Keep this address secret. It ends at {date}.", { date: new Date(expiresAt).toISOString() }));
+      });
+    });
 }

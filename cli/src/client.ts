@@ -31,6 +31,8 @@ export interface PreviewNextStep {
   message: string;
   arguments: { slug: string; expected_version: string; expected_preview_revision: number };
 }
+/** An address that opens one version without cookies or a token, until `expiresAt`. */
+export interface PreviewAddress { artifactId?: string; url: string; versionId: string; binding: string; expiresAt: number; uses?: string[] }
 export interface SitePreview { source: "default" | "card" | "auto" | "html" | "png" | "page"; revision: number; card?: Record<string, unknown>; previewNextStep?: PreviewNextStep }
 export interface VisibilityResult { visibility: AccessLevel; url: string; access?: AccessLevel | "signed_in" | "passcode"; mainAudience?: string; audienceLabel?: string; viewerAccess?: { choice: ViewerAccess; effective: "edit" | "view"; source: string } }
 export type ViewerAccess = "inherit" | "edit" | "view";
@@ -205,6 +207,8 @@ export type DevicePoll =
 export interface DeviceApproval { status: "approved"; token: string; user: { email?: string; id?: string }; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }
 
 /** `tags` needs the feature `folder-tags`. */
+/** `account` tells the accounts of a server apart for this artifact. It grants no access. */
+export interface Shortcut { id: string; account: string; slug: string; versionId: string }
 export interface Folder { id: string; name: string; createdAt: number; tags?: string[] }
 /** My folders, and the folder of each artifact that is in one. */
 export interface FolderState { folders: Folder[]; assign: Record<string, string> }
@@ -908,6 +912,9 @@ export class ReslopeClient {
   adopt(choice: { tenantId: string; accountId: string; siteIds: string[] }) { return this.request<{ slugs?: string[] }>("POST", "/api/v1/me/adopt", { body: choice, retry: false }); }
   feed(params: URLSearchParams) { return this.get<FeedAnswer>("/api/v1/feed?" + params); }
   collection(token: string) { return this.get<SharedCollection>("/api/v1/collections/" + enc(token)); }
+  /** A 404 also stands for another account, a removed artifact or lost access. */
+  prepareShortcut(slug: string) { return this.get<Shortcut>("/api/v1/artifacts/" + enc(slug) + "/launch"); }
+  resolveShortcut(id: string, account: string) { return this.get<Shortcut & { title?: string; kind?: string }>("/api/v1/launch/" + enc(id) + "/" + enc(account)); }
   listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
   createFolder(name: string) { return this.post<{ folder: Folder }>("/api/v1/me/folders", { name }); }
   renameFolder(id: string, name: string) { return this.request<{ ok: boolean }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { name } }); }
@@ -1130,6 +1137,7 @@ export class ReslopeClient {
   setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
   siteTitle(slug: string, version_id?: string) { return this.get<{ title: string; version: { id: string } }>(site(slug), { view: "metadata", version_id }); }
   setSiteDescription(slug: string, description: string) { return this.put<{ description: string | null }>(site(slug) + "/description", { description }); }
+  previewAddress(slug: string, query?: Query) { return this.get<PreviewAddress>(site(slug) + "/preview-address", query); }
   sitePreview(slug: string, publication_version?: string) { return this.get<SitePreview>(site(slug) + "/preview", { publication_version }); }
   setSitePreview(slug: string, body: { card: Record<string, unknown> } | { html: string } | { png: string } | { auto: true } | { page: true }, query?: Query) {
     return this.put<SitePreview>(site(slug) + "/preview", body, query);

@@ -1,9 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
+import * as brand from "@reslope/contracts/brand-card";
 import * as palette from "@reslope/contracts/look";
 import { listenerConfig } from "../apps/api/src/runtime-config";
 import { readInstance } from "../apps/api/src/instance";
 import { standaloneErrorPage } from "@/lib/standalone-page";
 
+const { builtInLook } = brand;
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 const mark = "M2 4h20L12 22Z";
@@ -44,6 +46,14 @@ it("publishes only differences and applies them to standalone errors", async () 
   const html = standaloneErrorPage({ title: "Error", heading: "Error", message: "", actions: [] });
   expect(html).toContain(palette.instanceStyles({ color: "#123456", theme: "warm" }));
   expect(html).toContain('rel="icon"');
+});
+
+it("sends the sign of a build that has its own, and lets a setting win", async () => {
+  expect(builtInLook()).toEqual({});
+  vi.spyOn(brand, "builtInLook").mockReturnValue(builtInLook(mark));
+  expect(await readInstance().json()).toMatchObject({ color: brand.SITE_COLOR, theme: brand.SITE_THEME, mark });
+  vi.stubEnv("RESLOPE_INSTANCE_MARK", "M1 1h22v22Z");
+  expect(await readInstance().json()).toMatchObject({ mark: "M1 1h22v22Z" });
 });
 
 it("uses the server colors for generated cards while preserving an author's accent", async () => {

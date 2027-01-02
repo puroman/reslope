@@ -3,6 +3,7 @@
     "/api/v1/artifacts/{slug}/permissions": {
       "get": {
         "operationId": "readEditorPermissions",
+        "x-agent": {"exempt": {"reason": "CLI `reslope access explain` covers this operation. No equivalent MCP tool.", "issue": 1251, "expires": "2027-04-01"}},
         "summary": "Read effective artifact permissions",
         "parameters": [
           {
@@ -97,6 +98,7 @@
       },
       "post": {
         "operationId": "exchangeEditorReceipt",
+        "x-agent": {"exempt": {"reason": "No MCP tool provides “Resolve permissions and exchange an anonymous management receipt for its site cookie”.", "issue": 1251, "expires": "2027-04-01"}},
         "summary": "Resolve permissions and exchange an anonymous management receipt for its site cookie",
         "parameters": [
           {

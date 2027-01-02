@@ -65,6 +65,7 @@ export const hasTemplates = (page: Pick<ShellPage, "instance"> | undefined, { vi
 export type ShellPage = {
   locale: Locale;
   instance?: PublicInstance;
+  appConnected?: boolean;
   errorStatus?: number;
   canonicalUrl?: string;
   robots?: "noindex" | "noindex, nofollow";

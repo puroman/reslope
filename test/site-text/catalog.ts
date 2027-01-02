@@ -10,7 +10,7 @@ import { createEditToken, createId } from "@/lib/metadata-model";
 import { insertSiteWithVersion } from "@/lib/publication-service";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { createSite } from "@/lib/sites";
-import { getPublisher } from "@/lib/storage";
+import { __resetStorageForTests, getPublisher } from "@/lib/storage";
 import type { UploadInput } from "@/lib/types";
 import { folderFiles } from "../helpers";
 import { isolatePostgres } from "../fixtures/isolated-postgres";
@@ -70,6 +70,7 @@ export const it = test.extend<{ library: Catalog }>({
         for (const id of ids) await rbacQuery("DELETE FROM sites WHERE id=$1", [id]);
       }
       await closeDbForTests();
+      __resetStorageForTests();
       vi.unstubAllEnvs();
       await rm(root, { recursive: true, force: true });
     }

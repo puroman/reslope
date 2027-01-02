@@ -1,3 +1,4 @@
+import { __resetStorageForTests } from "@/lib/storage";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,7 +35,9 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const c of clients.splice(0)) await c.close();
-  await closeDbForTests(); rmSync(dir, { recursive: true, force: true });
+  await closeDbForTests();
+  __resetStorageForTests();
+  rmSync(dir, { recursive: true, force: true });
   for (const k of env) delete process.env[k];
   vi.unstubAllEnvs();
   __resetRateLimitForTests();

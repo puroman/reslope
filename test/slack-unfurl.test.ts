@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,15 +18,19 @@ const SECRET = "test-signing-secret";
 const events = await import("@/lib/application/slack-events");
 const cardImage = await import("@/lib/application/slack-card-image");
 
+// The data store retains its first storage directory for the lifetime of this suite.
 const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
 beforeEach(() => {
   const dir = mkdtempSync(join(tmpdir(), "slack-unfurl-"));
   dirs.push(dir);
   Object.assign(process.env, { RESLOPE_DATA_DIR: dir, RESLOPE_PUBLIC_URL: ORIGIN, RESLOPE_SLACK_SIGNING_SECRET: SECRET, RESLOPE_SLACK_BOT_TOKEN: "xoxb-test", RESLOPE_SLACK_REMINDERS: "on" });
 });
 afterEach(async () => {
+  getDataStore().clearCache();
   await closeDbForTests();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   for (const key of ["RESLOPE_DATA_DIR", "RESLOPE_PUBLIC_URL", "RESLOPE_SLACK_SIGNING_SECRET", "RESLOPE_SLACK_BOT_TOKEN", "RESLOPE_SLACK_REMINDERS"]) delete process.env[key];
 });
 
