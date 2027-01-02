@@ -42,7 +42,7 @@ export async function made({ next }: Session, c: ReslopeClient, { slug }: { slug
     t(visibility === "private" ? "Only this computer can open it." : visibility === undefined ? "The server did not say who can open it." : visibility === "public" ? "Everybody can open it."
       : visibility === "unlisted" ? "Anyone with the link can open it." : "Its main link is for: {access}.", { access: visibility ?? "" }) + " "
       + t(mayChange ? "Only this computer can change it, with --anonymous." : mayChange === false ? "The server lets nobody change it without an account." : "The server did not say who can change it."),
-    expiresAt ? t("The server deletes it after {date}. A change moves that date.", { date: when(expiresAt) }) : t(expiresAt === null ? "The server has set no date to delete it." : "The server did not say when it deletes it."),
+    expiresAt ? t("The server deletes it after {date}.", { date: when(expiresAt) }) : t(expiresAt === null ? "The server has set no date to delete it." : "The server did not say when it deletes it."),
     t("The proof that it is yours is only on this computer. If it is lost, only an administrator can give you the artifact."),
     t("Put it into an account after signing in: {command}", { command: claim }),
   ];

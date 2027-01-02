@@ -1,3 +1,4 @@
+import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
 import type { QuotaOwner } from "@/lib/metadata-model";
 import { readOwnerUsage } from "@/lib/quota-usage";
@@ -18,7 +19,10 @@ export async function assertQuotaRoom(owner: QuotaOwner | null, demand: Demand, 
   await assertRoomFor(demand, allowed, owner.userId ? "account" : "browser", () => readOwnerUsage(q, owner));
 }
 
-export function anonymousExpiresAt(site: Pick<Site, "ownerId" | "anonOwnerId" | "updatedAt" | "deletedAt">): number | null {
+export function anonymousExpiresAt(site: Pick<Site, "ownerId" | "anonOwnerId" | "createdAt" | "updatedAt" | "deletedAt">): number | null {
+  if (site.ownerId || !site.anonOwnerId || site.deletedAt) return null;
+  const trial = config.hostedTrialMs;
+  if (trial) return site.createdAt + trial;
   const lifetime = policy.anonSiteTtlMs;
-  return lifetime && !site.ownerId && site.anonOwnerId && !site.deletedAt ? site.updatedAt + lifetime : null;
+  return lifetime ? site.updatedAt + lifetime : null;
 }

@@ -152,7 +152,7 @@ is set, and takes no `--account` and no `--tenant`. If the server lets nobody pu
 
 - **The proof that it is yours is only on this computer:** one for each server, in `<config-dir>/anonymous/` with mode 0600. It is stored
   before anything is published, goes only to its server, is never printed, and is never replaced. `logout` leaves it. If it is lost, only an administrator can give you the artifact.
-- **The server may delete it.** `publish` says after which date (`anonymous.expiresAt`), and a change moves that date.
+- **The server may delete it.** `publish` says after which date (`anonymous.expiresAt`). Edits extend idle expiry. A [hosted trial](../docs/hosted.md) has a fixed deadline.
 - **`find --anonymous`** lists all of it where the server has no sign-in. Elsewhere, search with words, or see the list with `claim`.
 - **Use the public address of the server.** At another one, it refuses changes without an account.
 - **To open it for others,** use `reslope access YOUR_SLUG unlisted --anonymous`. `--visibility` needs an account.
@@ -1359,7 +1359,7 @@ mean that the server is down. Both addresses are at the root of the host, also i
 | Task | What it does | What decides |
 | --- | --- | --- |
 | `purge-deleted` | Removes files, comments and shared data of deleted artifacts for good, at most 100 | `RESLOPE_DELETED_RETENTION_DAYS` |
-| `expire-anonymous` | Deletes unclaimed artifacts that nobody changed for a time, at most 500; `artifacts undelete` brings them back for a while | `anonSiteTtlDays` |
+| `expire-anonymous` | Soft-deletes up to 500 unclaimed artifacts past their idle or trial deadline. Restore only resets the idle clock. | `anonSiteTtlDays` or the [trial policy](../docs/hosted.md) |
 | `prune-audit` | Removes old entries of the logs for good | `auditRetentionDays` |
 | `sweep-uploads` | Removes uploads for good that were not finished within 6 hours | nothing |
 | `reconcile` | Removes stored files for good that nothing uses, pictures of comments that nobody can see, and those of comments not sent within 7 days | nothing |

@@ -382,6 +382,31 @@ describe("anonymous site expiry", () => {
   const day = 86_400_000;
   beforeEach(() => { vi.stubEnv("RESLOPE_ANON_SITE_TTL_DAYS", "1"); });
 
+  it("bounds hosted trials from creation even after edits, leaving claimed and legacy work alone", async () => {
+    vi.stubEnv("RESLOPE_ANON_SITE_TTL_DAYS", undefined);
+    vi.stubEnv("RESLOPE_CLOUD", "on");
+    vi.stubEnv("RESLOPE_HOSTED_TRIALS", undefined);
+    const { site } = await paste({ anonOwnerId: "trial" });
+    const { site: claimed } = await paste({ anonOwnerId: "claimed" });
+    const { site: legacy } = await paste({});
+    const deadline = site.createdAt + day;
+    expect(anonymousExpiresAt(site)).toBeNull();
+    vi.stubEnv("RESLOPE_HOSTED_TRIALS", "on");
+    vi.stubEnv("RESLOPE_CLOUD", "off");
+    expect(anonymousExpiresAt(site)).toBeNull();
+    vi.stubEnv("RESLOPE_CLOUD", "on");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(deadline - 1);
+    await editSite(site.slug, { content: html(50) }, testAudit());
+    expect(anonymousExpiresAt((await getSiteBySlug(site.slug))!)).toBe(deadline);
+    expect(await setSiteOwnerIfUnowned(claimed.id, await user())).toBe(true);
+    expect(await expireAnonymousSitesJob({ now: deadline - 1 })).toEqual({ expired: 0 });
+    expect(await expireAnonymousSitesJob({ now: deadline })).toEqual({ expired: 1 });
+    expect((await getSiteBySlug(site.slug))?.deletedAt).toBe(deadline);
+    expect(await expireAnonymousSitesJob({ now: deadline + day })).toEqual({ expired: 0 });
+    for (const kept of [claimed, legacy]) expect((await getSiteBySlug(kept.slug))?.deletedAt).toBeNull();
+  });
+
   it("expires only unclaimed sites strictly older than the cutoff and restarts the clock on restore", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const ownerId = await user();

@@ -168,8 +168,11 @@ export async function purgeDeletedSites({ now = Date.now(), retentionMs = config
 
 export async function expireAnonymousSitesJob({ now = Date.now(), ttlMs = policy.anonSiteTtlMs, request = null, actor = SYSTEM_ACTOR }:
   { now?: number; ttlMs?: number; actor?: AdminActor; request?: Request | null } = {}): Promise<{ expired: number }> {
-  const expired = ttlMs ? (await expireAnonymousSites(now - ttlMs, now)).length : 0;
+  const trial = config.hostedTrialMs;
+  const lifetime = trial ?? ttlMs;
+  if (!lifetime) return { expired: 0 };
+  const expired = (await expireAnonymousSites(now - lifetime, now, 500, !!trial)).length;
   if (expired) await recordAdminAction(request, actor, "maintenance.expire_anonymous", { id: "expire-anonymous", kind: "system" },
-    `${expired} site(s) past ${Math.round(ttlMs / 86400000)} days without changes`);
+    trial ? `${expired} anonymous trial site(s) reached their lifetime` : `${expired} site(s) past ${Math.round(ttlMs / 86400000)} days without changes`);
   return { expired };
 }

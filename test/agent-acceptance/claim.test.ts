@@ -19,6 +19,25 @@ async function visitor() {
 }
 const slugs = (rows: { slug: string }[]) => rows.map(row => row.slug).sort();
 
+it("reports a trial deadline at publish and keeps the artifact after an MCP claim", async () => {
+  vi.stubEnv("RESLOPE_CLOUD", "on");
+  vi.stubEnv("RESLOPE_HOSTED_TRIALS", "on");
+  const start = Date.now();
+  const response = await publishHttp(new Request(origin + "/api/v1/artifacts", {
+    method: "POST", headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ mode: "paste", html: "<h1>Forecast</h1>" }),
+  }));
+  const { expiresAt, slug } = await response.json();
+  expect(expiresAt).toBeGreaterThanOrEqual(start + 86_400_000);
+  expect(expiresAt).toBeLessThanOrEqual(Date.now() + 86_400_000);
+  const agent = await open((await account("author")).token, response.headers.get("set-cookie")!.split(";")[0]);
+  const { artifacts } = await agent.ok("claim_list");
+  expect(await agent.ok("claim", { artifact_ids: [artifacts[0].id] })).toMatchObject({ slugs: [slug] });
+  const { expireAnonymousSitesJob } = await import("@/lib/admin");
+  expect(await expireAnonymousSitesJob({ now: expiresAt })).toEqual({ expired: 0 });
+  expect((await agent.ok("read", { slug })).text).toContain("Forecast");
+});
+
 it("lists work published without an account and claims only the chosen artifact", async () => {
   const mine = await visitor(), second = await mine.publish("Wind log"), other = await visitor();
   const person = await account("author"), agent = await open(person.token, mine.cookie);
