@@ -1,0 +1,17 @@
+name: Archive reader
+description: Builds dist-archive/reader, or takes it from the cache. The static job always builds it.
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: dist-archive
+        key: archive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/archive/**') }}
+    # A package mirror sometimes takes minutes.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y libarchive-dev && bun run build:archive
+    # Fails here if the image has another libarchive than the one that the reader was built with.
+    - shell: bash
+      run: '! ldd dist-archive/reader | grep "not found"'
