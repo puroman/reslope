@@ -1,11 +1,11 @@
 /* Breaks the built site on purpose, one thing at a time, and expects the check for it to fail and to say why.
    `bun website/checks/broken.mts`, after `bun website/build.mts` */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { report } from "./browser.mts";
+import { each, report } from "./browser.mts";
 
 const here = import.meta.dirname, dist = join(here, "../dist");
 type Break = (site: string) => void;
@@ -45,17 +45,21 @@ const CASES: [what: string, check: string, only: string, says: RegExp, doing: Br
 ];
 
 const wrong: string[] = [];
-for (const [what, check, only, says, doing] of CASES) {
+/** Each case has a copy of the site and a Chrome of its own, so they run side by side. */
+const run = (file: string, env: NodeJS.ProcessEnv) => new Promise<{ code: number | null; said: string }>(done => {
+  const child = execFile(process.execPath, [file], { env, encoding: "utf8" }, (_, stdout, stderr) => done({ code: child.exitCode, said: stdout + stderr }));
+});
+await each(CASES, async ([what, check, only, says, doing]) => {
   const site = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "reslope-broken-"));
   try {
     cpSync(dist, site, { recursive: true });
     doing(site);
-    const { status: code, stdout, stderr } = spawnSync(process.execPath, [join(here, check)], { env: { ...process.env, SITE: site, [check === LINKS ? "FRAMES" : "ONLY"]: only, CAPTURES: "" }, encoding: "utf8" }), said = stdout + stderr;
+    const { code, said } = await run(join(here, check), { ...process.env, SITE: site, [check === LINKS ? "FRAMES" : "ONLY"]: only, CAPTURES: "" });
     const noticed = code !== 0 && says.test(said);
     console.log(`${noticed ? "noticed" : "MISSED "} ${what}`);
     if (!noticed) wrong.push(`${what}: exit ${code}, ${said.trim().slice(0, 400)}`);
   } catch (error) {
     wrong.push(`${what}: ${(error as Error).message}`);
   } finally { rmSync(site, { recursive: true, force: true }); }
-}
+});
 report(`${CASES.length} broken pages`, wrong);

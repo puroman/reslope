@@ -17,7 +17,9 @@ function list(filters = []) {
 }
 
 const [count, index] = process.argv.slice(2).map(Number);
-const files = list();
+// RELATED_TO=origin/main leaves the tests that the change since then can reach.
+const related = process.env.RELATED_TO ? ["--changed", process.env.RELATED_TO] : [];
+const files = list(related);
 const shards = Array.from({ length: count }, () => ({ seconds: 0, files: [] }));
 for (const [file, seconds] of slow) {
   if (!files.includes(file)) continue;
@@ -29,9 +31,9 @@ files.filter(file => !slow.has(file)).forEach((file, i) => shards[i % count].fil
 
 // Ask Vitest what each set of filters actually selects. Its filters can match more than one path.
 const selected = shards.flatMap(shard => {
-  assert(shard.files.length > 0);
-  return list(shard.files);
+  assert(related.length || shard.files.length > 0);
+  return shard.files.length ? list(shard.files) : [];
 });
 assert.deepEqual(selected.sort(), files, "Each discovered test file must run exactly once");
 console.log(`Verified ${files.length} files across shards of ${shards.map(s => s.files.length).join(", ")}`);
-if (index !== undefined) execFileSync(process.execPath, ["run", "test", ...shards[index].files], { stdio: "inherit" });
+if (index !== undefined && shards[index].files.length) execFileSync(process.execPath, ["run", "test", ...shards[index].files], { stdio: "inherit" });
