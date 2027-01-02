@@ -195,8 +195,9 @@ async function start() {
     return work;
   }
 
+  let row = strip;
   /** The buttons of the window on Windows and Linux. They stand on whatever is there, so only their signs have a colour. */
-  const buttons = (color?: string) => ({ color: colorsOf(theme).clear, symbolColor: color ? tint(color).text : colorsOf(theme, activeLook()).sign, height: strip });
+  const buttons = (color?: string) => ({ color: colorsOf(theme).clear, symbolColor: color ? tint(color).text : colorsOf(theme, activeLook()).sign, height: row });
   let marked = "";
   function markButtons() {
     if (mac || window.isDestroyed()) return;
@@ -666,6 +667,11 @@ async function start() {
     },
     // Elsewhere the system has no way to hide them that leaves the window its other ways to close.
     alone: mac ? on => showLights(window, !on) : undefined,
+    // The page's bar grows with it, and the buttons stay in its middle.
+    bar: height => {
+      row = height;
+      markButtons();
+    },
     clear: mac,
   }, before.rail ?? "open");
 

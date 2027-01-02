@@ -34,6 +34,8 @@ interface Host {
   ready(): void;
   /** An artifact has the window for itself, or not any more. */
   alone?(on: boolean): void;
+  /** The height of the window's first row, which grows with the page of the library. */
+  bar?(height: number): void;
   /** On macOS the page is see-through where its sidebar is, so the strip cannot change behind it. It stays in front and has its rows only while the sidebar is open. */
   clear?: boolean;
 }
@@ -42,8 +44,8 @@ interface Host {
  * Two processes draw the window, and nothing makes them draw at the same moment. So each change of the form happens behind something that is
  * finished: the page goes above the strip, the strip takes its new form there, and only then what is new comes to the front. With `clear` a press on the sidebar button goes another way.
  */
-export function createStage({ window, own, page, front, views, state, ready, alone, clear }: Host, first: Form) {
-  let form = first, low = form === "below", raised = false, slide: State["slide"], size: Size | null = null, isAlone = false;
+export function createStage({ window, own, page, front, views, state, ready, alone, bar, clear }: Host, first: Form) {
+  let form = first, low = form === "below", raised = false, slide: State["slide"], size: Size | null = null, isAlone = false, row = strip;
   /** A question to a page that another one takes the place of never gets an answer, and the window must not wait for that. */
   const soon = <T,>(answer: Promise<T>) => Promise.race([answer, pause(1000, undefined)]);
   const rail = () => form === "open" || form === "closed" ? form : undefined;
@@ -65,6 +67,8 @@ export function createStage({ window, own, page, front, views, state, ready, alo
     }
     const now = form === "full" && at !== own.view;
     if (now !== isAlone) alone?.(isAlone = now);
+    const next = Math.round(strip * (rail() && at !== own.view ? zoomOf() : 1));
+    if (next !== row) bar?.(row = next);
   }
 
   const sizeOf = (form: Form, zoom = zoomOf()): Size => ({ width: Math.ceil((form === "open" ? 243 : clear ? 124 : 112) * zoom), height: Math.ceil((form === "open" ? 84 : strip) * zoom) });
