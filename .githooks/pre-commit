@@ -1,0 +1,13 @@
+#!/bin/sh
+# Checks dependency licenses when a commit touches dependencies or the license policy.
+# bun install turns it on through scripts/install-hooks.mjs.
+set -- ':(top,glob)**/bun.lock' ':(top)docs/npm-packages.tsv' ':(top)config/license-policy.json' \
+  ':(top)config/license-exceptions.json' ':(top)scripts/license-policy.mts' ':(top)scripts/package-inventory.mjs'
+git diff --cached --quiet -- "$@" ':(top,glob)**/package.json' && exit 0
+
+# The check reads the working tree, so it must match what is being committed.
+if ! git diff --quiet -- "$@"; then
+  echo '{"code":"unstaged-changes","package":null,"license":null,"scope":"hook","action":"Stage or undo the remaining changes to lockfiles, docs/npm-packages.tsv and the license policy, then commit again."}' >&2
+  exit 1
+fi
+exec bun "$(git rev-parse --show-toplevel)/scripts/package-inventory.mjs" --check
