@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 20 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 120 | 0 | 0 |
-| **All** | 367 | 7 | 0 |
+| Sites on their own host names | 121 | 0 | 0 |
+| **All** | 368 | 7 | 0 |
 
 ## Signing in and accounts
 
@@ -388,6 +388,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Save a new version made of exactly these files | site owner | `reslope sites upload` | `reslope_sites_write` |
 | Save a new version with some files added, replaced or deleted | site owner | `reslope sites files update` | `reslope_sites_write` |
 | Check the rules of a version, or of your changes to it, without saving anything | site owner | `reslope sites validate` | `reslope_sites_write` |
+| Compare a site with the website that it takes the place of: status, type, title, canonical address and content of every address | site owner | `reslope sites compare` | `reslope_sites_write` |
 | Make one exact version the official one | site owner | `reslope sites publish` | `reslope_sites_write` |
 | Clear the official version | site owner | `reslope sites unpublish` | `reslope_sites_write` |
 | Open the main link of a site to everybody, or close it | site owner | `reslope sites access` | `reslope_sites_write` |

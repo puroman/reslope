@@ -3512,6 +3512,12 @@ Commands:
                                       publish it.
   validate [options] <slug> [folder]  Check the rules of a version, or of your
                                       changes to it, without saving anything.
+  compare [options] <slug>            Compare a site with the website that it
+                                      takes the place of: status, type, title,
+                                      canonical address and content of every
+                                      address. It asks the web server in front
+                                      directly, so it works before the DNS
+                                      moves.
   publish [options] <slug>            Make one exact version the official one.
                                       Every host name that is on shows it at
                                       once.
@@ -3651,6 +3657,25 @@ Options:
   --resolved          resolved
   --no-resolved       the opposite
   --revision <value>  The revision that does what the comment asks for.
+  -h, --help          display help for command",
+  "reslope sites compare": "Usage: reslope sites compare [options] <slug>
+
+Compare a site with the website that it takes the place of: status, type, title,
+canonical address and content of every address. It asks the web server in front
+directly, so it works before the DNS moves.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --source <value>    The website to compare with, such as
+                      https://www.example.com.
+  --hostname <value>  A host name of the site that is switched on. Without it,
+                      this only lists what the website has.
+  --paths <value>     The addresses to look at. The default is what the sitemap
+                      and the links of the website lead to, up to 500. Name
+                      those that only scripts open. Repeat with left from the
+                      answer until it is empty.
   -h, --help          display help for command",
   "reslope sites content": "Usage: reslope sites content [options] [command]
 

@@ -46,7 +46,7 @@
     "generate:openapi": "bun scripts/migration/openapi.mjs",
     "predev": "bun run build:archive && bun run build",
     "website": "bun website/build.mts",
-    "check:website": "bun website/check.mjs && bun website/checks/contrast.mts && bun website/checks/headline.mts && bun website/checks/corners.mts && bun website/checks/broken.mts",
+    "check:website": "bun website/check.mjs && bun website/checks/contrast.mts && bun website/checks/headline.mts && bun website/checks/corners.mts && bun website/checks/broken.mts && bun website/site.mts && bun website/checks/site.mts",
     "lint:css": "bun --bun stylelint \"**/*.css\""
   },
   "dependencies": {

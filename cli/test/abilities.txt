@@ -340,6 +340,7 @@ site owner | Read one file of a version, as text or as base64 | GET /api/v1/arti
 site owner | Save a new version made of exactly these files | POST /api/v1/artifacts/{slug}/site/versions | sites upload | reslope_sites_write
 site owner | Save a new version with some files added, replaced or deleted | PATCH /api/v1/artifacts/{slug}/site/files | sites files update | reslope_sites_write
 site owner | Check the rules of a version, or of your changes to it, without saving anything | POST /api/v1/artifacts/{slug}/site/validate | sites validate | reslope_sites_write
+site owner | Compare a site with the website that it takes the place of: status, type, title, canonical address and content of every address | POST /api/v1/artifacts/{slug}/site/compare | sites compare | reslope_sites_write
 site owner | Make one exact version the official one | POST /api/v1/artifacts/{slug}/site/publish | sites publish | reslope_sites_write
 site owner | Clear the official version | POST /api/v1/artifacts/{slug}/site/unpublish | sites unpublish | reslope_sites_write
 site owner | Open the main link of a site to everybody, or close it | PUT /api/v1/artifacts/{slug}/site/access | sites access | reslope_sites_write

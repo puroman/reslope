@@ -217,6 +217,22 @@ reslope sites shares disable <slug> <share>
 - **Only HTML pages** can have an address. There are no comments, sign-in or `window.reslope` on it. When the link
   allows comments, a small bar leads to the reader. Search engines see only artifacts that are `public`.
 
+## Move an existing website here
+
+An agent can do all of this, with a token for the host names of the website. Nothing changes for visitors until the DNS does.
+
+1. **List what the website has:** `reslope sites compare <slug> --source https://www.example.com` follows its sitemap and
+   links. Keep the list. Addresses that only scripts open are not in it, so add them from the files of the website.
+2. **Make the site** with the same files below `public/`, and leave out `sitemap.xml` and `robots.txt`, which the server writes.
+3. **Bind every name.** Switch on a staging name first: `reslope sites bind <slug> --hostname staging.example.com --staging --enable <version>`.
+4. **Compare:** `reslope sites compare <slug> --source https://www.example.com --hostname staging.example.com --paths /,/about`.
+   It compares the status, type, redirect, title, description, canonical address and content of up to 500 addresses at once.
+   Repeat it with the addresses in `left`.
+5. **Prepare the real names:** `reslope sites enable`, then `reslope admin domains issue-certificate <host>`. Compare again with
+   the real name. This asks the web server in front directly, so it works while visitors still reach the old website.
+6. **Move the DNS** once nothing differs. `reslope sites list` shows `live` when visitors arrive here.
+7. **Go back** by pointing the DNS at the old website again. Keep it until the new one has run for a while.
+
 ## Webhooks
 
 `reslope sites webhooks create <slug> --url https://example.com/hook --events site.published,record.published`

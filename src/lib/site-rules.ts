@@ -5,9 +5,9 @@ import { invalid, SiteError } from "@/lib/hosted-sites/errors";
 import { makeCanonical } from "@/lib/hosted-sites/hosts";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { getStorage } from "@/lib/storage";
-import { addressOf, assetsOf, BusyError, checkRecord, isMedia, jsonSchema, PluginError, pool, RULES_FILE, relocateStyles, servesFile, spokenLocale, starter, StoppedError, storedLocale, typeOf, type InstalledPlugin, type Pool, type SiteRules } from "@reslope/sites";
+import { addressOf, assetsOf, BusyError, checkRecord, differences, isMedia, jsonSchema, PluginError, pool, RULES_FILE, relocateStyles, servesFile, spokenLocale, starter, StoppedError, storedLocale, typeOf, type InstalledPlugin, type Pool, type Seen, type SiteRules } from "@reslope/sites";
 
-export { addressOf, assetsOf, checkRecord, isMedia, jsonSchema, PluginError, relocateStyles, RULES_FILE, servesFile, spokenLocale, starter, storedLocale, typeOf, type InstalledPlugin, type SiteRules };
+export { addressOf, assetsOf, checkRecord, differences, isMedia, jsonSchema, PluginError, relocateStyles, RULES_FILE, servesFile, spokenLocale, starter, storedLocale, typeOf, type InstalledPlugin, type Seen, type SiteRules };
 const app = () => config.hostedSites?.app;
 
 /** The build puts the code of a thread next to the server. */
@@ -17,7 +17,7 @@ const pages = pool(file, { size }), others = pool(file, { size });
 /** Runs a task for one site or one plugin. One that takes too long is ended. */
 export const inThread = (async (owner, task, input, callbacks) => (task === "page" ? pages : others).run(owner, task, input, callbacks).catch((error: Error) => {
   if (error instanceof BusyError) throw new SiteError(503, "busy", "The server is busy with other sites. Try again in a moment.");
-  if (error instanceof StoppedError) throw task === "page" || task === "rules" ? invalid("too_slow", "This took too long and was stopped. Look for a very large list, template or Markdown text.") : new PluginError("The plugin ran too long.");
+  if (error instanceof StoppedError) throw task === "page" || task === "rules" || task === "look" ? invalid("too_slow", "This took too long and was stopped. Look for a very large list, template or Markdown text.") : new PluginError("The plugin ran too long.");
   throw error;
 })) as Pool["run"];
 

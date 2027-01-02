@@ -1,4 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:https";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
@@ -70,11 +73,27 @@ export async function onHost(site: { id: string; version: string }, owner: Accou
     SELECT $1,$2,id,owner_id,$3,'on',owner_id,$3,official_version_id,official_revision FROM sites WHERE id=$4`, [host, domain, now, site.id]);
 }
 
-/** A visitor of a host name: the web process in front of the private listener of the API, without the network between them. */
+/** The web process in front of the private listener of the API, without the network between them. */
+function webProcess() {
+  const config = siteConfig(process.env)!, api = internalSites(config, "internal", "ask", hostedSiteReader, draftPreviews), asked: string[] = [];
+  return { asked, web: siteHandler(config, "internal", "http://api:4302", (url, options) => { asked.push(url.pathname.split("/").pop()!); return api(new Request(url, options)); }) };
+}
+/** The web server in front with a certificate of its own, which visitors and the checks of the API can reach. */
+export async function webServer(names: string[]) {
+  const folder = mkdtempSync(join(tmpdir(), "sites-tls-")), key = join(folder, "key.pem"), cert = join(folder, "cert.pem");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=" + names[0], "-addext", "subjectAltName=" + names.map(name => "DNS:" + name).join(","), "-keyout", key, "-out", cert], { stdio: "ignore" });
+  const { web } = webProcess(), server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, async (request, reply) => {
+    const answer = await web({ method: request.method!, url: request.url!, headers: request.headers, signal: AbortSignal.timeout(30_000) });
+    reply.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()));
+  });
+  rmSync(folder, { recursive: true });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  return { address: "127.0.0.1:" + (server.address() as AddressInfo).port, close: () => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); } };
+}
+
+/** A visitor of a host name. */
 export function visitor() {
-  const config = siteConfig(process.env)!, api = internalSites(config, "internal", "ask", hostedSiteReader, draftPreviews);
-  const asked: string[] = [];
-  const web = siteHandler(config, "internal", "http://api:4302", (url, options) => { asked.push(url.pathname.split("/").pop()!); return api(new Request(url, options)); });
+  const { web, asked } = webProcess();
   return Object.assign(async (address: string, headers: Record<string, string> = {}, method = "GET") => {
     const url = new URL("https://" + address), answer = await web({ method, url: address.slice(address.indexOf("/")), headers: { host: url.host, ...headers }, signal: new AbortController().signal });
     return { status: answer.status, headers: answer.headers, text: await answer.text() };

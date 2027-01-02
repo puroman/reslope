@@ -1,3 +1,4 @@
+export { differences, type Answer as WebAnswer, type Difference, type Seen } from "./compare";
 export * from "./files";
 export * from "./fields";
 export { digest, relocateStyles } from "./html";

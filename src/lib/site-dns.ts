@@ -1,5 +1,6 @@
 // What the public DNS says about a host name, and the certificate that the web server in front presents for it.
 import { Resolver } from "node:dns/promises";
+import { request } from "node:https";
 import { connect } from "node:tls";
 import { config } from "@/lib/config";
 
@@ -52,5 +53,23 @@ export function presentedCertificate(host: string, timeout: number): Promise<Cer
     });
     socket.once("error", () => done(null));
     socket.once("timeout", () => done(null));
+  });
+}
+
+export interface FrontAnswer { status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }
+/** One request for a host name to the web server in front, whatever the public DNS says. Its certificate has a check of its own. */
+export function askFront(host: string, path: string, most: number): Promise<FrontAnswer> {
+  const [name, port = "443"] = config.siteTlsAddress.split(":");
+  return new Promise((resolve, reject) => {
+    const asked = request({ host: name, port: Number(port), servername: host, path, rejectUnauthorized: false, timeout: 20_000, agent: false, headers: { Host: host, "Accept-Encoding": "identity" } }, answer => {
+      const chunks: Buffer[] = [];
+      let length = 0;
+      answer.on("data", (chunk: Buffer) => { chunks.push(chunk); if ((length += chunk.length) > most) asked.destroy(new Error("The answer is too long")); });
+      answer.on("error", reject);
+      answer.on("end", () => resolve({ status: answer.statusCode ?? 0, headers: answer.headers, body: Buffer.concat(chunks) }));
+    });
+    asked.on("error", reject);
+    asked.on("timeout", () => asked.destroy(new Error("No answer in time")));
+    asked.end();
   });
 }

@@ -1,5 +1,6 @@
 // What pool.ts and worker.ts say to each other.
 import type { PluginEvent, PluginManifest } from "@reslope/contracts/site-plugins";
+import type { Answer as WebAnswer, Seen } from "./compare";
 import type { InstalledPlugin } from "./plugins";
 import type { SiteRules } from "./rules";
 import type { Page, Visit } from "./serve";
@@ -13,6 +14,8 @@ export interface Tasks {
   page(input: { key: string; visit: Visit }): Promise<Page>;
   /** The rules of a version with its templates, or what is wrong with them. */
   rules(input: { rules: string | null; files: string[]; app?: string }): Promise<{ rules: SiteRules } | Issues>;
+  /** What one answer of a website holds, with the addresses on the same host name that it leads to. */
+  look(input: { answer: WebAnswer; address: string; hosts: string[] }): Promise<{ seen: Seen; links: string[] }>;
   readPlugin(input: { code: string }): Promise<{ manifest: PluginManifest } | Issues>;
   validate(input: { plugin: InstalledPlugin; values: { type: string; value: unknown }[] }): Promise<(string | null)[]>;
   event(input: { plugin: InstalledPlugin; event: Omit<PluginEvent, "settings"> }): Promise<void>;

@@ -391,6 +391,7 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `POST /api/v1/artifacts/<slug>/site/versions` | Save a new version made of exactly these files. Visitors see it only after you publish it. | `sites:write`, the owner in person |
 | `PATCH /api/v1/artifacts/<slug>/site/files` | Save a new version with some files added, replaced or deleted. The others stay as they are. | `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/validate` | Check the rules of a version, or of your changes to it, without saving anything. | `sites:write`, `sites:publish`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/compare` | Compare a site with the website that it takes the place of: status, type, title, canonical address and content of every address. It asks the web server in front directly, so it works before the DNS moves. | `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/publish` | Make one exact version the official one. Every host name that is on shows it at once. | `sites:publish`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/unpublish` | Clear the official version. The site is offline on every host name from the next request. | `sites:publish`, the owner in person |
 | `PUT /api/v1/artifacts/<slug>/site/access` | Open the main link of a site to everybody, or close it. A closed site is offline on every host name. | `sites:publish`, the owner in person |

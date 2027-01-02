@@ -10,6 +10,7 @@ import { createBrotliDecompress, createGunzip, createInflate, createZstdDecompre
 
 const TIMEOUT_MS = 20_000;
 const MAX_BYTES = 2 * 1024 * 1024;
+const LARGE_BYTES = 16 * 1024 * 1024;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const NO_BODY_STATUSES = new Set([204, 205]);
 
@@ -30,6 +31,9 @@ interface SafeFetchOptions {
   body?: string | Uint8Array<ArrayBuffer>;
   timeoutMs?: number;
   maxBytes?: number;
+  /** Up to 16 MB, for the files of a website. */
+  large?: boolean;
+  /** Other answers than 2xx that are no error. A redirect among them is returned and never followed. */
   acceptStatuses?: readonly number[];
   /** Also a host on a private network. Only for one that the operator of the server named. */
   allowPrivate?: boolean;
@@ -192,7 +196,7 @@ export async function safeFetch(target: string | URL, options: SafeFetchOptions)
   if (host !== normalizedHost(options.allowedHost) || Number(url.port || 443) !== (options.allowedPort ?? 443)) throw refuse();
 
   const timeoutMs = Math.min(options.timeoutMs ?? TIMEOUT_MS, TIMEOUT_MS);
-  const maxBytes = Math.min(options.maxBytes ?? MAX_BYTES, MAX_BYTES);
+  const maxBytes = options.large ? LARGE_BYTES : Math.min(options.maxBytes ?? MAX_BYTES, MAX_BYTES);
   if (!(timeoutMs > 0 && maxBytes > 0)) throw new RangeError("Outbound request limits must be positive");
   const controller = new AbortController();
   const { signal } = controller;
@@ -220,7 +224,7 @@ export async function safeFetch(target: string | URL, options: SafeFetchOptions)
       throw new SafeFetchError("request", "Outbound request could not be fetched");
     }
     const { status, headers } = response;
-    if (REDIRECT_STATUSES.has(status)) throw new SafeFetchError("request", "Outbound redirects are refused");
+    if (REDIRECT_STATUSES.has(status) && !options.acceptStatuses?.includes(status)) throw new SafeFetchError("request", "Outbound redirects are refused");
     if ((status < 200 || status >= 300) && !options.acceptStatuses?.includes(status)) {
       throw new SafeFetchError("status", `Outbound request failed (HTTP ${status})`, status);
     }

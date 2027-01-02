@@ -1,4 +1,5 @@
 // The thread that reads rules, makes pages and runs plugins. All of that can take long with the files of somebody else, so pool.ts can end it from outside. It asks the other side for every file and record.
+import { look } from "./compare";
 import { PluginError, type Ask, type Answer, type Tasks, type Told } from "./jobs";
 import { checkTemplates, type Source } from "./pages";
 import { readPlugin, runningPlugin, type InstalledPlugin } from "./plugins";
@@ -42,6 +43,7 @@ const tasks: Tasks = {
     const issues = await checkTemplates(result.rules, source().file);
     return issues.length ? { issues } : result;
   },
+  look: ({ answer, address, hosts }) => look(answer, new URL(address), new Set(hosts)),
   readPlugin: ({ code }) => readPlugin(code),
   validate: ({ plugin, values }) => runningPlugin(plugin).validate(values),
   event: ({ plugin, event }) => runningPlugin(plugin, { request: (url, options) => ask("request", url, options) }).event(event),

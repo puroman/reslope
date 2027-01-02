@@ -17,6 +17,8 @@ if (keep) renameSync(join(dist, "img"), kept);
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, "img"), { recursive: true });
 cpSync(join(here, "public"), dist, { recursive: true });
+// The rules file of a site names this address, so that editors can complete it.
+cpSync(join(here, "../packages/sites/schemas"), join(dist, "schemas"), { recursive: true });
 
 const licenses = [...await bundle(join(here, "src/main.tsx"), dist, "site"), ...await buildApps(join(dist, "app"))];
 if (keep) { rmSync(join(dist, "img"), { recursive: true }); renameSync(kept, join(dist, "img")); } else await takePictures(join(dist, "app"), join(dist, "img"));
