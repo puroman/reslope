@@ -478,7 +478,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
   it("says where access comes from, and offers the default again only after a change", async () => {
     api.setup({ main: { source: "folder", sourceName: "Launch" } });
     await open();
-    expect(await text()).toContain("This access comes from the folder “Launch”. A change here applies to this artifact only.");
+    expect(await text()).toContain("This access comes from the collection “Launch”. A change here applies to this artifact only.");
     expect(await text()).toContain("1 separate link also opens this artifact. “Stop all sharing” ends it too.");
     expect(await text()).not.toContain("More settings");
     await choose("Private");

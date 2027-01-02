@@ -22,7 +22,7 @@ export function Collection({ token, basename, t, signInEnabled }: {
     accountSlot={<AccountCluster account={account} refreshAuth={refreshAuth} notifications={notifications} />}
     /* An empty folder is only shown to somebody who is signed in, also when the account cannot be read. */
     closed={state => state === "unavailable" ? <LinkGone t={t} />
-      : !account.loading && <NoAccess title={t("Nothing here that you can open")} opens={t("Sign in with your account to open this folder.")}
+      : !account.loading && <NoAccess title={t("Nothing here that you can open")} opens={t("Sign in with your account to open this collection.")}
         identity={state === "empty" && account.error ? { ...account, oidcEnabled: false } : account} basename={basename} t={t} />}
     setParams={(next, replace) => navigate(next, { replace, preventScrollReset: true })} />;
 }

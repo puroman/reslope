@@ -43,7 +43,7 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
     <p className={hint}>{everyone ? t("Anyone can still open it, because the list of people includes everyone.") : words.hint(audience)}
       {everyone === undefined && <> {t("If the list of people includes everyone, anyone can still open it.")}</>}{listed && <> {t("The public list shows it too.")}</>}</p>
     {link && <>
-      {followsScope(link) && <p className={hint}>{t(link.source === "folder" ? "This access comes from the folder “{name}”. A change here applies to this artifact only."
+      {followsScope(link) && <p className={hint}>{t(link.source === "folder" ? "This access comes from the collection “{name}”. A change here applies to this artifact only."
         : "This access comes from the shared library. A change here applies to this artifact only.", { name: link.sourceName ?? "" })}</p>}
       {audience === "passcode" && link.passcode && <div className={cn("unified-passcode", setting)}>
         <span>{t("Passcode")}</span>

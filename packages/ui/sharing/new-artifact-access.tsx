@@ -66,7 +66,7 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
     const reach = audience === "private" ? t("Only you and administrators.")
       : audience === "public" ? t("Anyone, and the public list shows them too.") : words.hint(audience as AccessAudience);
     const about = [reach, t(own ? "You can change it for each artifact in Share." : "Your shared library decides this. To change it, run reslope folders share all."),
-      sharedFolder && t("A shared folder decides for what goes into it.")].filter(Boolean).join(" ");
+      sharedFolder && t("A shared collection decides for what goes into it.")].filter(Boolean).join(" ");
     return <>
       <SettingsItem title={several ? t("Who can open them in {workspace}", { workspace: workspace.name }) : t("Who can open them")} description={about}>
         {own ? <Select variant="ghost" aria-label={t("Who can open new artifacts")} disabled={busy} value={own.inherited ? "inherit" : audience}

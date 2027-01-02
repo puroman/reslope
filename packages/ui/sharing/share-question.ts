@@ -67,7 +67,7 @@ export function question(ask: Ask, { panel, link }: { panel: Sharing["panel"]; l
   if (ask.kind === "follow") {
     const next = link.follow ?? link, to = accessAudience(next.policy);
     return asked(t("Restore default sharing?"), t("Restore default sharing"), [
-      t(next.source === "folder" ? "“{title}” is then shared like its folder “{folder}”, also when that changes."
+      t(next.source === "folder" ? "“{title}” is then shared like its collection “{folder}”, also when that changes."
         : next.source === "all" ? "“{title}” is then shared like the whole library, also when that changes."
           : "“{title}” gets the access that new artifacts get.", { title, folder: next.sourceName ?? "" }),
       ...newAccess(next.policy),
@@ -90,7 +90,7 @@ export function question(ask: Ask, { panel, link }: { panel: Sharing["panel"]; l
     losing.length > 0 && t("They lose access: {names}.", { names: new Intl.ListFormat(locale).format(losing) }),
     link.links > 0 && countText(t, link.links, "{n} separate link stops working for good.", "{n} separate links stop working for good."),
     link.policy.audience === "public" && t("It leaves the public list."),
-    followsScope(link) && t(link.source === "folder" ? "It stops following the folder “{folder}”." : "It stops following the shared library.", { folder: link.sourceName ?? "" }),
+    followsScope(link) && t(link.source === "folder" ? "It stops following the collection “{folder}”." : "It stops following the shared library.", { folder: link.sourceName ?? "" }),
     link.policy.comments && t("Comments are turned off, but none are deleted."),
     gone,
   ], true);
