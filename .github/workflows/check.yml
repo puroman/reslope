@@ -15,6 +15,7 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# A PR from hotfix/* in this repository runs static and the unit tests that its change can reach. The push to main after it runs everything.
 jobs:
   static:
     if: github.event.action != 'edited' || github.event.changes.base != null
@@ -61,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -80,9 +81,14 @@ jobs:
       - run: bun scripts/unit-shards.mjs ${{ strategy.job-total }} ${{ strategy.job-index }}
         env:
           E2E_CHROME: /usr/bin/google-chrome
+          RELATED_TO: ${{ startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository && 'origin/main' || '' }}
 
   postgres:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: (github.event.action != 'edited' || github.event.changes.base != null) && !(startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -95,20 +101,26 @@ jobs:
       - run: bun install --frozen-lockfile --cwd cli
       - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
       - run: bun run build:archive
-      - run: make test-pg
+      - run: make test-pg SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
 
   electron:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: (github.event.action != 'edited' || github.event.changes.base != null) && !(startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository)
     name: electron (${{ matrix.group }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Keep test:electron as the complete list. Each runner excludes the other runner's files.
-          - group: links
-            ignore: '**/{electron,sign-in,send}.test.mts'
+          # Keep test:electron as the complete list. Each runner excludes the files of the others, and two share the longest one.
+          - group: links 1
+            ignore: '**/{electron,local-screens,send,sign-in}.test.mts'
+            part: 1/2
+          - group: links 2
+            ignore: '**/{electron,local-screens,send,sign-in}.test.mts'
+            part: 2/2
+          - group: window
+            ignore: '**/{local-screens,open,sign-in}.test.mts'
           - group: sessions
-            ignore: '**/{local-screens,open}.test.mts'
+            ignore: '**/{electron,open,send}.test.mts'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -127,9 +139,16 @@ jobs:
       # Ubuntu blocks the user namespaces that Chromium's sandbox needs. The test must run with that sandbox.
       # This step stays last, because it lifts the limit for the rest of the job.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron --path-ignore-patterns='${{ matrix.ignore }}'
+        env:
+          RESLOPE_TEST_PART: ${{ matrix.part }}
 
   integration:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: (github.event.action != 'edited' || github.event.changes.base != null) && !(startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository)
+    name: integration (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [server, clients]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -144,18 +163,26 @@ jobs:
       # Packing the CLI in the static job builds it only on that runner.
       - run: bun run --cwd cli build
       - run: bun run build:archive && bun run build
-      - run: bun run --cwd apps/api test:transport
-      - run: RESLOPE_CLI_SERVER_TEST=1 bun --bun vitest run test/cli-server.integration.test.ts
-      - run: RESLOPE_RELEASED_SERVERS_TEST=1 bun --bun vitest run test/released-servers.integration.test.ts
-      - run: bun run --cwd cli test
-      - run: bun run --cwd apps/web test:ssr
-      - run: bun run --cwd apps/web test:desktop
+      - if: matrix.group == 'server'
+        run: bun run --cwd apps/api test:transport
+      - if: matrix.group == 'server'
+        run: RESLOPE_CLI_SERVER_TEST=1 bun --bun vitest run test/cli-server.integration.test.ts
+      - if: matrix.group == 'server'
+        run: RESLOPE_RELEASED_SERVERS_TEST=1 bun --bun vitest run test/released-servers.integration.test.ts
+      - if: matrix.group == 'clients'
+        run: bun run --cwd cli test
+      - if: matrix.group == 'clients'
+        run: bun run --cwd apps/web test:ssr
+      - if: matrix.group == 'clients'
+        run: bun run --cwd apps/web test:desktop
         env:
           E2E_CHROME: /usr/bin/google-chrome
           E2E_CHROME_NO_SANDBOX: 1
-      - run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
+      - if: matrix.group == 'clients'
+        run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
       # Expo's command line runs on the Node.js of the runner image.
-      - run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test
+      - if: matrix.group == 'clients'
+        run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test
 
   ci-pass:
     # A skipped check can satisfy branch protection. Never publish ci-pass for metadata edits.
@@ -168,10 +195,12 @@ jobs:
       - name: Summarize required jobs
         env:
           NEEDS: ${{ toJSON(needs) }}
+          HOTFIX: ${{ startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
-          summary=$(jq '{
+          summary=$(jq --arg hotfix "$HOTFIX" '{
             jobs: map_values(.result),
-            failed_jobs: [to_entries[] | select(.value.result != "success") | .key]
+            failed_jobs: [to_entries[] | select(.value.result != "success" and
+              ($hotfix == "true" and .value.result == "skipped" and (.key | IN("postgres", "electron", "integration")) | not)) | .key]
           }' <<< "$NEEDS")
           printf "\`\`\`json\n%s\n\`\`\`\n" "$summary" >> "$GITHUB_STEP_SUMMARY"
           jq -r '.failed_jobs[] as $job | "::error::\($job) ended with \(.jobs[$job])"' <<< "$summary"

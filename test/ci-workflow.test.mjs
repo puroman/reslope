@@ -5,6 +5,9 @@ import { test } from "node:test";
 
 const load = async name => Bun.YAML.parse(await Bun.file(`.github/workflows/${name}.yml`).text());
 const check = await load("check");
+/** A fork can call its branch hotfix/x too, and never gets the short check. */
+const HOTFIX = "startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository";
+const SLOW = ["postgres", "electron", "integration"];
 
 test("automatic CI only targets main and retargets run the same jobs", async () => {
   for (const name of ["check", "design", "desktop-postgres", "desktop-mac"]) {
@@ -19,9 +22,23 @@ test("automatic CI only targets main and retargets run the same jobs", async () 
     assert.ok(concurrency.group.includes("github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.ref"));
     assert.equal(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
     for (const [key, job] of Object.entries(jobs)) {
-      if (key !== "ci-pass") assert.equal(job.if, "github.event.action != 'edited' || github.event.changes.base != null");
+      const all = "github.event.action != 'edited' || github.event.changes.base != null";
+      if (key !== "ci-pass") assert.equal(job.if, (name === "check" && SLOW.includes(key)) || (name === "design" && key === "website") ? `(${all}) && !(${HOTFIX})` : all);
     }
   }
+});
+
+test("only a hotfix of this repository skips the slow jobs, and nothing else", () => {
+  const summary = check.jobs["ci-pass"].steps.find(step => step.name === "Summarize required jobs");
+  assert.equal(summary.env.HOTFIX, `\${{ ${HOTFIX} }}`);
+  assert.equal(check.jobs.unit.steps.at(-1).env.RELATED_TO, `\${{ ${HOTFIX} && 'origin/main' || '' }}`);
+  const passes = (hotfix, results) => Bun.spawnSync(["bash", "-e", "-c", summary.run], { env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: "/dev/null", HOTFIX: String(hotfix),
+    NEEDS: JSON.stringify(Object.fromEntries(check.jobs["ci-pass"].needs.map(name => [name, { result: results[name] ?? "success" }]))) } }).success;
+  const skipped = Object.fromEntries(SLOW.map(name => [name, "skipped"]));
+  assert.ok(passes(true, skipped));
+  assert.ok(!passes(false, skipped));
+  for (const name of check.jobs["ci-pass"].needs) for (const result of ["failure", "cancelled"]) assert.ok(!passes(true, { ...skipped, [name]: result }), `${name} ${result}`);
+  for (const name of ["static", "unit"]) assert.ok(!passes(true, { ...skipped, [name]: "skipped" }), name);
 });
 
 test("the main source guard accepts forks and named promotion or hotfix branches", () => {
