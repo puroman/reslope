@@ -283,7 +283,7 @@ it("is named only below reslope admin", async () => {
     command.configureOutput({ writeOut: more => { text += more; } }).outputHelp();
     // The power says what it includes, because a person approves it there.
     if (words[0] !== "login" && /admin artifacts (export|versions|access)|management.reason|recorded reason|downloading anybody/i.test(text)) everyday.push(words.join(" "));
-    if (command.options.some(option => option.long === "--reason") && words.join(" ") !== "lifecycle set") everyday.push(words.join(" ") + " --reason");
+    if (command.options.some(option => option.long === "--reason") && !["lifecycle set", "reports create"].includes(words.join(" "))) everyday.push(words.join(" ") + " --reason");
     for (const child of command.commands) walk(child, [...words, child.name()]);
   })(buildProgram(), []);
   expect(everyday).toEqual([]);

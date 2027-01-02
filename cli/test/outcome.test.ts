@@ -250,13 +250,14 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "setup mcp": { refused: local, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
-  ...Object.fromEntries(siteOperations.map(({ cli, address, required, properties, person, file }) => {
+  ...Object.fromEntries(siteOperations.map(({ cli, address, required, properties, person, file, folder }) => {
     const samples: Record<string, string> = { slug: "SLUG", artifact: "SLUG", scopes: "sites:write", version: "ver_1", hostname: "blog.example.com", domain: "example.com", reason: "Found again" };
-    const options = required.filter(name => !address.includes(name) && name !== file).flatMap(name => {
+    const options = required.filter(name => !address.includes(name) && name !== file && name !== folder).flatMap(name => {
       const flag = name === "version" ? "--version-id" : "--" + name.replaceAll("_", "-");
-      return properties[name].type === "boolean" ? [flag] : [flag, samples[name] ?? "one"];
+      const { type, items } = properties[name], json = type === "object" ? "{}" : items?.properties ? "[]" : undefined;
+      return type === "boolean" ? [flag] : [flag, samples[name] ?? json ?? "one"];
     });
-    return [cli, { args: [...address.map(name => samples[name] ?? "one"), ...file ? ["FILE"] : [], ...options], refused: person === "open" ? local : 3, missing: address.includes("slug") ? 1 : none }];
+    return [cli, { args: [...address.map(name => samples[name] ?? "one"), ...folder ? ["FOLDER"] : file ? [properties[file].type === "string" ? "FILE" : "ROWS"] : [], ...options], refused: person === "open" ? local : 3, missing: address.includes("slug") ? 1 : none }];
   })),
 };
 
