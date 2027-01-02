@@ -199,7 +199,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           COMMIT: ${{ needs.check.outputs.commit }}
         run: |
-          [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }
+          # The full name also finds the commit of an annotated tag. The short one answers 422 for it.
+          [ "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }
           # One line for each release of this tag. Without an answer the job ends here, because that is not the same as no release.
           drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')
           case $drafts in
