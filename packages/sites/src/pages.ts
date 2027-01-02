@@ -174,7 +174,7 @@ function listed(rules: SiteRules, route: SiteRoute, data: Data): string[] {
   return (Array.isArray(value) ? value : [value]).filter(one => /^[^./\\][^/\\]*$/.test(String(one))).map(one => canonicalPath(rules, bare(fill(route.pattern.source, { [name]: String(one) }))));
 }
 
-const xml = (text: string) => escapeHtml(text.replace(/[^\t\n\r\x20-\uFFFF]/g, "")), XML = '<?xml version="1.0" encoding="UTF-8"?>\n', FILE = 50_000;
+const xml = (text: string) => escapeHtml(text.toWellFormed().replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")), XML = '<?xml version="1.0" encoding="UTF-8"?>\n', FILE = 50_000;
 const element = (name: string, text: string | undefined) => text ? `<${name}>${xml(text)}</${name}>` : "";
 export interface Document { type: string; body: string }
 

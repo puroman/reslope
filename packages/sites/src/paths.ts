@@ -32,8 +32,9 @@ export function pattern(source: string): Pattern | string {
 }
 export const isLiteral = ({ parts }: Pattern) => parts.every(part => "literal" in part);
 
-export function match({ parts }: Pattern, path: string): Params | null {
-  const words = split(path), params: Params = {};
+export const match = (pattern: Pattern, path: string) => matched(pattern, split(path));
+function matched({ parts }: Pattern, words: string[]): Params | null {
+  const params: Params = {};
   for (const [index, part] of parts.entries()) {
     if ("rest" in part) {
       if (index >= words.length) return null;
@@ -45,6 +46,29 @@ export function match({ parts }: Pattern, path: string): Params | null {
     if ("name" in part) params[part.name] = word;
   }
   return words.length === parts.length ? params : null;
+}
+
+interface Table<T> { plain: Map<string, T>; others: T[] }
+const tables = new WeakMap<object, Table<unknown>>();
+/** The first of a sorted list that matches. Plain addresses are looked up, because a list can have thousands. */
+export function find<T extends { pattern: Pattern }>(list: readonly T[], path: string): { one: T; params: Params } | null {
+  let table = tables.get(list) as Table<T> | undefined;
+  if (!table) {
+    table = { plain: new Map(), others: [] };
+    for (const one of list) {
+      const key = split(one.pattern.source).join("/");
+      if (!isLiteral(one.pattern)) table.others.push(one);
+      else if (!table.plain.has(key)) table.plain.set(key, one);
+    }
+    tables.set(list, table);
+  }
+  const words = split(path), one = table.plain.get(words.join("/"));
+  if (one) return { one, params: {} };
+  for (const one of table.others) {
+    const params = matched(one.pattern, words);
+    if (params) return { one, params };
+  }
+  return null;
 }
 
 const rank = (part: Part) => "literal" in part ? 2 : "name" in part ? 1 : 0;
@@ -80,5 +104,5 @@ export function ambiguous(a: Pattern, b: Pattern) {
 /** Puts the values of a match into a target. They are encoded, so a value never adds a host, a query or another part. */
 export function fill(target: string, params: Params) {
   return target.replace(/(?<=\/):([a-z][a-z0-9_]*)|(?<=\/)\*$/gi, (word, name: string | undefined) =>
-    (params[name ?? "*"] ?? word).split("/").map(encodeURIComponent).join("/"));
+    (params[name ?? "*"] ?? word).split("/").map(word => encodeURIComponent(word.toWellFormed())).join("/"));
 }

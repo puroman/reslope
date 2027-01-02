@@ -1,5 +1,5 @@
 // What an address of a site opens, in this order: redirects, the slash at the end, pages that are gone, routes, files of the static root.
-import { bare, hasExtension, match, type Params } from "./paths";
+import { bare, find, hasExtension, type Params } from "./paths";
 import { requestPath } from "./files";
 import { canonicalPath, own, redirected, type Moved, type SiteRoute, type SiteRules } from "./rules";
 
@@ -20,12 +20,12 @@ export function resolve(rules: SiteRules, path: string): Answer {
   if (moved === "loop") return MISSING;
   if (moved) return { kind: "redirect", ...moved };
   const plain = bare(path);
-  if (rules.gone.some(one => match(one, plain))) return { kind: "gone" };
+  if (find(rules.gone, plain)) return { kind: "gone" };
   const made = generated(rules, path);
   if (made) return made;
-  for (const route of rules.routes) {
-    const params = match(route.pattern, plain);
-    if (!params) continue;
+  const shown = find(rules.routes, plain);
+  if (shown) {
+    const { one: route, params } = shown;
     if (route.template) return { kind: "template", template: route.template, route, params };
     if (route.file) return { kind: "file", file: route.file, immutable: route.cache === "immutable", route };
     // A folder answers for everything below it, so what it lacks is not looked up anywhere else.
@@ -59,7 +59,7 @@ function generated(rules: SiteRules, path: string): Generated | null {
 }
 
 /** Whether search engines may list an address. */
-export const indexed = (rules: SiteRules, path: string) => rules.indexing.default === "index" && !rules.noindexed.some(one => match(one, bare(path)));
+export const indexed = (rules: SiteRules, path: string) => rules.indexing.default === "index" && !find(rules.noindexed, bare(path));
 /** The addresses of the pages that are files, for the sitemap. A file that a route already shows is listed once. */
 export function staticPages(rules: SiteRules): string[] {
   const { root, index } = rules.static, pages = new Set<string>(), shown = new Set<string>();

@@ -2,11 +2,10 @@
 import variant from "@jitl/quickjs-singlefile-mjs-release-sync";
 import { pluginAnswer, pluginManifest, type PluginAnswer, type PluginCapabilities, type PluginEvent, type PluginManifest, type PluginPage, type PluginRequest, type PluginSettings } from "@reslope/contracts/site-plugins";
 import { newQuickJSWASMModuleFromVariant, type QuickJSContext, type QuickJSHandle, type QuickJSWASMModule } from "quickjs-emscripten-core";
+import { PluginError } from "./jobs";
 
 const MB = 1024 * 1024, CPU = 300, CALLS = 50, MOST = 5 * MB;
 export const MOST_CODE = 256 * 1024;
-/** An error of the plugin itself. Its message is for the administrator and never for visitors. */
-export class PluginError extends Error {}
 
 /** What a plugin can ask for. Each function is there only when its capability was granted. */
 export interface Access { file?(path: string): Promise<string | null>; records?(query: unknown): Promise<unknown>; request?(url: string, options: unknown): Promise<unknown> }

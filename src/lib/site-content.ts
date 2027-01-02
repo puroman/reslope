@@ -68,7 +68,7 @@ async function store(siteId: string, files: Map<string, Uint8Array>, base: { ver
 export async function stageFiles(siteId: string, given: FileMap): Promise<Staged> {
   const files = decodeFiles(given);
   if (!files.size) throw invalid("no_files", "Send at least one file.");
-  return store(siteId, files, null, await checkSite(text(files.get(RULES_FILE)), files.keys(), async path => files.get(path) ?? null));
+  return store(siteId, files, null, await checkSite(siteId, text(files.get(RULES_FILE)), files.keys(), async path => files.get(path) ?? null));
 }
 /** The files as they would be after a change, with the rules checked. Nothing is stored. */
 export async function previewChange(siteId: string, version: string, change: { set: FileMap; delete: string[] }) {
@@ -76,7 +76,7 @@ export async function previewChange(siteId: string, version: string, change: { s
   const drop = new Set(change.delete.map(path => safeRelativePath(path))), unknown = [...drop].find(path => !present.includes(path));
   if (unknown) throw invalid("file_not_found", `The version has no file ${unknown}.`);
   const names = [...new Set([...present.filter(path => !drop.has(path)), ...files.keys()])];
-  return { files, present, drop, rules: await checkSite(files.has(RULES_FILE) ? text(files.get(RULES_FILE)) : drop.has(RULES_FILE) ? null : before, names, async path => files.get(path) ?? getStorage().read(siteId, version, path)) };
+  return { files, present, drop, rules: await checkSite(siteId, files.has(RULES_FILE) ? text(files.get(RULES_FILE)) : drop.has(RULES_FILE) ? null : before, names, async path => files.get(path) ?? getStorage().read(siteId, version, path)) };
 }
 export async function stageChange(siteId: string, version: string, change: { set: FileMap; delete: string[] }): Promise<Staged> {
   const { files, present, drop, rules } = await previewChange(siteId, version, change);

@@ -112,8 +112,8 @@ export type HostState =
   /** Its workspace has used its traffic for this month. */
   | { kind: "limited"; seconds: number }
   | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean;
-    /** A shared link on the share domain. `app` is the same link in the reader, with its comments where it has any. */
-    share?: { app: string | null; comments: boolean } };
+    /** A shared link on the share domain. `app` is the same link in the reader, with its comments where it has any. `official` is the version that says which fields are public now. */
+    share?: { app: string | null; comments: boolean; official?: string } };
 
 /** The rules and the names of the files of one version. Neither ever changes. */
 export interface SiteManifest { rules: string | null; files: string[]; createdAt?: string;

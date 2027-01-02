@@ -41,6 +41,8 @@ const tags = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "blockquote",
 export function markdown(source: string, media: MediaMap): Safe {
   return new Safe(sanitize(marked.parse(source) as string, {
     allowedTags: tags,
+    // The parser opens unclosed tags again in every paragraph, so a few hundred of them would become millions.
+    nestingLimit: 32,
     allowedAttributes: {
       a: ["href", "title"], img: ["src", "srcset", "sizes", "alt", "title", "width", "height", "loading", "decoding"], code: ["class"], ol: ["start"], li: ["value"], th: ["align", "colspan", "rowspan", "scope"], td: ["align", "colspan", "rowspan"],
       time: ["datetime"], abbr: ["title"], details: ["open"], input: [{ name: "type", values: ["checkbox"] }, "checked", "disabled"],

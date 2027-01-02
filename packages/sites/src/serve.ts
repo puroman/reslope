@@ -37,6 +37,8 @@ export interface Page {
   file: string | null;
   /** The address below /_media/ of an object that the caller sends. */
   media?: string;
+  /** The parameters of the query that change this page. Any other one leads to the same page. */
+  reads?: string[];
   /** A plugin answered a question of this visitor, or it failed. The next visitor gets a fresh answer. */
   once?: boolean;
 }
@@ -47,10 +49,11 @@ const REVALIDATE = "public, max-age=0, no-cache", HTML = "text/html; charset=utf
 const age = (seconds: number) => seconds ? `public, max-age=${seconds}` : REVALIDATE;
 const encode = (text: string) => new TextEncoder().encode(text);
 
-/** What of a query can change an answer. Anything else in it must not fill a cache. */
-export function questionOf(target: string): string {
-  const query = new URLSearchParams(target.split("#", 1)[0].split("?", 2)[1] ?? ""), number = numberOf(query), size = query.get("pageSize"), locale = query.get("locale");
-  return [number ?? "none", size && /^\d{1,3}$/.test(size) ? size : "", locale ? locale.slice(0, 20) : ""].join(" ");
+/** Names an answer in a cache by what it reads of the query. Anything else in an address must not fill the cache. */
+export function questionOf(target: string, reads: string[]): string {
+  if (!reads.length) return "";
+  const query = new URLSearchParams(target.split("#", 1)[0].split("?", 2)[1] ?? "");
+  return reads.map(name => name === "page" ? numberOf(query) ?? "none" : encodeURIComponent(query.get(name)?.slice(0, 20) ?? "")).join(" ");
 }
 
 export async function serve(rules: SiteRules, source: Source, visit: Visit, plugins: SiteHooks[] = []): Promise<Page> {
@@ -87,7 +90,8 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit, plug
     if (visit.preview) page.headers["Cache-Control"] = "private, no-store";
     return page;
   };
-  const redirect = (to: string, status: number): Page => ({ status, headers: { Location: visit.base && to.startsWith("/") ? visit.base + to : to, "Cache-Control": visit.preview ? "private, no-store" : REVALIDATE, ...(visit.preview && { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" }) }, body: null, file: null });
+  // A header takes ASCII only, and rules can name an address as people read it.
+  const redirect = (to: string, status: number): Page => ({ status, headers: { Location: (visit.base && to.startsWith("/") ? visit.base + to : to).replace(/[^\x21-\x7e]+/g, text => encodeURIComponent(text.toWellFormed())), "Cache-Control": visit.preview ? "private, no-store" : REVALIDATE, ...(visit.preview && { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" }) }, body: null, file: null });
 
   switch (answer.kind) {
     case "redirect": {
@@ -113,14 +117,14 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit, plug
       if (made.kind === "missing") return absent(404);
       if (made.kind === "moved") return redirect(made.to, 301);
       // Only a whole page is completed. Nothing is added to one that wrote {{ seo }} itself.
-      return html(withHead(readPage(made.html), made.head && made.head.html, made.lang), age(rules.cache.html), 200, made.noindex);
+      return { ...await html(withHead(readPage(made.html), made.head && made.head.html, made.lang), age(rules.cache.html), 200, made.noindex), ...(answer.route.pagination && { reads: ["page"] }) };
     }
     case "file": break;
     default: {
       // The address of a test site belongs into no list. One that stands for another host name shows the list of that one.
       const made = answer.kind === "sitemap" && closed && !visit.mirror ? null : await generate(place, answer, path!, query);
       if (!made) return absent(404);
-      const result = { status: 200, headers: headers(made.type, age(answer.kind === "feed" ? rules.cache.feeds : 0), answer.kind === "json"), body: encode(made.body), file: null };
+      const result: Page = { status: 200, headers: headers(made.type, age(answer.kind === "feed" ? rules.cache.feeds : 0), answer.kind === "json"), body: encode(made.body), file: null, ...(answer.kind === "json" && { reads: ["page", "pageSize", "locale"] }) };
       if (answer.kind === "json" && !visit.preview) result.headers["Access-Control-Allow-Origin"] = "*";
       return result;
     }

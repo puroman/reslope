@@ -1,5 +1,6 @@
 // Private previews of drafts. Every read asks again whether the preview still holds and whether its person may still see the drafts.
 import { sameSite, type RecordQuery } from "@reslope/contracts/hosted-sites";
+import { recordQuery } from "@reslope/contracts/site-records";
 import { sessionIsCurrent } from "@/lib/authorized-commit";
 import { config } from "@/lib/config";
 import { secret, sha256hex } from "@/lib/crypto";
@@ -13,10 +14,10 @@ import { createId, toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { tenantActive } from "@/lib/rbac-access";
 import { versionExists } from "@/lib/site-content";
-import { pagePlugins } from "@/lib/site-plugins";
+import { pluginsNamed } from "@/lib/site-plugins";
 import { readFile, readObject, readRecords } from "@/lib/site-reading";
 import { GRANT_SESSION, roleOf } from "@/lib/site-rights";
-import { serve, typeOf, versionManifest, versionRules } from "@/lib/site-rules";
+import { inThread, typeOf, versionManifest, versionRules } from "@/lib/site-rules";
 import { holds, openArtifact } from "./artifact";
 import { handle } from "./context";
 
@@ -49,7 +50,7 @@ const contents = ({ siteId, version, choice }: Preview) => ({
   },
   file: (path: string, range?: string | null) => readFile(siteId, version, path, range),
   media: (path: string, range?: string | null) => readObject(siteId, path, range, true),
-  records: (query: RecordQuery) => readRecords(siteId, version, query, shownIn(choice)),
+  records: (query: RecordQuery) => readRecords(siteId, version, query, { shown: shownIn(choice) }),
 });
 export type DraftContents = ReturnType<typeof contents>;
 
@@ -69,8 +70,9 @@ export const draftPreviews = {
 /** One page as the site would answer it. `base` is where it stands in the sandbox of the app. */
 export async function draftPage(drafts: DraftContents, target: string, base?: string) {
   const rules = await versionRules(drafts.site, drafts.version), { app } = config.hostedSites!;
-  const source = { file: async (path: string) => (await drafts.file(path))?.bytes ?? null, records: drafts.records, modified: (await drafts.manifest()).createdAt };
-  return serve(rules, source, { target, app, host: rules.site.canonicalHost ?? app, noindex: true, preview: true, base }, await pagePlugins(rules.plugins, source));
+  return inThread(drafts.site, "page", { key: `${drafts.site}/${drafts.version}`, visit: { target, app, host: rules.site.canonicalHost ?? app, noindex: true, preview: true, base } }, {
+    manifest: drafts.manifest, file: async path => (await drafts.file(path))?.bytes ?? null, records: query => drafts.records(recordQuery.parse(query)), plugins: pluginsNamed,
+  });
 }
 
 const view = ({ id, host, version, choice, createdAt, linkUntil, expiresAt, opened, credentialId }: Preview) =>

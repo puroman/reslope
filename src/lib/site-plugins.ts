@@ -1,13 +1,11 @@
 // Runs the plugins that are switched on, with what each was granted. The code itself runs in packages/sites, in an engine without any way out.
-import type { RecordAnswer, RecordQuery } from "@reslope/contracts/hosted-sites";
-import { recordQuery } from "@reslope/contracts/site-records";
 import { config } from "./config";
 import { rbacQuery } from "./db";
 import { conflict } from "./hosted-sites/errors";
 import { findPlugin, listPlugins, type Plugin } from "./hosted-sites/plugins";
 import { openSecret } from "./kept-secret";
 import { SafeFetchError, safeFetch } from "./safe-fetch";
-import { PluginError, runningPlugin, type InstalledPlugin } from "./site-rules";
+import { inThread, PluginError, type InstalledPlugin } from "./site-rules";
 
 const MAX = 256 * 1024;
 export const settingBox = (plugin: string, name: string) => ({ artifactId: "plugin:" + plugin, connectorName: name, host: "plugin" });
@@ -15,16 +13,11 @@ const installed = ({ manifest, code, granted, settings }: Plugin): InstalledPlug
 /** Without the secrets, because no page needs them. */
 export const publicPlugins = async (): Promise<InstalledPlugin[]> => (await listPlugins(rbacQuery)).filter(({ enabled }) => enabled).map(plugin => installed({ ...plugin, settings: Object.fromEntries(Object.entries(plugin.settings).filter(([name]) => !plugin.manifest.settings[name]?.secret)) }));
 
-/** The plugins of one site for its pages. Names of plugins that are off do nothing. */
-export async function pagePlugins(names: readonly string[], source: { file(path: string): Promise<Uint8Array | null>; records(query: RecordQuery): Promise<RecordAnswer | null> }) {
-  if (!names.length) return [];
+/** The plugins that a site names and that are on. Names of others do nothing. */
+export async function pluginsNamed(names: readonly string[]): Promise<InstalledPlugin[]> {
   const all = new Map((await publicPlugins()).map(plugin => [plugin.manifest.name, plugin]));
-  return names.flatMap(name => all.get(name) ?? []).map(plugin => runningPlugin(plugin, pageAccess(source)));
+  return names.flatMap(name => all.get(name) ?? []);
 }
-export const pageAccess = (source: { file(path: string): Promise<Uint8Array | null>; records(query: RecordQuery): Promise<RecordAnswer | null> }) => ({
-  file: async (path: string) => { const found = await source.file(String(path)); return found && new TextDecoder().decode(found); },
-  records: async (query: unknown) => source.records(recordQuery.parse(query)),
-});
 
 /** What plugins say about values of their own kinds, in the order of the values. A plugin that is off or fails refuses the change, because nobody could tell whether the value is right. */
 export async function checkCustom(values: { use: string; value: unknown }[]): Promise<(string | null)[]> {
@@ -36,7 +29,7 @@ export async function checkCustom(values: { use: string; value: unknown }[]): Pr
     const unknown = group.find(({ use }) => !Object.hasOwn(plugin.manifest.fieldTypes, use.split("/")[1]));
     if (unknown) throw conflict("plugin_unavailable", `The plugin "${name}" has no kind of field "${unknown.use.split("/")[1]}".`, { plugin: name });
     try {
-      for (const [index, answer] of (await runningPlugin(installed(plugin)).validate(group.map(({ use, value }) => ({ type: use.split("/")[1], value })))).entries()) answers[group[index].index] = answer;
+      for (const [index, answer] of (await inThread("plugin " + name, "validate", { plugin: installed(plugin), values: group.map(({ use, value }) => ({ type: use.split("/")[1], value })) })).entries()) answers[group[index].index] = answer;
     } catch (error) {
       if (!(error instanceof PluginError)) throw error;
       console.error("[sites] plugin", name, error.message);
@@ -65,7 +58,7 @@ export async function runEvent(name: string, payload: Record<string, unknown>, _
     }
   };
   try {
-    await runningPlugin({ ...installed(plugin), settings: { ...installed(plugin).settings, ...settings } }, { request }).event(payload as never);
+    await inThread("plugin " + name, "event", { plugin: { ...installed(plugin), settings: { ...installed(plugin).settings, ...settings } }, event: payload as never }, { request });
     return { ok: true, status: null, error: null };
   } catch (error) {
     if (!(error instanceof PluginError)) throw error;

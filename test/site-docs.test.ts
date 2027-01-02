@@ -26,7 +26,7 @@ describe("the guide for sites", () => {
     const rules = /```json\n(\{\n {2}"\$schema"[\s\S]*?)\n```/.exec(guide)![1], page = /```html\n([\s\S]*?)\n```/.exec(guide)![1];
     const files: Record<string, string> = { "reslope.site.json": rules, "public/index.html": "<h1>Hi</h1>", "public/assets/a.css": "a{}" };
     for (const name of ["article", "list", "404"]) files[`templates/${name}.html`] = page;
-    const site = await checkSite(rules, Object.keys(files), async path => files[path] === undefined ? null : Buffer.from(files[path]));
+    const site = await checkSite("docs", rules, Object.keys(files), async path => files[path] === undefined ? null : Buffer.from(files[path]));
     expect(site.routes.length).toBe(4);
   });
 });

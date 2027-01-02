@@ -5,7 +5,7 @@ import { conflict, invalid } from "@/lib/hosted-sites/errors";
 import { findPlugin, listPlugins, NOTHING, notGranted, pluginOf, pluginUses, removePlugin, savePlugin, type Plugin } from "@/lib/hosted-sites/plugins";
 import { keepSecret } from "@/lib/kept-secret";
 import { settingBox } from "@/lib/site-plugins";
-import { readPlugin } from "@/lib/site-rules";
+import { inThread } from "@/lib/site-rules";
 import { lockSuffix } from "./artifact";
 import { handle } from "./context";
 import { administrators } from "./management";
@@ -25,7 +25,7 @@ export const pluginHandlers = {
   }),
   plugin_install: handle("plugin_install", {
     async prepare(_context, { code }) {
-      const read = await readPlugin(code);
+      const read = await inThread("plugins", "readPlugin", { code });
       if ("issues" in read) throw invalid("invalid_plugin", `This is not a plugin. ${read.issues.slice(0, 5).map(({ field, message }) => field ? `${field}: ${message}` : message).join(" ")}`, { issues: read.issues });
       return read.manifest;
     },

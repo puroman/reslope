@@ -1,7 +1,8 @@
 // Serves the host names of sites and of previews. This process knows no account: it asks the API which version a host name shows, at every request, and keeps what never changes.
 import { classifyHost, hostname, type HostState, type RecordAnswer, type RecordQuery, type SiteConfig, type SiteManifest } from "@reslope/contracts/hosted-sites";
-import { SHARE_FRONT, digest, questionOf, readRules, runningPlugin, serve, serveFiles, type InstalledPlugin, type Page, type SharedFiles, type SiteRules } from "@reslope/sites";
+import { SHARE_FRONT, digest, pool, questionOf, requestPath, serveFiles, StoppedError, type InstalledPlugin, type Page, type SharedFiles, type Visit } from "@reslope/sites";
 import type { IncomingHttpHeaders } from "node:http";
+import { availableParallelism } from "node:os";
 
 const CLEAR = { "Clear-Site-Data": "\"cache\", \"cookies\", \"storage\"" };
 const unavailable = (status: number, extra = {}) => new Response(null, { status, headers: {
@@ -37,6 +38,8 @@ export function recent<T>(most: number) {
   };
 }
 const MB = 1024 * 1024;
+/** Pages are made in threads, because the files and records of one site must not stop the others. The build puts the code of a thread next to this file. */
+const threads = pool(new URL(/\.ts\b/.test(import.meta.url) ? "../../../packages/sites/src/worker.ts" : "./site-worker.js", import.meta.url), { size: Math.min(4, Math.max(2, availableParallelism())) });
 const tag = async (...parts: (string | Uint8Array)[]) => {
   const all = await Promise.all(parts.map(digest));
   return `"${Buffer.from(await digest(Buffer.concat(all))).toString("base64url").slice(0, 27)}"`;
@@ -66,18 +69,18 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     if (answer.status === 404) return null;
     throw new Error(`The API answered ${answer.status}`);
   };
-  const rules = recent<{ rules: SiteRules; modified?: string; plain?: SharedFiles }>(32 * MB), files = recent<Uint8Array>(64 * MB), pages = recent<{ page: Page; etag: string }>(64 * MB);
+  const manifests = recent<SiteManifest & { shared?: SharedFiles }>(32 * MB), files = recent<Uint8Array>(64 * MB), pages = recent<{ page: Page; etag: string }>(64 * MB);
+  /** What an address reads of its query, once it was made. And addresses whose page took too long, so the next visitors do not wait for it again. */
+  const reads = recent<string[]>(4 * MB), stopped = new Map<string, number>(), making = new Map<string, Promise<Page | null>>();
 
-  async function rulesOf({ host, site, version, share }: Live, signal: AbortSignal) {
+  async function manifestOf({ host, site, version, share }: Live, signal: AbortSignal) {
     // A link can share an artifact that no rules describe, and a host name cannot.
-    const key = `${site} ${version}${share ? " share" : ""}`, known = rules.get(key);
+    const key = `${site} ${version}${share ? " share" : ""}`, known = manifests.get(key);
     if (known) return known;
     const answer = await given(await ask("manifest", { host, version }, signal));
     if (!answer) return null;
-    const text = await answer.text(), { rules: source, files: names, createdAt: modified, plain } = JSON.parse(text) as SiteManifest, result = readRules(plain ? null : source, names);
-    if ("issues" in result) throw new Error("The rules of the version are not valid");
-    const found = { rules: result.rules, modified, ...(plain && { plain: { ...plain, files: new Set(names) } }) };
-    rules.set(key, found, text.length * 3);
+    const text = await answer.text(), manifest = JSON.parse(text) as SiteManifest, found = { ...manifest, ...(manifest.plain && { shared: { ...manifest.plain, files: new Set(manifest.files) } }) };
+    manifests.set(key, found, text.length * 3);
     return found;
   }
   async function fileOf({ host, site, version }: Live, path: string, signal: AbortSignal) {
@@ -95,16 +98,26 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
   }
   /** The plugins that the rules name and the server allows. A change of one moves the generation of each site that uses it. */
   const plugins = recent<InstalledPlugin[]>(16 * MB);
-  async function pluginsOf(names: string[], key: string, source: { file(path: string): Promise<Uint8Array | null>; records(query: RecordQuery): Promise<RecordAnswer | null> }, signal: AbortSignal) {
-    if (!names.length) return [];
-    let found = plugins.get(key);
-    if (!found) {
-      const text = await (await given(await ask("plugins", { names: names.join(",") }, signal)))!.text();
-      found = JSON.parse(text) as InstalledPlugin[];
-      if (key) plugins.set(key, found, text.length * 2);
-    }
-    const access = { file: async (path: string) => { const body = await source.file(path); return body && new TextDecoder().decode(body); }, records: (query: unknown) => source.records(query as RecordQuery) };
-    return found.map(plugin => runningPlugin(plugin, access));
+  async function pluginsOf(names: string[], key: string, signal: AbortSignal) {
+    const known = plugins.get(key);
+    if (known) return known;
+    const text = await (await given(await ask("plugins", { names: names.join(",") }, signal)))!.text(), found = JSON.parse(text) as InstalledPlugin[];
+    if (key) plugins.set(key, found, text.length * 2);
+    return found;
+  }
+  /** Makes a page once for everybody who asks for it meanwhile, so it does not end with the first of them. */
+  async function made(state: Live, url: string, path: string, bar?: string): Promise<Page | null> {
+    const { site, version, generation, host, canonical, staging, share } = state, signal = AbortSignal.timeout(60_000);
+    const own = await manifestOf(state, signal), file = (path: string) => fileOf(state, path, signal);
+    if (!own) return null;
+    if (own.shared) return serveFiles(own.shared, file, { target: url, noindex: staging, bar });
+    const visit: Visit = { target: url, app: config.app, host: canonical ?? host, mirror: !!canonical && canonical !== host, noindex: staging, ...(share && { share: true, bar }) };
+    return threads.run(site, "page", { key: `${site} ${version}`, visit }, {
+      file, manifest: async () => own, records: query => recordsOf(state, query as RecordQuery, signal), plugins: names => pluginsOf(names, `${site} ${version} ${generation}`, signal),
+    }).catch(error => {
+      if (error instanceof StoppedError) { if (stopped.size >= 1000) stopped.clear(); stopped.set(path, Date.now() + 60_000); }
+      throw error;
+    });
   }
   async function send(live: Live, page: Page, etag: string, visitor: Visitor) {
     const headers = new Headers({ ...page.headers, ETag: etag, ...(live.clear && CLEAR) });
@@ -123,7 +136,7 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     const part = range && (!visitor.headers["if-range"] || visitor.headers["if-range"] === etag) ? { Range: range } : undefined;
     if (known && !part) return new Response(visitor.method === "HEAD" ? null : known as BodyInit, { headers });
     if (visitor.method === "HEAD" && !page.media) return new Response(null, { headers });
-    const answer = await ask(page.media ? "media" : "file", { host: live.host, version: live.version, path }, visitor.signal, part);
+    const answer = await ask(page.media ? "media" : "file", { host: live.host, version: live.version, path }, visitor.signal, visitor.method === "HEAD" ? { Range: "bytes=0-0" } : part);
     if (answer.status === 416) return new Response(null, { status: 416, headers: { "Content-Range": answer.headers.get("Content-Range") ?? "bytes */*", "Cache-Control": "no-store" } });
     const found = await given(answer), length = Number(found?.headers.get("Content-Length"));
     if (!found) return unavailable(404);
@@ -157,12 +170,13 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     const session = visitor.headers.cookie?.split(/;\s*/).find(one => one.startsWith(PREVIEW_COOKIE + "="))?.slice(PREVIEW_COOKIE.length + 1);
     const answer = session && /^[\w-]{20,100}$/.test(session) ? await given(await read({ session, read: "manifest" })) : null;
     if (!answer) return ended();
-    const { rules: source, files: names, createdAt: modified } = await answer.json() as SiteManifest, result = readRules(source, names);
-    if ("issues" in result) throw new Error("The rules of the version are not valid");
+    const text = await answer.text(), manifest = JSON.parse(text) as SiteManifest;
     const file = async (path: string) => { const found = await given(await read({ session, read: "file", path })); return found && new Uint8Array(await found.arrayBuffer()); };
     const records = async (query: RecordQuery) => { const found = await given(await read({ session, read: "records", query })); return found && await found.json() as RecordAnswer; };
-    const own = await pluginsOf(result.rules.plugins, "", { file, records }, signal);
-    const page = await serve(result.rules, { file, records, modified }, { target: url, app: config.app, host, noindex: true, preview: true }, own), headers = new Headers({ ...page.headers, ...PRIVATE, "Content-Security-Policy": page.headers["Content-Security-Policy"] ?? PRIVATE["Content-Security-Policy"] });
+    // The same version has the same manifest, so a thread reads the rules once for all pages of a preview.
+    const key = Buffer.from(await digest(text)).toString("base64url"), page = await threads.run("preview " + host, "page", { key, visit: { target: url, app: config.app, host, noindex: true, preview: true } }, {
+      file, manifest: async () => manifest, records: query => records(query as RecordQuery), plugins: names => pluginsOf(names, "", signal),
+    }), headers = new Headers({ ...page.headers, ...PRIVATE, "Content-Security-Policy": page.headers["Content-Security-Policy"] ?? PRIVATE["Content-Security-Policy"] });
     const path = page.file ?? page.media;
     if (path === undefined || path === null || head) return new Response(head ? null : page.body as BodyInit, { status: page.status, headers });
     const found = await read({ session, read: page.media ? "media" : "file", path }, visitor.headers.range);
@@ -227,16 +241,22 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
       }
       const bar = share?.app && share.comments ? share.app + "?comments=all" : undefined;
       // The generation moves with every change that visitors can see, so an old page is never found again.
-      const key = [state.site, state.generation, host, url.split(/[?#]/, 1)[0], questionOf(url)].join(" "), known = pages.get(key);
+      const path = [state.site, state.generation, host, requestPath(url) ?? ""].join("\0"), read = reads.get(path), known = read && pages.get(path + "\0" + questionOf(url, read));
       if (known) return await send(state, known.page, known.etag, visitor);
-      const own = await rulesOf(state, signal);
-      if (!own) return unavailable(404);
-      const source = { file: (path: string) => fileOf(state, path, signal), records: (query: RecordQuery) => recordsOf(state, query, signal), modified: own.modified };
-      const page = own.plain ? await serveFiles(own.plain, source.file, { target: url, noindex: state.staging, bar })
-        : await serve(own.rules, source, { target: url, app: config.app, host: state.canonical ?? host, mirror: !!state.canonical && state.canonical !== host, noindex: state.staging, ...(share && { share: true, bar }) }, await pluginsOf(own.rules.plugins, `${state.site} ${state.version} ${state.generation}`, source, signal));
+      if ((stopped.get(path) ?? 0) > Date.now()) return unavailable(503, { "Retry-After": "60" });
+      const whole = path + "\0" + url, make = () => made(state, url, path, bar), others = making.get(whole);
+      let work = others;
+      if (!work) { work = make().finally(() => making.delete(whole)); making.set(whole, work); }
+      let page = await work;
+      // What a plugin said is for the one who asked.
+      if (others && page?.once) page = await make();
+      if (!page) return unavailable(404);
       if (page.status !== 200) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers: { ...page.headers, ...(state.clear && CLEAR) } });
       const etag = page.file || page.media ? await tag(page.media ?? state.version, page.file ?? "", JSON.stringify(page.headers)) : await tag(page.body!, JSON.stringify(page.headers));
-      if (!page.once) pages.set(key, { page, etag }, (page.body?.length ?? 0) + 1000);
+      if (!page.once) {
+        reads.set(path, page.reads ?? [], path.length + 200);
+        pages.set(path + "\0" + questionOf(url, page.reads ?? []), { page, etag }, (page.body?.length ?? 0) + path.length + 1000);
+      }
       return await send(state, page, etag, visitor);
     } catch (error) {
       if (!signal.aborted) console.error("[sites]", host, (error as Error).name, (error as Error).message.slice(0, 200));

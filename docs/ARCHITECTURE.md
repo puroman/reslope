@@ -6,11 +6,15 @@ Reslope stores uploaded pages and documents in versions, decides who may open th
 browser ─────────┐
 agent, CLI, MCP ─┴─▶ gateway ─┬─▶ web (apps/web) ──▶ API (apps/api)
                               └────────────────────▶ API
+visitor of a site ─▶ gateway ─▶ web ──▶ private listener of the API
                                                       ├─ PostgreSQL
                                                       └─ local disk or S3
 ```
 
 The web app renders pages and gets everything from the API. The API holds no state between requests when files are in S3, so it can run as several replicas. In [local mode](LOCAL-MODE.md), one process answers for both on one loopback port.
+
+With [Sites](SITES.md) on, the gateway sends every other host name to the web app, which decides by the host name alone. For a site it
+asks a second listener of the API, which knows published content only. Pages, rules and plugins run in threads.
 
 ## Where things are
 
@@ -23,6 +27,7 @@ The web app renders pages and gets everything from the API. The API holds no sta
 | `packages/client` | Calls to the API | `packages/contracts` |
 | `packages/artifact-host` | Answers the calls of an open artifact for shared data | `packages/contracts`, `packages/ui` |
 | `packages/ui` | Components in the browser | `packages/contracts` |
+| `packages/sites` | The rules file of a site, its pages, templates and plugins, without any I/O | `packages/contracts` |
 | `packages/core` | Public information about the installation | `packages/contracts` |
 | `cli` | The `reslope` command and local MCP | Its own packages and generated copies of the contracts |
 | `src/content` | Instructions for agents, served at `/for-agents.md` | |
@@ -41,6 +46,7 @@ The web app renders pages and gets everything from the API. The API holds no sta
 | [`viewing`](../src/lib/viewing/README.md), [`documents`](../src/lib/documents/README.md) | Previews and document pages |
 | [`reading`](../src/lib/reading/README.md), [`retrieval`](../src/lib/retrieval/README.md) | Reading and searching text |
 | [`discussions`](../src/lib/discussions/README.md) | Comments and mentions |
+| `hosted-sites` | Domains, host names, grants, records, media and audit of [Sites](SITES.md) |
 | [`live`](../src/lib/live/README.md) | Updates to open pages |
 
 [`application`](../src/lib/application/README.md) connects these modules to a request. HTTP routes ([address list](API.md)) and MCP tools are thin and call the same functions, so an agent and a person meet the same rules.

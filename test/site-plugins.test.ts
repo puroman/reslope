@@ -90,7 +90,7 @@ describe("plugins", () => {
     const site = await liveSite(await account(), files()), get = visitor();
     expect(await get(site.host + "/")).toMatchObject({ status: 200, text: expect.stringContaining("<h1>Home</h1>") });
     expect((await get(site.host + "/loop")).status).toBe(503);
-    expect(log.mock.calls.join()).toContain("broken");
+    expect(log.mock.calls.join()).toContain("ran too long");
   });
 
   it("check the fields of their own kinds on every way to a record", async () => {

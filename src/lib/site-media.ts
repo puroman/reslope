@@ -18,16 +18,24 @@ const office: Record<string, string> = {
 };
 export type Draft = Pick<Media, "id" | "siteId" | "hash" | "name" | "type" | "width" | "height" | "variants" | "bytes">;
 
+const isAvif = (bytes: Uint8Array) => Buffer.from(bytes.subarray(4, 8)).toString("latin1") === "ftyp";
 async function examine(bytes: Uint8Array, name: string) {
   const starts = (text: string) => Buffer.from(bytes.subarray(0, text.length)).toString("latin1") === text, given = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? "";
   if (starts("%PDF-")) return { type: "application/pdf", extension: "pdf", image: null };
   if (starts("PK\x03\x04")) return Object.hasOwn(office, given) ? { type: office[given], extension: given, image: null } : { type: office.zip, extension: "zip", image: null };
+  const wrong = () => new SiteError(415, "unsupported_media", "Send a PNG, JPEG, WebP, GIF, AVIF or SVG picture of up to 50 megapixels, or a PDF, ZIP, EPUB, Word, Excel or PowerPoint file.");
+  // Without a size, all shapes of an SVG have to be drawn to find it, which a small file can make very long. Packed or UTF-16 text would hide that.
+  if (!starts("\x89PNG") && !starts("\xff\xd8") && !starts("GIF8") && !starts("RIFF") && !isAvif(bytes)) {
+    const text = Buffer.from(bytes.subarray(0, 64 * 1024)).toString("utf8"), root = /^\uFEFF?\s*(?:<\?[^?]*\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>[]*(?:\[[^\]]*\]\s*)?>\s*)*(<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>)/i.exec(text)?.[1] ?? "";
+    if (text.includes("\0") || !root) throw wrong();
+    if (!/\sviewBox\s*=/.test(root) && !(/\swidth\s*=\s*["']\s*[\d.]+(?:px)?\s*["']/.test(root) && /\sheight\s*=\s*["']\s*[\d.]+(?:px)?\s*["']/.test(root))) throw new SiteError(415, "unsupported_media", "The SVG needs a viewBox, or a width and a height, on its svg element.");
+  }
   try {
     const { format, compression, width, height, pages = 1, orientation = 1 } = await sharp(bytes, { limitInputPixels: PIXELS, failOn: "error" }).metadata();
     const [type, extension] = format === "heif" && compression === "av1" ? ["image/avif", "avif"] : images[format ?? ""] ?? [];
     if (type && extension && width && height) return { type, extension, image: { width: orientation > 4 ? height : width, height: orientation > 4 ? width : height, still: pages === 1 && type !== "image/svg+xml" && type !== "image/gif" } };
   } catch { /* It is no picture that can be opened. */ }
-  throw new SiteError(415, "unsupported_media", "Send a PNG, JPEG, WebP, GIF, AVIF or SVG picture of up to 50 megapixels, or a PDF, ZIP, EPUB, Word, Excel or PowerPoint file.");
+  throw wrong();
 }
 async function smaller(bytes: Uint8Array, full: number): Promise<{ variant: Variant; body: Uint8Array }[]> {
   const made = [];

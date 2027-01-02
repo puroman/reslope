@@ -10,7 +10,7 @@ import { addTraffic, openTenant, overTraffic } from "./hosted-sites/tenants";
 import type { Row } from "./metadata-model";
 import type { Value } from "./rbac-store";
 import { runDue } from "./site-records";
-import { publicPlugins } from "./site-plugins";
+import { pluginsNamed } from "./site-plugins";
 import { readFile, readObject, readRecords, type SiteFile } from "./site-reading";
 import { RULES_FILE, versionManifest } from "./site-rules";
 
@@ -43,7 +43,7 @@ async function shareState(host: string, name: string, now: number): Promise<Host
   const main = row.share_id == null, comments = main ? Number(row.main_comments) === 1 : row.link_mode === "comment", [own] = main ? await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND canonical=1 AND state='on'", [id(row.site_id)]) : [];
   const site = own && await find(String(own.host)), canonical = site && !whyOffline(site).length ? String(own.host) : null, path = main ? "/s/" + String(row.slug) : row.link_token ? "/v/" + String(row.link_token) : null;
   return {
-    kind: "site", site: String(row.site_id), version: shownVersion(row), host, canonical, staging: !main || row.visibility !== "public", clear: false, share: { app: path && config.mainUrl + path, comments },
+    kind: "site", site: String(row.site_id), version: shownVersion(row), host, canonical, staging: !main || row.visibility !== "public", clear: false, share: { app: path && config.mainUrl + path, comments, ...(row.official_version_id != null && { official: String(row.official_version_id) }) },
     generation: `${row.official_revision}.${row.generation}.${row.link_revision ?? "main"}.${row.visibility}.${Number(comments)}.${canonical ?? ""}`,
   };
 }
@@ -105,12 +105,9 @@ export const hostedSiteReader = {
   /** Published records of a public collection, with the fields that the rules make public. */
   async records(host: string, version: string, query: RecordQuery): Promise<RecordAnswer | null> {
     const state = await this.state(host);
-    return state.kind === "site" && state.version === version ? readRecords(state.site, version, query) : null;
+    return state.kind === "site" && state.version === version ? readRecords(state.site, version, query, { official: state.share?.official }) : null;
   },
-  async plugins(names: string[]) {
-    const all = new Map((await publicPlugins()).map(plugin => [plugin.manifest.name, plugin]));
-    return names.flatMap(name => all.get(name) ?? []);
-  },
+  plugins: pluginsNamed,
   /** One file of the version that the host name serves now, or a part of it. A part that does not exist has no bytes. */
   async file(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null> {
     const state = await this.state(host);

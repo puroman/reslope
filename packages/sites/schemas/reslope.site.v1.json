@@ -460,7 +460,7 @@
         "Permissions-Policy": {
           "type": "string",
           "maxLength": 2000,
-          "pattern": "^[a-z-]+=(\\*|\\([^()\\r\\n]*\\))(, *[a-z-]+=(\\*|\\([^()\\r\\n]*\\)))*$"
+          "pattern": "^[a-z-]+=(\\*|\\([ -'*-~]*\\))(, *[a-z-]+=(\\*|\\([ -'*-~]*\\)))*$"
         }
       },
       "additionalProperties": false

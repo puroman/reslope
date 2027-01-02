@@ -16,7 +16,8 @@ export const reservedPath = (path: string) => RESERVED.test(path.slice(1)) || /^
 /** The path of a request, decoded once. Null for one that could leave the site or name something hidden. */
 export function requestPath(target: string): string | null {
   const raw = target.split("?", 1)[0];
-  if (!raw.startsWith("/") || /%2f|%5c|\\/i.test(raw)) return null;
+  // Longer than any address of a page, and each part of it would be looked up.
+  if (raw.length > 4000 || !raw.startsWith("/") || /%2f|%5c|\\/i.test(raw)) return null;
   let path: string;
   try { path = decodeURIComponent(raw); } catch { return null; }
   if (/[\0-\x1f\x7f]/.test(path) || path.includes("//") || RESERVED.test(path.slice(1))) return null;

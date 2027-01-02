@@ -18,12 +18,15 @@ export function partOf(range: string, total: number): [number, number] | "outsid
   return start >= total || end < start ? "outside" : [start, end];
 }
 
-/** Records of a public collection with their public fields. `shown` is for a preview, which shows other revisions than visitors get. */
-export async function readRecords(site: string, version: string, query: RecordQuery, shown?: Shown): Promise<RecordAnswer | null> {
+/** Records of a public collection with their public fields. `shown` is for a preview, which shows other revisions than visitors get.
+ * `official` is the version that decides what is public now. A link to an older one still works, but it shows no field that was made private since. */
+export async function readRecords(site: string, version: string, query: RecordQuery, { shown, official = version }: { shown?: Shown; official?: string } = {}): Promise<RecordAnswer | null> {
   const rules = await versionRules(site, version), collection = Object.hasOwn(rules.collections, query.collection) ? rules.collections[query.collection] : undefined, locale = storedLocale(rules, query.locale);
   if (!collection?.public || locale === null) return null;
+  const { collections } = official === version ? rules : await versionRules(site, official), now = Object.hasOwn(collections, query.collection) ? collections[query.collection] : undefined;
+  if (!now?.public) return null;
   const fallback = rules.site.locales?.fallback, other = fallback === undefined ? null : storedLocale(rules, fallback);
-  const answer = await publicRecords(rbacQuery, site, query, { postgres: config.dbDriver === "postgres", locale, fallback: other === locale ? null : other, fields: collection.publicFields, declared: Object.keys(collection.fields), spoken: stored => spokenLocale(rules, stored) }, shown);
+  const answer = await publicRecords(rbacQuery, site, query, { postgres: config.dbDriver === "postgres", locale, fallback: other === locale ? null : other, fields: collection.publicFields.filter(name => now.publicFields.includes(name)), declared: Object.keys(collection.fields), spoken: stored => spokenLocale(rules, stored) }, shown);
   const ids = [...new Set(answer.items.flatMap(({ data }) => assetsOf(collection, data, true).filter(isMedia)))];
   return ids.length ? { ...answer, media: Object.fromEntries(Array.from(await mediaByIds(rbacQuery, site, ids), ([id, media]) => [id, publicMedia(media)])) } : answer;
 }

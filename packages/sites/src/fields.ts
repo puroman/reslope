@@ -17,6 +17,10 @@ export const safeLink = (value: string) => {
 /** A picture: a file of the version by its address, or an object of the media store by its ID. */
 export const isMedia = (value: string) => /^med_[A-Za-z0-9_-]+$/.test(value);
 
+/** Text that a page, a feed or the database could not take. Null when it is fine. */
+const broken = (value: unknown): string | null => typeof value === "string" ? /[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(value) ? "has control characters." : value.isWellFormed() ? null : "has half a character, such as a cut emoji."
+  : value && typeof value === "object" ? Object.entries(value).map(([name, inner]) => broken(name) ?? broken(inner)).find(Boolean) ?? null : null;
+
 /** A value whose plugin still has to look at it. */
 export interface Custom { field: string; use: string; value: unknown }
 /** Returns the record as it is saved. Null means that a field has no value. */
@@ -35,7 +39,9 @@ export function checkRecord(collection: Collection, input: Data): { data: Data; 
   };
   const one = (field: Field, value: unknown, at: string): unknown => {
     const say = (message: string) => { issues.push({ field: at, message }); return value; };
-    const text = (most: number) => typeof value !== "string" ? "must be text." : value.length > most ? `may have up to ${most} characters.` : /[\0-\x08\x0b\x0c\x0e-\x1f]/.test(value) ? "has control characters." : null;
+    const text = (most: number) => typeof value !== "string" ? "must be text." : value.length > most ? `may have up to ${most} characters.` : null;
+    const bad = ["object", "list"].includes(field.type) ? null : broken(value);
+    if (bad) return say(bad);
     switch (field.type) {
       case "slug": return typeof value !== "string" || !SLUG.test(value) || value.length > 200 ? say("must be lowercase letters, digits and single hyphens, such as my-first-post.") : value;
       case "string": case "markdown": {

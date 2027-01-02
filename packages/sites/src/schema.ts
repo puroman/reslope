@@ -71,7 +71,7 @@ export const rulesSchema = z.strictObject({
   inlineStyles: z.enum(["hashes", "off"]).default("off").describe("With hashes, the styles written into a page work without 'unsafe-inline'."),
   headers: z.strictObject({
     "Referrer-Policy": z.enum(REFERRER).optional(), "X-Frame-Options": z.enum(["DENY", "SAMEORIGIN"]).optional(),
-    "Permissions-Policy": z.string().max(2000).regex(/^[a-z-]+=(\*|\([^()\r\n]*\))(, *[a-z-]+=(\*|\([^()\r\n]*\)))*$/).optional(),
+    "Permissions-Policy": z.string().max(2000).regex(/^[a-z-]+=(\*|\([ -'*-~]*\))(, *[a-z-]+=(\*|\([ -'*-~]*\)))*$/).optional(),
   }).default({}),
   cache: z.strictObject({ html: seconds(300).default(0), assets: seconds(86_400).default(300), feeds: seconds(300).default(0) }).prefault({}),
   seo: z.strictObject({

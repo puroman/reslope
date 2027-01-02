@@ -1,17 +1,18 @@
 // Reads reslope.site.json and checks it against the files of its version. The same check runs at the upload, at publishing and when a host name is switched on.
 import { hostname } from "@reslope/contracts/hosted-sites";
 import { reservedPath } from "./files";
-import { ambiguous, bare, compare, fill, hasExtension, isLiteral, match, pattern, type Pattern } from "./paths";
+import { ambiguous, bare, compare, fill, find, hasExtension, isLiteral, match, pattern, type Pattern } from "./paths";
 import { refusedSource, type Directive } from "./policy";
 import { rulesSchema, type Collection, type Field, type Route, type RulesFile } from "./schema";
 
 export const RULES_FILE = "reslope.site.json";
-const MAX_BYTES = 1024 * 1024;
+const MAX_BYTES = 1024 * 1024, MOST_ADDRESSES = 3000;
 export interface Issue { field: string; message: string }
+interface Listed { pattern: Pattern }
 export interface SiteRoute extends Route { pattern: Pattern; index: number }
 export interface Redirect { pattern: Pattern; to: string; status: 301 | 302 | 307 | 308 }
 export interface SiteRules extends Omit<RulesFile, "routes" | "redirects" | "gone"> {
-  routes: SiteRoute[]; redirects: Redirect[]; gone: Pattern[]; preserved: Pattern[]; noindexed: Pattern[];
+  routes: SiteRoute[]; redirects: Redirect[]; gone: Listed[]; preserved: Listed[]; noindexed: Listed[];
   files: ReadonlySet<string>;
 }
 /** What every record has without declaring it. */
@@ -102,7 +103,8 @@ export function readRules(source: string | null, files: Iterable<string>, app?: 
     addresses.push({ pattern: own, field });
     if (seo.staticFiles === "error" && all.has(root + path)) say(field, `The version also has the file ${root}${path}. Remove it, or set seo.staticFiles to replace or static.`);
   }
-  for (const [index, one] of addresses.entries()) {
+  if (addresses.length > MOST_ADDRESSES) say("routes", `are more than ${MOST_ADDRESSES.toLocaleString("en")} addresses, with each language counted.`);
+  else for (const [index, one] of addresses.entries()) {
     const other = addresses.slice(0, index).find(earlier => ambiguous(earlier.pattern, one.pattern));
     if (other) say(one.field, `${one.pattern.source} and ${other.pattern.source} match the same addresses.`);
   }
@@ -127,7 +129,7 @@ export function readRules(source: string | null, files: Iterable<string>, app?: 
       if (refused) say(`csp.${name}`, refused + ".");
     }
   }
-  const patterns = (sources: string[], field: string) => sources.flatMap((source, index) => read(source, `${field}.${index}`) ?? []);
+  const patterns = (sources: string[], field: string) => sources.flatMap((source, index) => { const own = read(source, `${field}.${index}`); return own ? [{ pattern: own }] : []; });
   const result: SiteRules = {
     ...rules, static: { ...rules.static, root }, files: all, routes: routes.sort((a, b) => compare(a.pattern, b.pattern)),
     gone: patterns(rules.gone, "gone"), preserved: patterns(site.preserveTrailingSlash, "site.preserveTrailingSlash"), noindexed: patterns(rules.indexing.noindex, "indexing.noindex"),
@@ -239,8 +241,8 @@ function target(to: string, params: Set<string>, hosts: Set<string>): string | n
 export function slashed(rules: SiteRules, path: string): string | null {
   if (path === "/") return null;
   const open = path.endsWith("/"), plain = bare(path), { root, index } = rules.static;
-  const directory = !rules.routes.some(route => match(route.pattern, plain)) && rules.files.has(`${root}${plain}/${index}`);
-  const preserved = rules.preserved.some(one => match(one, plain));
+  const directory = rules.files.has(`${root}${plain}/${index}`) && !find(rules.routes, plain);
+  const preserved = !!find(rules.preserved, plain);
   if (preserved || rules.site.trailingSlash === "ignore") return directory && !open ? plain + "/" : null;
   if (hasExtension(plain)) return null;
   const wanted = rules.site.trailingSlash === "always" ? plain + "/" : plain;
@@ -252,8 +254,8 @@ export interface Moved { to: string; status: 301 | 302 | 307 | 308 }
 export function redirected(rules: SiteRules, path: string): Moved | "loop" | null {
   let at = path, query = "", status: Moved["status"] | null = null;
   for (let step = 0; step < 10; step++) {
-    const found = rules.redirects.find(one => match(one.pattern, bare(at)));
-    const next = found ? fill(found.to, match(found.pattern, bare(at))!) : slashed(rules, at);
+    const match = find(rules.redirects, bare(at)), found = match?.one;
+    const next = match ? fill(match.one.to, match.params) : slashed(rules, at);
     if (next === null) return status === null ? null : { to: encodeURI(at).replace(/[?#]/g, encodeURIComponent) + query, status };
     const way = found?.status ?? 301, temporary = way === 302 || way === 307;
     status = status === null || (temporary && (status === 301 || status === 308)) ? way : status;

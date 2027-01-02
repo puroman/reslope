@@ -150,7 +150,9 @@ Templates use [Liquid](https://liquidjs.com). They cannot read other files, reac
   `default`, `where`, `sort`, `join`, `truncate`, `replace` and the others for text, numbers and lists.
 - **Every value is escaped** for the place where it stands. It can stand in text, in quoted attributes and in
   `<script type="application/json">`, and nowhere that it could become code.
-- **Limits:** 256 KB for a template, 1 MB with its parts, 2 seconds, 20,000 turns of loops and 5 MB for a page.
+- **Limits:** 256 KB for a template, 1 MB with its parts, 2 seconds, 20,000 turns of loops and 5 MB for a page. A page,
+  rules file or plugin that computes for more than 5 seconds is stopped. Visitors of that address get `503` for a minute.
+- **Large sites:** up to 3,000 routes, with each language counted, and addresses of up to 1,000 characters.
 
 The server adds `/sitemap.xml` and `/robots.txt`, and merges the canonical address and social cards into static
 pages. A route with `"preserveHead": true` keeps its head. With `site.locales`, a route with
@@ -166,12 +168,13 @@ reslope sites records save <slug> posts hello --data '{"title":"Hello again"}'  
 reslope sites records publish <slug> posts hello --revision <revision> --publish-at 2027-02-01T09:00:00Z
 ```
 
-- Visitors see only the published revision, and of it only the `publicFields`.
+- Visitors see only the published revision, and of it only the `publicFields`. The ID, the slug, the language and the dates of a published
+  record are always public. A link to an older version of the site shows no field that became private since.
 - Every save is a revision. `records history`, `records restore` and `records rollback` go back.
 - When a published slug changes, `--redirect-old-slug` sends the old address to the new one.
 - **Pictures and documents:** `reslope sites media upload <slug> photo.jpg --alt "Our office"` returns an ID for
-  an `asset` field, or for the address of a picture in Markdown. Pictures lose their metadata for visitors and get smaller sizes. A
-  `data:` picture in a record is refused.
+  an `asset` field, or for the address of a picture in Markdown. Pictures lose their metadata for visitors and get smaller sizes. An
+  SVG needs a `viewBox`, or a width and a height. A `data:` picture in a record is refused.
 - **Everything at once:** `reslope sites content export` and `content import` move records and media between sites.
   A copy of an artifact does not take its records along.
 - **Another CMS:** `reslope sites imports set` reads a JSON API, once or every 5 minutes or more, and saves drafts.

@@ -26,13 +26,14 @@ const own: Record<string, (this: unknown, value: unknown, ...rest: unknown[]) =>
   json: value => scriptJson(unpacked(value)),
   picture(value, sizes, loading) { return picture(value, workOf(this).media, { sizes: plain(sizes) || undefined, eager: loading === "eager" }); },
   // For a part of a path as well as for a query, where a + would mean different things.
-  url_encode: value => encodeURIComponent(plain(value)),
+  url_encode: value => encodeURIComponent(plain(value).toWellFormed()),
   media(value) { return pictureOf(value, workOf(this).media); },
   media_url(value) { return pictureOf(value, workOf(this).media)?.url ?? ""; },
   __text(value) { return count(this, value instanceof Safe ? value.html : escapeHtml(plain(value))); },
   __attribute(value) { return count(this, escapeHtml(plain(value))); },
   __address(value) { const text = plain(value).trim(); return count(this, safeLink(text) || /^[?#][^\0-\x20\\]*$/.test(text) ? escapeHtml(text) : ""); },
-  __path(value) { return count(this, escapeHtml(plain(value).replace(/^[\s/\\]+/, ""))); },
+  // An empty one would leave //, and the next value would name another host.
+  __path(value) { return count(this, escapeHtml(plain(value).replace(/^[\s/\\]+/, "") || ".")); },
   __json(value) { return count(this, value instanceof Safe && /^[[{"\dtfn-]/.test(value.html) && isJson(value.html) ? value.html : scriptJson(unpacked(value)).html); },
   __turn(_, size) {
     const work = workOf(this);

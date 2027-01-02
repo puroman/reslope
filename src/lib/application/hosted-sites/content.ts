@@ -124,7 +124,7 @@ export const contentHandlers = {
     async run({ q, caller, now }, { slug, version: wanted }) {
       const site = await openArtifact({ q, caller }, slug, "drafts"), version = await versionFor(site, wanted), { rules: source, files } = await versionManifest(site.id, version), { generation, requireReview, held } = await readState(q, site.id);
       let rules: unknown, problems: unknown = [];
-      try { rules = summary(await checkSite(source, files, path => getStorage().read(site.id, version, path))); } catch (error) { problems = (error as { details?: { issues?: unknown } }).details?.issues ?? [{ field: "", message: (error as Error).message }]; }
+      try { rules = summary(await checkSite(site.id, source, files, path => getStorage().read(site.id, version, path))); } catch (error) { problems = (error as { details?: { issues?: unknown } }).details?.issues ?? [{ field: "", message: (error as Error).message }]; }
       return { site: { ...about(site), access: (await getSiteSharing(site, q)).policy.audience, requireReview, waitingForPublisher: held, generation, hosts: await hostViews(q, site.id, now) }, version, files: files.length, rules: rules ?? null, problems };
     },
   }),
