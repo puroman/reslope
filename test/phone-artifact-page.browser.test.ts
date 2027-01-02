@@ -18,6 +18,7 @@ import { listenBun } from "../apps/api/src/http/bun";
 import { openBridge, pageAround } from "../apps/mobile/src/artifact-bridge";
 import { askPage, followPlaces, inRoom, marking, type PageAnswer, type PageQuestion, type Places } from "../apps/mobile/src/page-comments";
 import { member, separateAccounts, type Member } from "./fixtures/agent-account";
+import { pageFetch } from "./fixtures/csrf";
 import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
 import daily from "./fixtures/live/posthog-daily.json";
 import { putUserSiteRole } from "./site-role";
@@ -62,8 +63,9 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
   const pause = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
+  const asOwner = pageFetch("/team");
   async function publish(owner: Member, html = votes, more: CapabilityDeclaration = {}) {
-    const reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
+    const reply = await asOwner(`${base()}/api/v1/artifacts`, { method: "POST", headers: { ...owner.headers, "content-type": "application/json" }, body: JSON.stringify({
       title: "Trip", mode: "folder", capabilities: { db: {}, user: { scopes: ["profile"] }, ...more }, files: [{ path: "index.html", content: html }, { path: "more.html", content: "<!doctype html><html><head></head><body><h1>More</h1></body></html>" }, { path: "notes.txt", content: "Some notes" }],
     }) });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
@@ -83,7 +85,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   const endSessions = (user: Member) => rbacQuery("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND grant_id IS NOT NULL", [Date.now(), user.id]);
   /** Whether each session of the app has ended, the oldest first. */
   const sessions = async (user: Member) => (await rbacQuery("SELECT revoked_at FROM sessions WHERE user_id=$1 AND grant_id IS NOT NULL ORDER BY created_at", [user.id])).map(row => row.revoked_at !== null);
-  const browserOf = (user: Member): Fetch => (address, init) => fetch(address, { ...init, headers: { ...init?.headers as Record<string, string>, ...user.headers, [ACCOUNT_HEADER]: user.id } });
+  const browserOf = (user: Member): Fetch => (address, init) => asOwner(address, { ...init, headers: { ...init?.headers as Record<string, string>, ...user.headers, [ACCOUNT_HEADER]: user.id } });
   async function addressOf(user: Member, slug: string, query = "", send = browserOf(user)): Promise<PreviewAddress> {
     const reply = await send(`${base()}/api/v1/artifacts/${slug}/preview-address${query}`);
     expect(reply.status).toBe(200);
@@ -290,7 +292,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
   it("tells the app which file of an uploaded folder a link offers, and the server sends just that one", async () => {
     const owner = await member(server.origin), send = await app(owner), csv = "city,days\nOslo,3\n";
     const ask = async (method: string, path: string, body: string) => {
-      const reply = await fetch(`${base()}/api/v1/uploads${path}`, { method, headers: { ...owner.headers, "content-type": "application/json" }, body });
+      const reply = await asOwner(`${base()}/api/v1/uploads${path}`, { method, headers: { ...owner.headers, "content-type": "application/json" }, body });
       expect(reply.status, await reply.clone().text()).toBeLessThan(300);
       return reply.json();
     };
@@ -740,7 +742,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The phone app's page around an artifac
     const form = new FormData();
     for (const [name, value] of Object.entries({ title: "Trip", mode: "folder", capabilities: JSON.stringify({ db: {} }) })) form.set(name, value);
     for (const [path, content] of [["index.html", `${quiet}<a href="map.png">Map</a><img src="map.png" width="40">`], ["map.png", new Uint8Array(picture)]] as const) { form.append("files", new File([content], path)); form.append("paths", path); }
-    const { "content-type": _, ...headers } = owner.headers as Record<string, string>, reply = await fetch(`${base()}/api/v1/artifacts`, { method: "POST", headers, body: form });
+    const { "content-type": _, ...headers } = owner.headers as Record<string, string>, reply = await asOwner(`${base()}/api/v1/artifacts`, { method: "POST", headers, body: form });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     const { page, frame, loads, empty } = await open(owner, (await reply.json()).slug);
     // In the page of the artifact it is what was published.

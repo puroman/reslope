@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
+import { pageFetch } from "../../../test/fixtures/csrf.ts";
 import { buildWithApi } from "./build.mts";
 import { openApp, type App } from "../parts/open-app.mts";
 import { pretend } from "./local-programs.mts";
@@ -18,7 +19,7 @@ const asOwner = async (server: Server) => {
   const person = server.browser("owner");
   await person.signIn();
   const cookie = "reslope_session=" + person.session();
-  const ask = ((path: string, init?: RequestInit) => fetch(server.address + path, { ...init, headers: { ...init?.headers as Record<string, string>, cookie, origin: server.address } })) as typeof fetch;
+  const ask = ((path: string, init?: RequestInit) => pageFetch()(server.address + path, { ...init, headers: { ...init?.headers as Record<string, string>, cookie, origin: server.address } })) as typeof fetch;
   const { user } = await (await ask("/api/v1/auth/me")).json();
   return { ask, cookie, id: user.id as string, person };
 };

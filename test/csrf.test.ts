@@ -71,6 +71,15 @@ describe("writes signed with a cookie", () => {
     expect((await (await call("/api/v1/auth/me", { headers: { cookie: planted } })).json()).user).toBeNull();
   });
 
+  it("lets the command line work without an account, and no page of a browser", async () => {
+    const write = (headers: Record<string, string>) => call("/api/v1/artifacts/missing/fork", { method: "POST", body: "{}", headers: { "content-type": "application/json", cookie: "__Host-reslope_anon=somebody", origin, ...headers } });
+    expect(await code(await write({ "sec-fetch-mode": "cors" }))).not.toBe(CSRF_REQUIRED);
+    expect(await code(await write({ "sec-fetch-site": "same-origin" }))).toBe(CSRF_REQUIRED);
+    expect(await code(await write({ origin: "https://sibling.example" }))).toBe("cross_site");
+    const { cookie } = await session();
+    for (const more of [cookie, "__Host-reslope_like=somebody"]) expect(await code(await write({ cookie: "__Host-reslope_anon=somebody; " + more }))).toBe(CSRF_REQUIRED);
+  });
+
   it("leaves bearer tokens and released apps as they were", async () => {
     const headers = await session();
     expect(await code(await call("/api/v1/me/pins", { method: "POST", body: "{}", headers: { ...headers, authorization: "Bearer ahp_not-a-token" } }))).not.toBe(CSRF_REQUIRED);

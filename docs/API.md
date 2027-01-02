@@ -131,7 +131,7 @@ A program sends a token in `Authorization` and needs nothing from this section. 
 
 `GET /api/v1/auth/csrf` answers `{ "token": "…" }` to the server's own pages, and `GET /api/v1/auth/me` has the same value in `csrfToken`. It belongs to the cookie and changes only with it. Without a cookie it is `null` and is not needed.
 
-The session that an app opens with `POST /api/v1/auth/app-session` works without the token, because no browser holds its cookie.
+The session that an app opens with `POST /api/v1/auth/app-session` works without the token, because no browser holds its cookie. The command line works without an account by its anonymous cookie alone: without the token this takes a request that has no account and no `Sec-Fetch-Site`, which browsers send. The exact `Origin` is needed in both cases.
 
 ## Public addresses
 

@@ -43,6 +43,15 @@ export async function csrfToken(request: Request): Promise<string | null> {
   return createHmac("sha256", key).update(value).digest("base64url");
 }
 
+/**
+ * The command line works without an account by this cookie alone, and no release of it knows the token. A browser says where a request comes
+ * from, and a program does not. The exact origin is still required, so a page elsewhere cannot use this in a browser that does not say so.
+ */
+function anonymousProgram(request: Request) {
+  const cookies = requestCookies(request);
+  return !cookies.hasSession && !cookies.lookup("like").value && !request.headers.has("sec-fetch-site");
+}
+
 /** `GET /api/v1/auth/csrf`. No other origin may read it, and nothing keeps it. */
 export async function GET(request: Request) {
   const site = request.headers.get("sec-fetch-site");
@@ -84,7 +93,7 @@ export async function refuseForgedWrite(request: Request, path: string): Promise
   if (!isSameOrigin(request)) return privateJson({ error: "The request must come from this site", code: "cross_site" }, 401);
   const token = await presented(request);
   if (token && safeEqual(token, expected)) return null;
-  if (!token && await releasedApp(request)) return null;
+  if (!token && (anonymousProgram(request) || await releasedApp(request))) return null;
   if (request.headers.get("accept")?.includes("text/html")) {
     const title = "Reload the page and try again";
     return new Response(standaloneErrorPage({ heading: title, title, message: "This page was open for too long. Nothing was changed.", actions: [{ href: appPath("/"), label: "Home" }] }),
