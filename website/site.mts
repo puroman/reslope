@@ -27,6 +27,8 @@ for (const path of filesOf(join(made, "public")).filter(path => path.endsWith(".
     if (!/\bsrc\s*=|type\s*=\s*["']?application\/(?:ld\+)?json/i.test(attributes) && code) scripts.add(`'sha256-${createHash("sha256").update(code).digest("base64")}'`);
   }
 }
+/** GitHub Pages also answers without `.html`, and the server does not. */
+const redirects = filesOf(join(made, "public")).filter(path => path.endsWith(".html") && !/(^|\/)index\.html$/.test(path)).map(path => ({ from: "/" + path.slice(0, -5), to: "/" + path }));
 const text = (maxLength: number) => ({ type: "string", maxLength }), COUNTER = "https://clear.reslope.dev";
 writeFileSync(join(made, "reslope.site.json"), JSON.stringify({
   $schema: "https://reslope.dev/schemas/reslope.site.v1.json", schemaVersion: 1,
@@ -42,6 +44,7 @@ writeFileSync(join(made, "reslope.site.json"), JSON.stringify({
     { path: "/blog", template: "templates/list.html", collection: "posts", orderBy: ["publishedAt", "desc"], pagination: { pageSize: 20 }, title: "Blog", description: "News and guides about Reslope." },
     { path: "/blog/:slug", template: "templates/post.html", collection: "posts", lookup: "slug", schemaType: "BlogPosting" },
   ],
+  redirects,
   // The apps in the frames and the artifacts in them are parts of a page, and nobody should find them by themselves.
   indexing: { noindex: ["/app/*", "/traffic.html"] },
   csp: {
