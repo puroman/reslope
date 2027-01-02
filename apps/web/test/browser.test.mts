@@ -489,8 +489,11 @@ for (const basePath of ["", "/team/artifacts"]) {
 
     const parent = await browser.newPage();
     await parent.setContent(`<iframe src="${api.apiUrl}/v/share-public"></iframe>`);
+    // No other page may frame the app, also not a shared link.
+    await parent.waitForFunction(() => document.readyState === "complete");
     const embedded = await frameOf(await parent.waitForSelector("iframe"));
-    await embedded.waitForSelector("main [data-artifact-version]");
+    assert.equal(await embedded.$("main [data-artifact-version]"), null);
+    assert.match(embedded.url(), /^chrome-error:/);
     await parent.close();
 
     await page.waitForFunction(() => !document.getElementById("web-state"));
