@@ -166,7 +166,34 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     return body ? new Response(body.body, { status: body.status, headers }) : ended();
   }
 
-  return async (visitor: Visitor) => {
+  /** On Reslope Cloud each workspace has a quota, so the API hears every few seconds what was sent. */
+  let counted = new Map<string, [requests: number, bytes: number]>(), telling: ReturnType<typeof setTimeout> | undefined;
+  function count(host: string, requests: number, bytes: number) {
+    const sum = counted.get(host) ?? [0, 0];
+    counted.set(host, [sum[0] + requests, sum[1] + bytes]);
+    telling ??= setTimeout(tell, 5000);
+    (telling as { unref?(): void }).unref?.();
+  }
+  async function tell() {
+    telling = undefined;
+    const all = [...counted];
+    counted = new Map();
+    for (let start = 0; start < all.length; start += 500) {
+      const part = all.slice(start, start + 500);
+      const answer = await get(new URL("/internal/sites/traffic", base!), { method: "POST", headers: { "Content-Type": "application/json", "X-Reslope-Internal": token }, body: JSON.stringify(Object.fromEntries(part)), redirect: "error", signal: AbortSignal.timeout(5000) }).catch(() => null);
+      // Kept for the next time. A flood of names that the API never hears of must not fill the memory.
+      if (!answer?.ok && counted.size < 10_000) for (const [host, [requests, bytes]] of part) count(host, requests, bytes);
+    }
+  }
+  function metered(host: string, answer: Response) {
+    if (!config.cloud) return answer;
+    count(host, 1, 0);
+    if (!answer.body) return answer;
+    const body = answer.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform(chunk, out) { count(host, 0, chunk.byteLength); out.enqueue(chunk); } }));
+    return new Response(body, { status: answer.status, headers: answer.headers });
+  }
+
+  const answer = async (visitor: Visitor): Promise<Response> => {
     const authority = visitor.headers.host ?? "", kind = classifyHost(config, authority);
     if (kind === "preview" && ["GET", "HEAD"].includes(visitor.method)) {
       return draft(visitor, hostname(authority)!).catch(error => {
@@ -182,6 +209,7 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
       if (!answer) return unavailable(404);
       const state = await answer.json() as HostState;
       if (state.kind === "missing") return unavailable(404, state.clear ? CLEAR : {});
+      if (state.kind === "limited") return new Response(visitor.method === "HEAD" ? null : "This site has used its traffic for this month.", { status: 429, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Type": "text/plain; charset=utf-8", "Content-Security-Policy": "default-src 'none'; worker-src 'none'", "Retry-After": String(state.seconds) } });
       if (state.kind === "redirect") return new Response(null, { status: 301, headers: { Location: `https://${state.to}${url.startsWith("/") ? url : "/"}`, "Cache-Control": "no-store" } });
       // The generation moves with every change that visitors can see, so an old page is never found again.
       const key = [state.site, state.generation, host, url.split(/[?#]/, 1)[0], questionOf(url)].join(" "), known = pages.get(key);
@@ -199,4 +227,8 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
       return unavailable(503);
     }
   };
+  return Object.assign(async (visitor: Visitor) => metered(hostname(visitor.headers.host ?? "") ?? "", await answer(visitor)), {
+    /** Whether a workspace of Reslope Cloud has this address, and whether it is open. */
+    async workspace(host: string, signal: AbortSignal): Promise<{ open: boolean } | null> { return (await (await given(await ask("workspace", { host }, signal)))?.json()) ?? null; },
+  });
 }

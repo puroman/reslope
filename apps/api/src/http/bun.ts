@@ -1,5 +1,6 @@
 import { draftPreviews } from "@/lib/application/hosted-sites/previews";
 import { hostedSiteReader } from "@/lib/hosted-site-reader";
+import { enterApp } from "@/lib/workspace-gate";
 import { internalSites } from "./internal-sites";
 import { hostGate } from "@reslope/contracts/hosted-sites";
 import { config, limits } from "@/lib/config";
@@ -78,7 +79,7 @@ export function listenBun(hostname: string, port: number, basePath: string, fron
         const early = hostGate(sites, request.headers.get("host") ?? "", url.pathname + url.search, request.method);
         if (early) return Promise.resolve(early);
       }
-      const response = dispatch(request, handle);
+      const response = dispatch(request, sites ? visitor => enterApp(sites, visitor, handle) : handle);
       pending.add(response);
       return response.finally(() => pending.delete(response));
     },

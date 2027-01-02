@@ -7,6 +7,7 @@ import type { Row } from "./metadata-model";
 import { listedSharingSql } from "./sharing/listing";
 import { collaboratorSql, sharingJoin, teamReadableSql, publicDiscoverySql, viewerEditSql } from "./sharing-sql";
 import { listPinnedSlugs } from "./user-pins";
+import { workspaceSql } from "./workspace-host";
 
 const live = `s.current_version_id IS NOT NULL AND s.deleted_at IS NULL AND
   EXISTS (SELECT 1 FROM tenants t WHERE t.disabled_at IS NULL AND t.id=s.tenant_id)`;
@@ -37,7 +38,7 @@ const views = `(SELECT COUNT(*) FROM site_views WHERE site_id=s.id) + (SELECT CO
 export async function sidebar(user: string, plan: Plan, matched: number, owned: number, readable: boolean, relationships: boolean) {
   if (!plan.feed) {
     const [row] = await rbacQuery(`SELECT COUNT(*) AS n, SUM(${flag("s.owner_id=$1")}) AS mine FROM sites s
-      WHERE ${live} AND ${member}${discoveryStatusSql(owner, plan.history)}`, [user], "directory.scopes");
+      WHERE ${live}${workspaceSql()} AND ${member}${discoveryStatusSql(owner, plan.history)}`, [user], "directory.scopes");
     matched = Number(row.n);
     owned = Number(row.mine ?? 0);
   }
@@ -47,7 +48,7 @@ export async function sidebar(user: string, plan: Plan, matched: number, owned: 
     ${relationships ? flag(collaborator()) + " AS is_shared," : ""}
     ${readable ? "COUNT(*) OVER ()" : "NULL"} AS readable_pins
     FROM sites s JOIN user_site_pins pins ON pins.site_id=s.id ${authors}
-    WHERE pins.user_id=$1 AND ${live} AND ${accessiblePin} ORDER BY pins.pinned_at DESC,s.slug LIMIT 12`, [user], "directory.pins");
+    WHERE pins.user_id=$1 AND ${live}${workspaceSql()} AND ${accessiblePin} ORDER BY pins.pinned_at DESC,s.slug LIMIT 12`, [user], "directory.pins");
   const count = readable ? Number(pins[0]?.readable_pins ?? 0) : slugs.length;
   return { pins, pinnedSlugs: readable ? undefined : slugs, scopeCounts: { all: matched, owned, shared: matched - owned, pinned: count } };
 }
@@ -101,7 +102,7 @@ export async function catalogRows(user: string | null, plan: Plan, snapshots: bo
   const { scope, q, kind, pageSize } = query;
   const policy = listedSharingSql(clockSql(), true);
   const base = `FROM sites s ${sharingJoin} LEFT JOIN folder_assignments f ON f.user_id=$1 AND f.site_id=s.id${query.entries && scope === "public" ? " AND FALSE" : ""}
-    WHERE ${live} AND (${scopes[scope]})${discoveryStatusSql(owner, plan.status)}`;
+    WHERE ${live}${workspaceSql()} AND (${scopes[scope]})${discoveryStatusSql(owner, plan.status)}`;
   const [inventory] = scope === "owned" && searching
     ? await rbacQuery("SELECT COUNT(*) AS n " + base, [user], "directory.owned") : [];
   const restriction = sharing === "all" ? "" : " AND " + (sharing === "private" ? "NOT " : "") + policy.shared;

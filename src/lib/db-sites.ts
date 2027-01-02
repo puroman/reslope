@@ -8,6 +8,7 @@ import type { ListingPageParams } from "@/lib/listing-page";
 import { moveRevision } from "@/lib/sharing/main";
 import { collaboratorSql, publicDiscoverySql } from "@/lib/sharing-sql";
 import type { AuditEntry, NewAdminLogEntry, Site, SiteSummary, Version } from "@/lib/types";
+import { workspaceSql } from "@/lib/workspace-host";
 
 // Who sees a site in a list: `s` is the site, $1 the person and $2 the browser.
 const listed = `s.deleted_at IS NULL AND s.current_version_id IS NOT NULL
@@ -31,8 +32,9 @@ export function getSite(id: string): Promise<Site | null> {
   return first(toSite, "SELECT * FROM sites WHERE id=$1", id);
 }
 
+/** On the address of a workspace, an artifact of another one does not exist. */
 export function getSiteBySlug(slug: string): Promise<Site | null> {
-  return first(toSite, "SELECT * FROM sites WHERE slug=$1", slug);
+  return first(toSite, "SELECT * FROM sites WHERE slug=$1" + workspaceSql("tenant_id"), slug);
 }
 
 export function getVersion(id: string): Promise<Version | null> {

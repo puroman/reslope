@@ -42,6 +42,10 @@ export interface SiteOperation {
   limit?: GrantLimit;
   /** It can take something away from visitors or keep it from coming back. */
   destructive?: boolean;
+  /** Exists on Reslope Cloud alone, which RESLOPE_CLOUD=on turns on. */
+  cloud?: boolean;
+  /** On Reslope Cloud, an administrator of a workspace may do it too, for that workspace alone. */
+  workspace?: boolean;
   /** Works without RESLOPE_SITES too. */
   always?: boolean;
   /** The field that the CLI fills from a file or a folder, and the one that it writes to a private file. */
@@ -110,6 +114,13 @@ const jsonPath = z.string().trim().min(1).max(300);
 const every = z.string().regex(/^[1-9][0-9]{0,3}(m|h|d)$/).describe("How often to import by itself, such as 15m, 6h or 1d. Without it only import_run does.");
 const plugin = text(40).describe("The name of the plugin.");
 const drafts = ["sites:write", "sites:publish", "sites:preview", "sites:review"] as const;
+
+const workspace = text(200).describe("The workspace, by its ID or by the name in its address.");
+/** What one workspace may use. */
+export const CLOUD_QUOTAS = { sites: 10, domains: 10, mediaBytes: 5 * 1024 ** 3, trafficBytes: 100 * 1024 ** 3 } as const;
+export type CloudQuota = keyof typeof CLOUD_QUOTAS;
+const quotas = z.strictObject(Object.fromEntries(Object.keys(CLOUD_QUOTAS).map(name => [name, z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().optional()])))
+  .describe("Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one.");
 
 const limits = z.strictObject(Object.fromEntries(Object.entries(GRANT_LIMITS).map(([name, { most }]) => [name, z.number().int().min(0).max(most).optional()])));
 const grant = {
@@ -180,17 +191,17 @@ export const siteOperations = define(
     input: z.strictObject({ domain, includeSubdomains: z.boolean().default(false).describe("Every name below the domain can be used too."),
       workspace: id.optional().describe("The ID of the only workspace that may use it."), trustLocal: z.boolean().default(false).describe("Trust it without DNS, for an internal network. Needs the option trustLocal."),
       autoRestore: z.boolean().default(false).describe("Trust it again by itself when a failed DNS check succeeds later."), acknowledgeSameSite }),
-    scopes: ["domains:admin"], person: "admin", limit: "domainsPerDay" },
+    scopes: ["domains:admin"], person: "admin", workspace: true, limit: "domainsPerDay" },
   { name: "domain_list", method: "GET", path: "/api/v1/admin/domains", cli: "admin domains list",
-    summary: "List the domains of the pool with their DNS record, their state and their host names.", input: z.strictObject({}), scopes: ["domains:admin"], person: "admin" },
+    summary: "List the domains of the pool with their DNS record, their state and their host names.", input: z.strictObject({}), scopes: ["domains:admin"], person: "admin", workspace: true },
   { name: "domain_verify", method: "POST", path: "/api/v1/admin/domains/{domain}/verify", cli: "admin domains verify",
-    summary: "Look the DNS record up now and trust the domain if it is there.", input: z.strictObject({ domain }), scopes: ["domains:admin"], person: "admin" },
+    summary: "Look the DNS record up now and trust the domain if it is there.", input: z.strictObject({ domain }), scopes: ["domains:admin"], person: "admin", workspace: true },
   { name: "domain_suspend", method: "POST", path: "/api/v1/admin/domains/{domain}/suspend", cli: "admin domains suspend",
     summary: "Stop trusting a domain at once. Each of its host names goes offline.", input: z.strictObject({ domain, reason }), scopes: ["domains:admin"], person: "admin", destructive: true },
   { name: "domain_restore", method: "POST", path: "/api/v1/admin/domains/{domain}/restore", cli: "admin domains restore",
     summary: "Trust a suspended domain again after a successful DNS check. Its host names return to their earlier state.", input: z.strictObject({ domain }), scopes: ["domains:admin"], person: "admin" },
   { name: "domain_remove", method: "DELETE", path: "/api/v1/admin/domains/{domain}", cli: "admin domains remove",
-    summary: "Remove a domain from the pool. Each of its host names goes offline and is unbound.", input: z.strictObject({ domain }), scopes: ["domains:admin"], person: "admin", destructive: true },
+    summary: "Remove a domain from the pool. Each of its host names goes offline and is unbound.", input: z.strictObject({ domain }), scopes: ["domains:admin"], person: "admin", workspace: true, destructive: true },
   { name: "hostname_unlock", method: "POST", path: "/api/v1/admin/domains/hostnames/{hostname}/unlock-reuse", cli: "admin domains unlock-reuse",
     summary: "Let a host name that served another artifact be bound to this one, once, within 24 hours.",
     input: z.strictObject({ hostname, artifact: slug, reason }), scopes: ["domains:admin"], option: "unlockHostnameReuse", person: "admin", destructive: true },
@@ -198,6 +209,42 @@ export const siteOperations = define(
     summary: "Show the certificate that this server presents for a host name, before or after its DNS moves.", input: z.strictObject({ hostname }), scopes: ["domains:admin"], person: "admin" },
   { name: "certificate_issue", method: "POST", path: "/api/v1/admin/certificates/{hostname}", cli: "admin domains issue-certificate",
     summary: "Ask the web server in front for the certificate of a bound host name now, before its first visitor.", input: z.strictObject({ hostname }), scopes: ["domains:admin"], person: "admin" },
+  { name: "workspace_list", method: "GET", path: "/api/v1/admin/workspaces", cli: "admin workspaces list",
+    summary: "List the workspaces of Reslope Cloud with their address, their use and their quotas.", input: z.strictObject({ limit, cursor }), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "workspace_get", method: "GET", path: "/api/v1/admin/workspaces/{workspace}", cli: "admin workspaces show",
+    summary: "Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas.", input: z.strictObject({ workspace }), scopes: ["tenants:admin", "domains:admin"], person: "admin", workspace: true, cloud: true },
+  { name: "workspace_create", method: "POST", path: "/api/v1/admin/workspaces", cli: "admin workspaces create",
+    summary: "Make a workspace on Reslope Cloud with its own address and its first administrator.",
+    input: z.strictObject({ name: text(100), slug: text(63).describe("The name in its address, such as acme. It never changes."), administrator: text(320).describe("The verified email address or the ID of an active account."), quotas: quotas.default({}) }),
+    scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "workspace_update", method: "PATCH", path: "/api/v1/admin/workspaces/{workspace}", cli: "admin workspaces update",
+    summary: "Rename a workspace of Reslope Cloud or change its quotas.", input: z.strictObject({ workspace, name: text(100).optional(), quotas: quotas.optional() }), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "workspace_suspend", method: "POST", path: "/api/v1/admin/workspaces/{workspace}/suspend", cli: "admin workspaces suspend",
+    summary: "Close a workspace at once. Its app, its artifacts and all its sites stop from the next request.", input: z.strictObject({ workspace, reason }), scopes: ["tenants:admin"], person: "admin", destructive: true, cloud: true },
+  { name: "workspace_restore", method: "POST", path: "/api/v1/admin/workspaces/{workspace}/restore", cli: "admin workspaces restore",
+    summary: "Open a suspended workspace again. Its sites serve what they served before.", input: z.strictObject({ workspace }), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "site_suspend", method: "POST", path: "/api/v1/admin/sites/{slug}/suspend", cli: "admin workspaces suspend-site",
+    summary: "Take one artifact of any workspace down at once, with each of its host names and shares.", input: z.strictObject({ slug, reason }), scopes: ["tenants:admin"], person: "admin", destructive: true, cloud: true },
+  { name: "site_restore", method: "POST", path: "/api/v1/admin/sites/{slug}/restore", cli: "admin workspaces restore-site",
+    summary: "Put an artifact back that was taken down.", input: z.strictObject({ slug }), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "cloud_policy_get", method: "GET", path: "/api/v1/admin/cloud-policy", cli: "admin workspaces policy show",
+    summary: "Show the quotas that every workspace starts with, and whether new sites wait for a review.", input: z.strictObject({}), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "cloud_policy_set", method: "PUT", path: "/api/v1/admin/cloud-policy", cli: "admin workspaces policy set",
+    summary: "Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review.",
+    input: z.strictObject({ quotas: quotas.optional(), reviewNewSites: z.boolean().optional().describe("The first version of each site needs an approval by an administrator of this server.") }), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "new_site_list", method: "GET", path: "/api/v1/admin/site-reviews", cli: "admin workspaces new-sites",
+    summary: "List the new sites that wait for the review of this server. Answer with review_decide.", input: z.strictObject({ limit, cursor }), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "report_contact", method: "GET", path: "/api/v1/abuse-reports", cli: "reports contact",
+    summary: "Show where anybody can report abuse of a site on this server.", input: z.strictObject({}), scopes: [], person: "open", cloud: true },
+  { name: "report_create", method: "POST", path: "/api/v1/abuse-reports", cli: "reports create",
+    summary: "Report phishing, malware or other abuse of a site on this server. Nobody needs an account for it.",
+    input: z.strictObject({ address: z.string().trim().max(2000).regex(/^https?:\/\//, "starts with https://").describe("The address of the page."), reason: text(4000).describe("What is wrong with it."),
+      contact: text(320).optional().describe("An email address for questions. Only the administrators see it.") }), scopes: [], person: "open", cloud: true },
+  { name: "report_list", method: "GET", path: "/api/v1/admin/abuse-reports", cli: "reports list",
+    summary: "List the reports of abuse, the open ones first.", input: z.strictObject({ state: z.enum(["open", "closed"]).optional(), limit, cursor }), scopes: ["tenants:admin"], person: "admin", cloud: true },
+  { name: "report_close", method: "POST", path: "/api/v1/admin/abuse-reports/{report}/close", cli: "reports close",
+    summary: "Close a report of abuse with what was decided. Suspend the site or its workspace with site_suspend or workspace_suspend.",
+    input: z.strictObject({ report: id.describe("The ID of the report."), decision: reason.describe("What you found and did.") }), scopes: ["tenants:admin"], person: "admin", cloud: true },
   { name: "plugin_list", method: "GET", path: "/api/v1/admin/sites-plugins", cli: "admin plugins list",
     summary: "List the plugins of this server with what each may do and which sites use it.", input: z.strictObject({}), scopes: ["plugins:admin"], person: "admin" },
   { name: "plugin_get", method: "GET", path: "/api/v1/admin/sites-plugins/{plugin}", cli: "admin plugins show",
@@ -331,12 +378,12 @@ export const siteOperations = define(
   { name: "review_withdraw", method: "DELETE", path: "/api/v1/artifacts/{slug}/site-reviews/requests", cli: "sites reviews withdraw",
     summary: "Take back a request for approval that nobody has answered.", input: z.strictObject({ slug, ...subject }), scopes: ["sites:write"], person: "member" },
   { name: "review_list", method: "GET", path: "/api/v1/artifacts/{slug}/site-reviews", cli: "sites reviews list",
-    summary: "List what waits for an approval, and what was approved or rejected.", input: z.strictObject({ slug, state: z.enum(["waiting", "approved", "rejected", "cancelled"]).optional(), limit, cursor }), scopes: drafts, person: "member", managed: true },
+    summary: "List what waits for an approval, and what was approved or rejected.", input: z.strictObject({ slug, state: z.enum(["waiting", "approved", "rejected", "cancelled"]).optional(), limit, cursor }), scopes: [...drafts, "tenants:admin"], person: "member", managed: true },
   { name: "review_compare", method: "GET", path: "/api/v1/artifacts/{slug}/site-reviews/compare", cli: "sites reviews compare",
-    summary: "Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now.", input: z.strictObject({ slug, ...subject }), scopes: drafts, person: "member", managed: true },
+    summary: "Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now.", input: z.strictObject({ slug, ...subject }), scopes: [...drafts, "tenants:admin"], person: "member", managed: true },
   { name: "review_decide", method: "POST", path: "/api/v1/artifacts/{slug}/site-reviews", cli: "sites reviews decide",
     summary: "Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review.",
-    input: z.strictObject({ slug, ...subject, decision: z.enum(["approve", "reject"]), note: note.describe("The answer to the author.") }), scopes: ["sites:review"], person: "manager" },
+    input: z.strictObject({ slug, ...subject, decision: z.enum(["approve", "reject"]), note: note.describe("The answer to the author.") }), scopes: ["sites:review", "tenants:admin"], person: "manager" },
   { name: "comment_create", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/comments", cli: "sites comments create",
     summary: "Comment on a record, on one of its fields or on words in it, or answer a comment.",
     input: z.strictObject({ slug, collection, record: recordId, body: z.string().trim().min(1).max(10_000), field: text(64).optional().describe("The field that it is about."), quote: text(1000).optional().describe("The words in that field that it is about."),

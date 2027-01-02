@@ -1,9 +1,11 @@
 // What a visitor of a host name may get. Every request asks again, so a change counts from the next one. Nothing here knows drafts.
-import { sameSite, type HostState, type RecordAnswer, type RecordQuery, type SiteManifest } from "@reslope/contracts/hosted-sites";
-import { sameSitePolicy } from "@/lib/application/hosted-sites/same-site";
+import { workspaceName, type HostState, type RecordAnswer, type RecordQuery, type SiteManifest } from "@reslope/contracts/hosted-sites";
+import { CLOUD_QUOTAS } from "@reslope/contracts/site-operations";
+import { sameSitePolicy, sharesApp } from "@/lib/application/hosted-sites/same-site";
 import { config } from "./config";
 import { rbacQuery } from "./db";
 import { hostStateSql, whyOffline } from "./hosted-sites/hosts";
+import { addTraffic, openTenant, overTraffic } from "./hosted-sites/tenants";
 import type { Row } from "./metadata-model";
 import type { Value } from "./rbac-store";
 import { runDue } from "./site-records";
@@ -11,13 +13,26 @@ import { publicPlugins } from "./site-plugins";
 import { readFile, readObject, readRecords, type SiteFile } from "./site-reading";
 import { versionManifest } from "./site-rules";
 
-const sameSiteServed = async (host: string, now: number) => !sameSite(host, config.hostedSites!.app) || (await sameSitePolicy(rbacQuery, now)).serves;
+const sameSiteServed = async (host: string, now: number) => !sharesApp(host) || (await sameSitePolicy(rbacQuery, now)).serves;
 const id = (value: unknown) => value as Value;
 const find = async (host: string): Promise<Row | undefined> => (await rbacQuery(`${hostStateSql} WHERE b.host=$1`, [host]))[0];
 
 /** Answers of the last seconds, because a web server asks for each new connection. A removed host name keeps its certificate that long. */
 const asked = new Map<string, { until: number; allowed: boolean }>();
-export function __resetCertificatesForTests() { asked.clear(); }
+export function __resetCertificatesForTests() { asked.clear(); limited.clear(); }
+
+const limited = new Map<string, { until: number; over: boolean }>();
+/** Looked up every few seconds, because it only moves with what the web processes report. */
+async function overLimit(tenant: string, now: number) {
+  if (!config.cloud) return false;
+  const known = limited.get(tenant);
+  if (known && known.until > now) return known.over;
+  const over = await overTraffic(rbacQuery, tenant, CLOUD_QUOTAS, now);
+  if (limited.size > 5000) limited.clear();
+  limited.set(tenant, { over, until: now + 5000 });
+  return over;
+}
+const nextMonth = (now: number) => { const date = new Date(now); return Math.ceil((Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1) - now) / 1000); };
 
 export const hostedSiteReader = {
   async allowCertificate(host: string, now = Date.now()) {
@@ -47,7 +62,18 @@ export const hostedSiteReader = {
     const [main] = await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND canonical=1 AND state='on'", [id(row.site_id)]);
     const canonical = main ? String(main.host) : null, staging = Number(row.staging) === 1;
     if (canonical && canonical !== host && !staging) return { kind: "redirect", to: canonical };
+    if (await overLimit(String(row.tenant_id), now)) return { kind: "limited", seconds: nextMonth(now) };
     return { kind: "site", site: String(row.site_id), version: String(row.official_version_id), generation: `${row.official_revision}.${row.generation}`, host, canonical, staging, clear: Number(row.clear_until ?? 0) > now };
+  },
+
+  /** The workspace whose app a host name of Reslope Cloud is. */
+  async workspace(host: string) {
+    const name = workspaceName(config.hostedSites!, host);
+    return name ? openTenant(rbacQuery, name) : null;
+  },
+  /** What the web process sent to visitors since it last said so: requests and bytes for each host name. */
+  async count(traffic: Record<string, [requests: number, bytes: number]>, now = Date.now()) {
+    if (config.cloud) for (const [host, [requests, bytes]] of Object.entries(traffic)) await addTraffic(rbacQuery, host, requests, bytes, now);
   },
 
   async manifest(host: string, version: string): Promise<SiteManifest | null> {

@@ -1,7 +1,7 @@
 import type { PublicInstance } from "@reslope/contracts/instance";
 import { iconCache } from "./instance-icons";
-import { siteHandler } from "./hosted-sites";
-import { hostGate, siteConfig } from "@reslope/contracts/hosted-sites";
+import { recent, siteHandler } from "./hosted-sites";
+import { classifyHost, hostGate, hostname as hostnameOf, siteConfig } from "@reslope/contracts/hosted-sites";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import type { IncomingHttpHeaders } from "node:http";
 import { readFileSync } from "node:fs";
@@ -48,6 +48,8 @@ type WebOptions = {
   fetch?: typeof fetch;
   basePath?: string;
   publicUrl?: string;
+  /** The address of a workspace on Reslope Cloud that this handler is for. */
+  workspace?: string;
 };
 
 function requestCookies(request: Pick<Request, "headers">) {
@@ -109,15 +111,29 @@ export function createWebHandler({
   fetch: apiFetch,
   basePath = process.env.RESLOPE_BASE_PATH ?? "",
   publicUrl = process.env.RESLOPE_PUBLIC_URL,
+  workspace,
 }: WebOptions = {}) {
   const sites = siteConfig(process.env);
   const serveSite = sites && siteHandler(sites, process.env.RESLOPE_INTERNAL_TOKEN ?? "",
     process.env.RESLOPE_INTERNAL_URL || "http://api:4302");
+  const ownOptions = { apiBaseUrl, fetch: apiFetch, basePath };
+  /** One handler for each workspace, made when somebody first comes. Each has its own public address. */
+  const workspaces = recent<ReturnType<typeof createWebHandler>>(500);
+  async function atWorkspace(host: string, request: WebRequest): Promise<Response> {
+    const refused = (status: number, text: string) => new Response(request.method === "HEAD" ? null : text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+    let found;
+    try { found = await serveSite!.workspace(host, request.signal); } catch { return refused(503, "Try again in a moment."); }
+    if (!found) return refused(404, "There is no workspace at this address.");
+    if (!found.open) return refused(403, "This workspace is suspended.");
+    let serve = workspaces.get(host);
+    if (!serve) workspaces.set(host, serve = createWebHandler({ ...ownOptions, publicUrl: `https://${host}${basePath}`, workspace: host }), 1);
+    return serve(request);
+  }
   if (sites) {
     const send = apiFetch ?? fetch;
     apiFetch = (input, options) => {
       const headers = new Headers(options?.headers ?? (input instanceof Request ? input.headers : undefined));
-      headers.set("Host", sites.app);
+      headers.set("Host", workspace ?? sites.app);
       return send(input, { ...options, headers, redirect: "manual" });
     };
   }
@@ -157,9 +173,10 @@ export function createWebHandler({
   const handler = createStaticHandler(routes(createPageLoader({ readLaunch, apiClient, basePath, publicBase, requestLocale })), { basename });
 
   return async function serve(request: WebRequest) {
-    if (sites) {
+    if (sites && !workspace) {
       const early = hostGate(sites, request.headers.host ?? "", request.url, request.method);
       if (early) return early.status === 404 && serveSite ? serveSite(request) : early;
+      if (classifyHost(sites, request.headers.host ?? "") === "workspace") return atWorkspace(hostnameOf(request.headers.host ?? "")!, request);
     }
     const head = request.method === "HEAD";
     const responseHeaders = new Headers(defaultHeaders);

@@ -8,6 +8,7 @@ import { versionManifest } from "@/lib/site-rules";
 import { getStorage } from "@/lib/storage";
 import type { Site } from "@/lib/types";
 import { lockSuffix, openArtifact } from "./artifact";
+import { decideNew, openForReview } from "./cloud";
 import { handle, type Context } from "./context";
 import { byOf } from "./records";
 
@@ -64,14 +65,15 @@ export const reviewHandlers = {
     },
   }),
   review_list: handle("review_list", {
-    async run({ q, caller }, { slug, state, limit, cursor }) {
-      const { items, nextCursor } = await listReviews(q, (await openArtifact({ q, caller }, slug, "drafts")).id, { state, limit, cursor });
+    async run(context, { slug, state, limit, cursor }) {
+      const { q } = context;
+      const { items, nextCursor } = await listReviews(q, (await openForReview(context, slug, "drafts")).site.id, { state, limit, cursor });
       return { reviews: items.map(({ review, collection, record }) => ({ ...shown(review), ...(collection && { collection, record }) })), nextCursor };
     },
   }),
   review_compare: handle("review_compare", {
-    async run({ q, caller }, { slug, ...input }) {
-      const site = await openArtifact({ q, caller }, slug, "drafts"), { item, revision } = await subjectOf(q, site, input);
+    async run(context, { slug, ...input }) {
+      const { q } = context, { site } = await openForReview(context, slug, "drafts"), { item, revision } = await subjectOf(q, site, input);
       if (!item || !revision) return compareVersions(site.id, site.officialVersionId ?? null, input.version!);
       const live = item.publishedId ? await revisionOf(q, item, item.publishedId) : null;
       return { live: live && { id: live.id, number: live.number, data: live.data }, proposed: { id: revision.id, number: revision.number, data: revision.data }, changed: compareFields(live?.data ?? null, revision.data) };
@@ -79,14 +81,15 @@ export const reviewHandlers = {
   }),
   review_decide: handle("review_decide", {
     async run(context, { slug, decision, note, ...input }) {
-      const { q, caller, now, record, notify } = context, site = await openArtifact(context, slug, "owner", { lock: true }), { name, label, target, item, revision } = await subjectOf(q, site, input, lockSuffix(true));
+      const { q, caller, now, record, notify } = context, { site, server } = await openForReview(context, slug, "owner", true), { name, label, target, item, revision } = await subjectOf(q, site, input, lockSuffix(true));
       // The management credential is the owner. A token can only answer for the work of somebody else.
       if (decision === "approve" && caller!.kind !== "manager") {
         const other = await wroteOther(q, site.id, name, caller!.credentialId);
-        if (!other) throw forbidden(other === null ? "author_unknown" : "own_work", other === null ? "Nobody knows which credential wrote this, so the owner has to approve it with the management credential." : "This token wrote it, so another one has to approve it.");
+        if (other === false || (other === null && !server)) throw forbidden(other === null ? "author_unknown" : "own_work", other === null ? "Nobody knows which credential wrote this, so the owner has to approve it with the management credential." : "This token wrote it, so another one has to approve it.");
       }
       const review = await decideReview(q, site.id, name, decision === "approve" ? "approved" : "rejected", note ?? null, byOf(context), now);
       if (decision === "reject" && item?.state === "review" && item.workingId === revision!.id) await setRecordState(q, item, "draft");
+      if (server && name.startsWith("version:")) await decideNew(q, site.id, name.slice(8), decision === "approve");
       await record({ site, target, after: { [name.split(":")[0]]: name.split(":")[1], state: review.state } });
       await notify(site.ownerId, `${label} was ${review.state}${note ? `: ${note}` : ""}.`, site.id);
       return { review: shown(review) };

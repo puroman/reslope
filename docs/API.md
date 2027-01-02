@@ -353,6 +353,21 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `POST /api/v1/admin/domains/hostnames/<hostname>/unlock-reuse` | Let a host name that served another artifact be bound to this one, once, within 24 hours. | `domains:admin` with `unlockHostnameReuse`, server administrator |
 | `GET /api/v1/admin/certificates/<hostname>` | Show the certificate that this server presents for a host name, before or after its DNS moves. | `domains:admin`, server administrator |
 | `POST /api/v1/admin/certificates/<hostname>` | Ask the web server in front for the certificate of a bound host name now, before its first visitor. | `domains:admin`, server administrator |
+| `GET /api/v1/admin/workspaces` | List the workspaces of Reslope Cloud with their address, their use and their quotas. | `tenants:admin`, server administrator |
+| `GET /api/v1/admin/workspaces/<workspace>` | Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas. | `tenants:admin`, `domains:admin`, server administrator |
+| `POST /api/v1/admin/workspaces` | Make a workspace on Reslope Cloud with its own address and its first administrator. | `tenants:admin`, server administrator |
+| `PATCH /api/v1/admin/workspaces/<workspace>` | Rename a workspace of Reslope Cloud or change its quotas. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/workspaces/<workspace>/suspend` | Close a workspace at once. Its app, its artifacts and all its sites stop from the next request. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/workspaces/<workspace>/restore` | Open a suspended workspace again. Its sites serve what they served before. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/sites/<slug>/suspend` | Take one artifact of any workspace down at once, with each of its host names and shares. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/sites/<slug>/restore` | Put an artifact back that was taken down. | `tenants:admin`, server administrator |
+| `GET /api/v1/admin/cloud-policy` | Show the quotas that every workspace starts with, and whether new sites wait for a review. | `tenants:admin`, server administrator |
+| `PUT /api/v1/admin/cloud-policy` | Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review. | `tenants:admin`, server administrator |
+| `GET /api/v1/admin/site-reviews` | List the new sites that wait for the review of this server. Answer with review_decide. | `tenants:admin`, server administrator |
+| `GET /api/v1/abuse-reports` | Show where anybody can report abuse of a site on this server. | no account |
+| `POST /api/v1/abuse-reports` | Report phishing, malware or other abuse of a site on this server. Nobody needs an account for it. | no account |
+| `GET /api/v1/admin/abuse-reports` | List the reports of abuse, the open ones first. | `tenants:admin`, server administrator |
+| `POST /api/v1/admin/abuse-reports/<report>/close` | Close a report of abuse with what was decided. Suspend the site or its workspace with site_suspend or workspace_suspend. | `tenants:admin`, server administrator |
 | `GET /api/v1/admin/sites-plugins` | List the plugins of this server with what each may do and which sites use it. | `plugins:admin`, server administrator |
 | `GET /api/v1/admin/sites-plugins/<plugin>` | Show one plugin with its settings and its code. | `plugins:admin`, server administrator |
 | `POST /api/v1/admin/sites-plugins` | Install a plugin or a new version of it from one JavaScript file. It does nothing until it is enabled. A new version that asks for more is switched off again. | `plugins:admin`, server administrator |
@@ -402,9 +417,9 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `POST /api/v1/artifacts/<slug>/site/content` | Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none. | `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site-reviews/requests` | Ask for the approval of one exact version, or of one exact revision of a record. | `sites:write`, the owner in person |
 | `DELETE /api/v1/artifacts/<slug>/site-reviews/requests` | Take back a request for approval that nobody has answered. | `sites:write`, the owner in person |
-| `GET /api/v1/artifacts/<slug>/site-reviews` | List what waits for an approval, and what was approved or rejected. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, management credential |
-| `GET /api/v1/artifacts/<slug>/site-reviews/compare` | Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, management credential |
-| `POST /api/v1/artifacts/<slug>/site-reviews` | Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review. | `sites:review`, management credential |
+| `GET /api/v1/artifacts/<slug>/site-reviews` | List what waits for an approval, and what was approved or rejected. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, `tenants:admin`, management credential |
+| `GET /api/v1/artifacts/<slug>/site-reviews/compare` | Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, `tenants:admin`, management credential |
+| `POST /api/v1/artifacts/<slug>/site-reviews` | Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review. | `sites:review`, `tenants:admin`, management credential |
 | `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/comments` | Comment on a record, on one of its fields or on words in it, or answer a comment. | `sites:write`, `sites:publish`, `sites:review`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/site/comments` | List the comments on the records of a site, each with its answers. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
 | `PATCH /api/v1/artifacts/<slug>/site/comments/<comment>` | Close a comment, and name the revision that settled it. Or open it again. | `sites:write`, `sites:publish`, `sites:review`, the owner in person |

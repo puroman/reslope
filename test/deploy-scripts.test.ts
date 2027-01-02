@@ -203,9 +203,14 @@ describe("sites", () => {
     const made = read("deploy/generated/Caddyfile");
     for (const text of ["*.shares.test, shares.test {", "*.preview.test {", "a.site.test, b.site.test {", "dns cloudflare {env.RESLOPE_DNS_API_TOKEN}"]) expect(made).toContain(text);
     expect(made).not.toContain("dns-secret");
+
+    env(on + "RESLOPE_WITH_CADDY=on\nRESLOPE_CLOUD=on\nRESLOPE_CLOUD_DOMAIN=cloud.test\nRESLOPE_SITES_DEFAULT_DOMAIN=pages.test\nRESLOPE_DNS_PROVIDER=cloudflare\nRESLOPE_DNS_API_TOKEN=dns-secret\n");
+    expect(run("scripts/deploy/compose.sh up -d").status).toBe(0);
+    for (const text of ["*.cloud.test {", "*.pages.test {"]) expect(read("deploy/generated/Caddyfile")).toContain(text);
+    expect(read("deploy/generated/Gatewayfile")).toContain("@workspaces host *.cloud.test");
   });
 
-  it.each(["RESLOPE_PUBLIC_SHARE_DOMAIN=shares.test", "RESLOPE_SITES_PREISSUE=a.test {", "RESLOPE_REDIRECT_HOSTS=https://old.test", "RESLOPE_SITES_TLS=off", "RESLOPE_SITES_ASK_TOKEN=a b", "RESLOPE_SITES_ASK_TOKEN=one"])("are refused with %s", line => {
+  it.each(["RESLOPE_PUBLIC_SHARE_DOMAIN=shares.test", "RESLOPE_CLOUD=on", "RESLOPE_SITES_PREISSUE=a.test {", "RESLOPE_REDIRECT_HOSTS=https://old.test", "RESLOPE_SITES_TLS=off", "RESLOPE_SITES_ASK_TOKEN=a b", "RESLOPE_SITES_ASK_TOKEN=one"])("are refused with %s", line => {
     env(on + line + "\n");
     expect(run("scripts/deploy/doctor.sh").status).toBe(1);
     expect(run("scripts/deploy/compose.sh down").status).toBe(0);

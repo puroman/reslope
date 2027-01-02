@@ -2,6 +2,7 @@ import { instanceLook } from "@reslope/contracts/instance-look";
 import tokens from "./server-tokens.generated.json" with { type: "json" };
 import { siteConfig } from "@reslope/contracts/hosted-sites";
 import path from "node:path";
+import { workspaceHost } from "./workspace-host";
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { DEFAULT_RETRIEVAL_BUDGETS } from "@reslope/contracts/retrieval";
 import { DEFAULT_INLINE_BODY_MAX_BYTES, DEFAULT_UPLOAD_LIMITS } from "@reslope/contracts/upload-contract";
@@ -216,7 +217,12 @@ export const config = {
   get convertTimeoutMs() { return positive("CONVERT_TIMEOUT_MS", 60000); },
   get convertConcurrency() { return positive("CONVERT_CONCURRENCY", 2); },
   get basePath() { return text("BASE_PATH"); },
-  get publicUrl() { return url("PUBLIC_URL"); },
+  /** The address of the app for this request. On Reslope Cloud each workspace has its own. */
+  get publicUrl(): string { const workspace = workspaceHost(); return workspace ? workspace.origin + this.basePath : this.mainUrl; },
+  get mainUrl() { return url("PUBLIC_URL"); },
+  get abuseContact() { return text("ABUSE_CONTACT"); },
+  /** A service with the protocol of Google Safe Browsing, for the host names of sites on Reslope Cloud. */
+  get reputation() { return { url: text("REPUTATION_URL"), key: text("REPUTATION_KEY") }; },
   get apiBaseUrl() { return url("API_BASE_URL"); },
   get indexingEnabled() { return lower("INDEXING") !== "off"; },
   get hsts() { return lower("HSTS") === "off" ? null : text("HSTS") || "max-age=31536000"; },

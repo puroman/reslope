@@ -923,6 +923,574 @@
   ]
  },
  {
+  "name": "workspace_list",
+  "summary": "List the workspaces of Reslope Cloud with their address, their use and their quotas.",
+  "method": "GET",
+  "path": "/api/v1/admin/workspaces",
+  "cli": "admin workspaces list",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "workspace_get",
+  "summary": "Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas.",
+  "method": "GET",
+  "path": "/api/v1/admin/workspaces/{workspace}",
+  "cli": "admin workspaces show",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin",
+   "domains:admin"
+  ],
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   }
+  },
+  "required": [
+   "workspace"
+  ]
+ },
+ {
+  "name": "workspace_create",
+  "summary": "Make a workspace on Reslope Cloud with its own address and its first administrator.",
+  "method": "POST",
+  "path": "/api/v1/admin/workspaces",
+  "cli": "admin workspaces create",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100
+   },
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 63,
+    "description": "The name in its address, such as acme. It never changes."
+   },
+   "administrator": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 320,
+    "description": "The verified email address or the ID of an active account."
+   },
+   "quotas": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "sites": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "domains": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mediaBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "trafficBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "description": "Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+   }
+  },
+  "required": [
+   "name",
+   "slug",
+   "administrator"
+  ]
+ },
+ {
+  "name": "workspace_update",
+  "summary": "Rename a workspace of Reslope Cloud or change its quotas.",
+  "method": "PATCH",
+  "path": "/api/v1/admin/workspaces/{workspace}",
+  "cli": "admin workspaces update",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   },
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100
+   },
+   "quotas": {
+    "type": "object",
+    "properties": {
+     "sites": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "domains": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mediaBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "trafficBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "description": "Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+   }
+  },
+  "required": [
+   "workspace"
+  ]
+ },
+ {
+  "name": "workspace_suspend",
+  "summary": "Close a workspace at once. Its app, its artifacts and all its sites stop from the next request.",
+  "method": "POST",
+  "path": "/api/v1/admin/workspaces/{workspace}/suspend",
+  "cli": "admin workspaces suspend",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "workspace",
+   "reason"
+  ]
+ },
+ {
+  "name": "workspace_restore",
+  "summary": "Open a suspended workspace again. Its sites serve what they served before.",
+  "method": "POST",
+  "path": "/api/v1/admin/workspaces/{workspace}/restore",
+  "cli": "admin workspaces restore",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   }
+  },
+  "required": [
+   "workspace"
+  ]
+ },
+ {
+  "name": "site_suspend",
+  "summary": "Take one artifact of any workspace down at once, with each of its host names and shares.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites/{slug}/suspend",
+  "cli": "admin workspaces suspend-site",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "reason"
+  ]
+ },
+ {
+  "name": "site_restore",
+  "summary": "Put an artifact back that was taken down.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites/{slug}/restore",
+  "cli": "admin workspaces restore-site",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "cloud_policy_get",
+  "summary": "Show the quotas that every workspace starts with, and whether new sites wait for a review.",
+  "method": "GET",
+  "path": "/api/v1/admin/cloud-policy",
+  "cli": "admin workspaces policy show",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "cloud_policy_set",
+  "summary": "Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review.",
+  "method": "PUT",
+  "path": "/api/v1/admin/cloud-policy",
+  "cli": "admin workspaces policy set",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "quotas": {
+    "type": "object",
+    "properties": {
+     "sites": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "domains": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mediaBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "trafficBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "description": "Numbers for sites, domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+   },
+   "reviewNewSites": {
+    "description": "The first version of each site needs an approval by an administrator of this server.",
+    "type": "boolean"
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "new_site_list",
+  "summary": "List the new sites that wait for the review of this server. Answer with review_decide.",
+  "method": "GET",
+  "path": "/api/v1/admin/site-reviews",
+  "cli": "admin workspaces new-sites",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "report_contact",
+  "summary": "Show where anybody can report abuse of a site on this server.",
+  "method": "GET",
+  "path": "/api/v1/abuse-reports",
+  "cli": "reports contact",
+  "person": "open",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "report_create",
+  "summary": "Report phishing, malware or other abuse of a site on this server. Nobody needs an account for it.",
+  "method": "POST",
+  "path": "/api/v1/abuse-reports",
+  "cli": "reports create",
+  "person": "open",
+  "scopes": [],
+  "address": [],
+  "properties": {
+   "address": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https?:\\/\\/",
+    "description": "The address of the page."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 4000,
+    "description": "What is wrong with it."
+   },
+   "contact": {
+    "description": "An email address for questions. Only the administrators see it.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 320
+   }
+  },
+  "required": [
+   "address",
+   "reason"
+  ]
+ },
+ {
+  "name": "report_list",
+  "summary": "List the reports of abuse, the open ones first.",
+  "method": "GET",
+  "path": "/api/v1/admin/abuse-reports",
+  "cli": "reports list",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "state": {
+    "type": "string",
+    "enum": [
+     "open",
+     "closed"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "report_close",
+  "summary": "Close a report of abuse with what was decided. Suspend the site or its workspace with site_suspend or workspace_suspend.",
+  "method": "POST",
+  "path": "/api/v1/admin/abuse-reports/{report}/close",
+  "cli": "reports close",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "report"
+  ],
+  "properties": {
+   "report": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the report."
+   },
+   "decision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500,
+    "description": "What you found and did."
+   }
+  },
+  "required": [
+   "report",
+   "decision"
+  ]
+ },
+ {
   "name": "plugin_list",
   "summary": "List the plugins of this server with what each may do and which sites use it.",
   "method": "GET",
@@ -3297,7 +3865,8 @@
    "sites:write",
    "sites:publish",
    "sites:preview",
-   "sites:review"
+   "sites:review",
+   "tenants:admin"
   ],
   "address": [
    "slug"
@@ -3345,7 +3914,8 @@
    "sites:write",
    "sites:publish",
    "sites:preview",
-   "sites:review"
+   "sites:review",
+   "tenants:admin"
   ],
   "address": [
    "slug"
@@ -3392,7 +3962,8 @@
   "cli": "sites reviews decide",
   "person": "manager",
   "scopes": [
-   "sites:review"
+   "sites:review",
+   "tenants:admin"
   ],
   "address": [
    "slug"

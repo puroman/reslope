@@ -7,6 +7,7 @@ import { assertQuotaRoom } from "@/lib/quota";
 import { readMedia, removeMedia, storeMedia, type Draft } from "@/lib/site-media";
 import type { Site } from "@/lib/types";
 import { openArtifact } from "./artifact";
+import { takeQuota } from "./cloud";
 import { handle, type Context } from "./context";
 
 const view = (media: Media, more: object = {}) => ({
@@ -16,6 +17,7 @@ const view = (media: Media, more: object = {}) => ({
 async function keep(context: Context, site: Site & { ownerId: string }, draft: Draft, alt: string) {
   const { q, caller, now } = context;
   await assertQuotaRoom({ userId: site.ownerId }, { bytes: draft.bytes }, q);
+  await takeQuota(q, site.tenantId, "mediaBytes", draft.bytes, now);
   await insertMedia(q, { ...draft, alt, userId: caller!.userId, credentialId: caller!.credentialId, createdAt: now });
   return mediaById(q, site.id, draft.id);
 }

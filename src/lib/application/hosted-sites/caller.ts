@@ -1,6 +1,7 @@
 // Who sends an operation of Sites, and what their credential opens. One place for HTTP, MCP and the CLI.
 import { GRANT_PREFIX, MANAGER_PREFIX, type SiteOperation } from "@reslope/contracts/site-operations";
 import { administrator, tokenAdmin } from "@/lib/admin";
+import { administersAnyTenant } from "@/lib/rbac-access";
 import { isAdmin } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { config } from "@/lib/config";
@@ -56,6 +57,9 @@ export async function resolveCaller(request: Request, now: number): Promise<Call
 const scopeHint = (operation: SiteOperation) => operation.scopes.length
   ? `It needs ${operation.scopes.map(scope => `"${scope}"`).join(" or ")}.` : "No agent token can do this.";
 
+/** Read at each use, so a token ends with the role of its person. The handler keeps an administrator of a workspace to that workspace. */
+const mayAdminister = async (operation: SiteOperation, userId: string) => !!await administrator(userId) || (!!operation.workspace && config.cloud && await administersAnyTenant(userId));
+
 /** Whether the credential opens the operation at all. The handler then checks the artifact and the host names. */
 export async function admit(operation: SiteOperation, caller: Caller | null): Promise<void> {
   if (operation.person === "open") return;
@@ -69,6 +73,7 @@ export async function admit(operation: SiteOperation, caller: Caller | null): Pr
     if (operation.option && !adminOptions[operation.option]) {
       throw refused("insufficient_scope", `This token also needs the option "${operation.option}".`, { option: operation.option });
     }
+    if (operation.person === "admin" && !await mayAdminister(operation, caller.userId)) throw refused("role_required", "The person behind this token does not administer this server any more.");
     return;
   }
   if (caller.kind === "manager") {
@@ -77,7 +82,7 @@ export async function admit(operation: SiteOperation, caller: Caller | null): Pr
   }
   if (operation.person === "manager") throw refused("management_credential_required", "Only the management credential of the account can do this.");
   if (operation.person === "admin") {
-    if (caller.kind === "person" && await administrator(caller.userId)) return;
+    if (caller.kind === "person" && await mayAdminister(operation, caller.userId)) return;
     // Ordinary admin tokens and the operator token keep what they could do before. The scopes of Sites are not part of it.
     if (!operation.scopes.length && (caller.kind === "operator" || (caller.kind === "token" && await tokenAdmin(caller.session)))) return;
     throw refused(operation.scopes.length ? "insufficient_scope" : "forbidden", operation.scopes.length ? scopeHint(operation) : "Only an administrator of this server can do this.");

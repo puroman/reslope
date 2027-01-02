@@ -41,9 +41,10 @@ export async function sameSitePolicy(q: RbacQuery, now: number): Promise<SameSit
   }
   return { policy, binds: false, serves: graceUntil > now, graceUntil };
 }
-const shares = (host: string) => sameSite(host, config.hostedSites!.app);
+/** The addresses of the workspaces on Reslope Cloud are the app as well. */
+export const sharesApp = (host: string) => { const { app, workspaces } = config.hostedSites!; return sameSite(host, app) || (!!workspaces && sameSite(host, workspaces)); };
 export const sameSiteHosts = async (q: RbacQuery) => (await q("SELECT host,site_id,state FROM hosted_sites_bindings ORDER BY host"))
-  .filter(row => shares(String(row.host))).map(row => ({ host: String(row.host), siteId: String(row.site_id), state: String(row.state) }));
+  .filter(row => sharesApp(String(row.host))).map(row => ({ host: String(row.host), siteId: String(row.site_id), state: String(row.state) }));
 
 export async function setSameSite(q: RbacQuery, policy: "allow" | "deny", by: string | null, now: number) {
   const stored = await readSetting<Stored>(q, "sameSite", {});
@@ -56,7 +57,7 @@ export const sameSiteWarning = (host: string) => `${host} and the app at ${confi
 
 /** For a new domain, a new host name and its activation. Returns the warnings that go into the answer and the log. */
 export async function checkSameSite(q: RbacQuery, host: string, acknowledged: boolean | undefined, now: number): Promise<string[]> {
-  if (!shares(host.replace(/^\*\./, ""))) return [];
+  if (!sharesApp(host.replace(/^\*\./, ""))) return [];
   const { binds, policy } = await sameSitePolicy(q, now);
   if (!binds) throw invalid("same_site_denied", policy === "deny"
     ? `${host} shares the registrable domain of the app. An administrator can allow that with RESLOPE_SITES_SAME_SITE=allow on a server with a single account.`

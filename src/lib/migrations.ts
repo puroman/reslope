@@ -109,7 +109,7 @@ INSERT INTO role_permissions SELECT role_id,'site.publish' FROM role_permissions
 INSERT INTO role_permissions VALUES ('site-admin','site.publish');
 CREATE TABLE hosted_sites_state (
   site_id TEXT PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE, generation BIGINT NOT NULL DEFAULT 0,
-  require_review INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0);
+  require_review INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0, cleared_version TEXT, cleared_at BIGINT);
 CREATE TABLE hosted_sites_domains (
   id TEXT PRIMARY KEY, pattern TEXT NOT NULL UNIQUE, tenant_id TEXT REFERENCES tenants(id) ON DELETE CASCADE,
   trust TEXT NOT NULL CHECK(trust IN ('pending','verified','suspended')), source TEXT NOT NULL DEFAULT 'dns' CHECK(source IN ('dns','local')),
@@ -218,7 +218,7 @@ CREATE TABLE hosted_sites_notes (
   revision_id TEXT NOT NULL, body TEXT NOT NULL, user_id TEXT NOT NULL, credential_id TEXT NOT NULL, created_at BIGINT NOT NULL, resolved_at BIGINT, resolved_by TEXT, addressed_by TEXT);
 CREATE INDEX hosted_sites_notes_by_record ON hosted_sites_notes(site_id,collection,record_id,created_at);
 CREATE TABLE hosted_sites_tenants (
-  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE, host TEXT UNIQUE, quotas TEXT NOT NULL DEFAULT '{}', suspended_at BIGINT, suspended_reason TEXT, updated_at BIGINT NOT NULL);
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE, quotas TEXT NOT NULL DEFAULT '{}', suspended_reason TEXT, updated_at BIGINT NOT NULL);
 CREATE TABLE hosted_sites_traffic (tenant_id TEXT NOT NULL, month TEXT NOT NULL, requests BIGINT NOT NULL, bytes BIGINT NOT NULL, PRIMARY KEY(tenant_id,month));
 CREATE TABLE hosted_sites_reports (
   id TEXT PRIMARY KEY, host TEXT NOT NULL, site_id TEXT, address TEXT NOT NULL, reason TEXT NOT NULL, contact TEXT, created_at BIGINT NOT NULL, closed_at BIGINT, closed_by TEXT, decision TEXT);

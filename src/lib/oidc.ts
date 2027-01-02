@@ -8,6 +8,7 @@ import { readCookie, isSecureRequest } from "@/lib/http";
 import { autoLoginOptedOut } from "@/lib/session/preferences";
 import { cookie, flowName, loginMode } from "@/lib/sign-in/cookies";
 import { flows, lifetime, OidcError, safeReturnTo } from "@/lib/sign-in/flows";
+import { travellingState } from "@/lib/workspace-host";
 import { judgeSignIn, signInRules, outsidersMaySignIn, signInRefusal } from "@/lib/sign-in-policy";
 
 export { OidcError, safeReturnTo, SilentLoginFailure, loginFailureTarget, rememberLoginFailureTarget } from "@/lib/sign-in/flows";
@@ -41,8 +42,8 @@ async function provider() {
 }
 
 export function redirectUri() {
-  if (!config.publicUrl) throw new OidcError("Set RESLOPE_PUBLIC_URL to configure the callback");
-  return config.publicUrl + config.oidcRedirectPath;
+  if (!config.mainUrl) throw new OidcError("Set RESLOPE_PUBLIC_URL to configure the callback");
+  return config.mainUrl + config.oidcRedirectPath;
 }
 
 const login = flows({
@@ -71,7 +72,7 @@ export async function beginLogin(request: Request, path: string | null, silent =
   const { authorization_endpoint } = await provider();
   const flow = await login.start(appPath(safeReturnTo(localPath(path || "/"))), silent, switching);
   const query = new URLSearchParams({
-    ...flow, response_type: "code", scope: "openid profile email", client_id: config.oidc.clientId,
+    ...flow, state: travellingState(flow.state), response_type: "code", scope: "openid profile email", client_id: config.oidc.clientId,
   });
   const domains = config.allowedEmailDomains;
   if (domains.length === 1 && (silent || !guest || !outsidersMaySignIn())) query.set("hd", domains[0]);

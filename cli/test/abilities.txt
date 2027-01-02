@@ -303,6 +303,21 @@ server admin | Remove a domain from the pool | DELETE /api/v1/admin/domains/{dom
 server admin | Let a host name that served another artifact be bound to this one, once, within 24 hours | POST /api/v1/admin/domains/hostnames/{hostname}/unlock-reuse | admin domains unlock-reuse | reslope_sites_write
 server admin | Show the certificate that this server presents for a host name, before or after its DNS moves | GET /api/v1/admin/certificates/{hostname} | admin domains certificate | reslope_sites_read
 server admin | Ask the web server in front for the certificate of a bound host name now, before its first visitor | POST /api/v1/admin/certificates/{hostname} | admin domains issue-certificate | reslope_sites_write
+server admin | List the workspaces of Reslope Cloud with their address, their use and their quotas | GET /api/v1/admin/workspaces | admin workspaces list | reslope_sites_read
+server admin | Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas | GET /api/v1/admin/workspaces/{workspace} | admin workspaces show | reslope_sites_read
+server admin | Make a workspace on Reslope Cloud with its own address and its first administrator | POST /api/v1/admin/workspaces | admin workspaces create | reslope_sites_write
+server admin | Rename a workspace of Reslope Cloud or change its quotas | PATCH /api/v1/admin/workspaces/{workspace} | admin workspaces update | reslope_sites_write
+server admin | Close a workspace at once | POST /api/v1/admin/workspaces/{workspace}/suspend | admin workspaces suspend | reslope_sites_write
+server admin | Open a suspended workspace again | POST /api/v1/admin/workspaces/{workspace}/restore | admin workspaces restore | reslope_sites_write
+server admin | Take one artifact of any workspace down at once, with each of its host names and shares | POST /api/v1/admin/sites/{slug}/suspend | admin workspaces suspend-site | reslope_sites_write
+server admin | Put an artifact back that was taken down | POST /api/v1/admin/sites/{slug}/restore | admin workspaces restore-site | reslope_sites_write
+server admin | Show the quotas that every workspace starts with, and whether new sites wait for a review | GET /api/v1/admin/cloud-policy | admin workspaces policy show | reslope_sites_read
+server admin | Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review | PUT /api/v1/admin/cloud-policy | admin workspaces policy set | reslope_sites_write
+server admin | List the new sites that wait for the review of this server | GET /api/v1/admin/site-reviews | admin workspaces new-sites | reslope_sites_read
+anyone | Show where anybody can report abuse of a site on this server | GET /api/v1/abuse-reports | reports contact | reslope_sites_read
+anyone | Report phishing, malware or other abuse of a site on this server | POST /api/v1/abuse-reports | reports create | reslope_sites_write
+server admin | List the reports of abuse, the open ones first | GET /api/v1/admin/abuse-reports | reports list | reslope_sites_read
+server admin | Close a report of abuse with what was decided | POST /api/v1/admin/abuse-reports/{report}/close | reports close | reslope_sites_write
 server admin | List the plugins of this server with what each may do and which sites use it | GET /api/v1/admin/sites-plugins | admin plugins list | reslope_sites_read
 server admin | Show one plugin with its settings and its code | GET /api/v1/admin/sites-plugins/{plugin} | admin plugins show | reslope_sites_read
 server admin | Install a plugin or a new version of it from one JavaScript file | POST /api/v1/admin/sites-plugins | admin plugins install | reslope_sites_write

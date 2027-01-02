@@ -34,6 +34,7 @@ export function sitesOn(env: Record<string, string> = {}) {
 async function emptyPostgres() {
   const names = (await rbacQuery("SELECT tablename FROM pg_tables WHERE schemaname=current_schema() AND schemaname LIKE 'test_%' AND (tablename LIKE 'hosted_sites_%' OR tablename IN ('users','sites','sessions','settings','audit_log','rbac_audit'))")).map(row => String(row.tablename));
   if (names.length) await rbacQuery(`TRUNCATE ${names.join(",")} CASCADE`);
+  await rbacQuery("DELETE FROM tenants WHERE id NOT IN ('init','anonymous')");
 }
 export async function sitesOff() {
   if (process.env.RESLOPE_DB_DRIVER === "postgres") await emptyPostgres();

@@ -16,6 +16,9 @@ export interface SiteReader {
   /** The plugins with these names that are switched on, in this order, without their secrets. */
   plugins(names: string[]): Promise<unknown[]>;
   media(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null>;
+  /** Of Reslope Cloud: whose app a host name is, and what the web process sent to visitors. */
+  workspace(host: string): Promise<{ open: boolean } | null>;
+  count(traffic: Record<string, [requests: number, bytes: number]>): Promise<void>;
 }
 
 /** Drafts are behind their own door. It opens only with the link or the session of one preview, and only on its own host name. */
@@ -29,6 +32,8 @@ const key = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/), draftQuestion = z.union
   z.strictObject({ host: z.string().max(253), session: key, read: z.literal("records"), query: recordQuery }),
   z.strictObject({ host: z.string().max(253), session: key, read: z.enum(["file", "media"]), path: z.string().max(1024) }),
 ]);
+
+const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), traffic = z.record(z.string().max(253), z.tuple([count, count])).refine(hosts => Object.keys(hosts).length <= 1000);
 
 export function internalSites(config: SiteConfig, internalToken: string, askToken: string, access: SiteReader, previews: PreviewReader) {
   return async (request: Request) => {
@@ -67,7 +72,15 @@ export function internalSites(config: SiteConfig, internalToken: string, askToke
       }
       if (!internalToken || !safeEqual(internalToken, request.headers.get("X-Reslope-Internal") ?? "")) return reply(403);
       if (pathname === "/internal/sites/preview-read") return request.method === "POST" ? await draft() : reply(405);
+      if (pathname === "/internal/sites/traffic") {
+        if (request.method !== "POST") return reply(405);
+        const told = traffic.safeParse(await request.json().catch(() => null));
+        if (!told.success) return reply(400);
+        await access.count(told.data as Record<string, [number, number]>);
+        return reply(204);
+      }
       if (request.method !== "GET") return reply(405);
+      if (pathname === "/internal/sites/workspace") return json(await access.workspace(hostname(searchParams.get("host") ?? "") ?? ""));
       if (pathname === "/internal/sites/plugins") return Response.json(await access.plugins((searchParams.get("names") ?? "").split(",").slice(0, 10)), { headers });
       const host = hostname(searchParams.get("host") ?? "");
       if (!host || !["site", "share"].includes(classifyHost(config, host))) return reply(404);

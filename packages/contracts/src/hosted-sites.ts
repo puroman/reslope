@@ -29,6 +29,10 @@ export const isPublicSuffix = (host: string) => getDomain(host, { allowPrivateDo
 /** The lists of some browsers keep the two apart and the lists of others do not yet. */
 export const suffixListed = (a: string, b: string) => sameSite(a, b) && getDomain(a, { allowPrivateDomains: true }) !== getDomain(b, { allowPrivateDomains: true });
 
+/** Names below the default domain and below the domain of the workspaces that could pass for the service itself. */
+export const RESERVED_NAMES: ReadonlySet<string> = new Set(["www", "app", "origin", "api", "admin", "mail", "smtp", "imap", "ftp", "ns1", "ns2", "login", "auth", "account", "accounts", "support", "help", "status", "billing",
+  "security", "static", "assets", "cdn", "docs", "blog", "reslope", "test", "staging", "preview", "share", "shares", "postmaster", "abuse", "webmaster", "init", "anonymous", "default"]);
+
 export function siteConfig(env: Environment) {
   if (!env.RESLOPE_SITES || env.RESLOPE_SITES === "off") return null;
   if (env.RESLOPE_SITES !== "on") throw new Error("Invalid RESLOPE_SITES");
@@ -50,18 +54,27 @@ export function siteConfig(env: Environment) {
   const share = env.RESLOPE_PUBLIC_SHARE_DOMAIN && domain(env.RESLOPE_PUBLIC_SHARE_DOMAIN);
   const preview = env.RESLOPE_SITES_PREVIEW_DOMAIN && domain(env.RESLOPE_SITES_PREVIEW_DOMAIN);
   const defaults = env.RESLOPE_SITES_DEFAULT_DOMAIN && domain(env.RESLOPE_SITES_DEFAULT_DOMAIN);
+  const cloud = env.RESLOPE_CLOUD?.trim().toLowerCase() === "on";
+  const workspaces = cloud && env.RESLOPE_CLOUD_DOMAIN ? domain(env.RESLOPE_CLOUD_DOMAIN) : "";
   const policy = env.RESLOPE_SITES_SAME_SITE || "deny";
-  if (!["deny", "allow"].includes(policy) || (env.RESLOPE_CLOUD === "on" && (!defaults || policy === "allow"))) {
+  if (!["deny", "allow"].includes(policy) || (cloud && (!defaults || policy === "allow"))) {
     throw new Error("Invalid Sites domain policy");
   }
-  if ((share && sameSite(app, share)) || (defaults && (sameSite(app, defaults) || (share && sameSite(share, defaults))))) {
+  if ((share && sameSite(app, share)) || (defaults && (sameSite(app, defaults) || (share && sameSite(share, defaults)))) ||
+      (workspaces && [share, defaults].some(other => other && sameSite(workspaces, other)))) {
     throw new Error("Site and share domains require separate registrable domains");
   }
-  const previewsEnabled = !!preview && ![app, share, defaults, ...retired].some(host => host && sameSite(host, preview));
-  return { app, origin: url.origin, retired, share, preview, previewsEnabled, defaults, policy };
+  const previewsEnabled = !!preview && ![app, share, defaults, workspaces, ...retired].some(host => host && sameSite(host, preview));
+  return { app, origin: url.origin, retired, share, preview, previewsEnabled, defaults, policy, cloud, workspaces };
 }
 
 export type SiteConfig = NonNullable<ReturnType<typeof siteConfig>>;
+
+/** The workspace of Reslope Cloud whose app has this address, such as acme for acme.reslope.space. */
+export function workspaceName(config: SiteConfig, host: string) {
+  const name = config.workspaces && host.endsWith("." + config.workspaces) ? host.slice(0, -config.workspaces.length - 1) : "";
+  return name && !name.includes(".") && !RESERVED_NAMES.has(name) ? name : null;
+}
 
 export function classifyHost(config: SiteConfig, authority: string) {
   const host = hostname(authority);
@@ -75,6 +88,8 @@ export function classifyHost(config: SiteConfig, authority: string) {
     if (host !== domain && host.slice(0, -domain.length - 1).includes(".")) return "reject";
     return kind;
   }
+  // Nobody binds a name here, so an unknown one never becomes a site.
+  if (config.workspaces && (host === config.workspaces || host.endsWith("." + config.workspaces))) return workspaceName(config, host) ? "workspace" : "reject";
   // Whether it may share the registrable domain of the app is a policy that can change while the server runs. The API decides it with each request.
   return "site";
 }
@@ -85,7 +100,7 @@ export function hostGate(config: SiteConfig, authority: string, path: string, me
   if (kind === "retired" && path.startsWith("/")) {
     return new Response(null, { status: 308, headers: { ...headers, Location: config.origin + path } });
   }
-  if (kind === "app" && !/^\/internal(?:\/|\?|$)/.test(path)) return null;
+  if ((kind === "app" || kind === "workspace") && !/^\/internal(?:\/|\?|$)/.test(path)) return null;
   if (/^127\.0\.0\.1(?::\d+)?$/.test(authority) && ["/healthz", "/readyz"].includes(path) && method === "GET") return null;
   return new Response(null, { status: 404, headers });
 }
@@ -94,6 +109,8 @@ export function hostGate(config: SiteConfig, authority: string, path: string, me
 export type HostState =
   | { kind: "missing"; clear: boolean }
   | { kind: "redirect"; to: string }
+  /** Its workspace has used its traffic for this month. */
+  | { kind: "limited"; seconds: number }
   | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean };
 
 /** The rules and the names of the files of one version. Neither ever changes. */

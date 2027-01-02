@@ -49,6 +49,7 @@ export async function perform(name: string, request: Request, raw: unknown, via:
   const operation = siteOperation(name), handler = (handlers as Record<string, Handler<any, any> | undefined>)[name];
   if (!operation || !handler) throw missing("Operation");
   if (!operation.always && !config.hostedSites) throw new SiteError(404, "sites_disabled", "Sites is off on this server. Its operator can turn it on with RESLOPE_SITES=on.");
+  if (operation.cloud && !config.cloud) throw new SiteError(404, "cloud_disabled", "This belongs to Reslope Cloud. The operator of a server can turn it on with RESLOPE_CLOUD=on.");
   const base: Base = { request, now: Date.now(), via, base: requestBase(request), requestId: createId("req") };
   const caller = await resolveCaller(request, base.now);
   let undo: (() => Promise<void>) | undefined;

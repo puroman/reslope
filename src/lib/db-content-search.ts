@@ -6,6 +6,7 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { collaboratorSql, publicDiscoverySql, teamReadableSql, viewerEditSql } from "@/lib/sharing-sql";
 import type { SiteKind, Visibility } from "@/lib/types";
 import type { TextKind } from "@reslope/contracts/retrieval";
+import { workspaceSql } from "@/lib/workspace-host";
 
 export interface SearchFile {
   kind: TextKind;
@@ -111,7 +112,7 @@ export async function contentCandidates(
         ${readerSource ? "" : `, (${permission("site.source.export")} OR ${viewerEditSql("$1", config.defaultViewerAccess)}) AS source_allowed`}
       FROM sites s JOIN site_index i ON i.site_id=s.id
       WHERE EXISTS (SELECT 1 FROM tenants rt WHERE rt.id=s.tenant_id AND rt.disabled_at IS NULL)
-        AND s.deleted_at IS NULL AND s.current_version_id IS NOT NULL
+        AND s.deleted_at IS NULL AND s.current_version_id IS NOT NULL${workspaceSql()}
         AND ((${publicDiscoverySql}) OR ${owner} OR ${anonymous} OR ${member} OR ${teamReadableSql("$1")})
         AND (i.version_id=s.current_version_id OR i.version_id=s.official_version_id OR (s.tenant_id='anonymous' AND ${anonymous}) OR ${permission("site.history.read")})
         ${discovery}${allSearchTagsSql(tags.length, 4)}

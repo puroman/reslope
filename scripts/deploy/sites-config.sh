@@ -15,13 +15,20 @@ app="${RESLOPE_DOMAIN:-}" share="${RESLOPE_PUBLIC_SHARE_DOMAIN:-}" preview="${RE
 checked "$app" RESLOPE_DOMAIN
 [ -z "$share" ] || checked "$share" RESLOPE_PUBLIC_SHARE_DOMAIN
 [ -z "$preview" ] || checked "$preview" RESLOPE_SITES_PREVIEW_DOMAIN
+# On Reslope Cloud the app of each workspace and each site of the default domain have a name below one domain.
+workspaces="" defaults=""
+if [ "$(printf '%s' "${RESLOPE_CLOUD:-}" | tr '[:upper:]' '[:lower:]')" = on ]; then
+  workspaces="${RESLOPE_CLOUD_DOMAIN:-}" defaults="${RESLOPE_SITES_DEFAULT_DOMAIN:-}"
+  checked "$defaults" RESLOPE_SITES_DEFAULT_DOMAIN
+  [ -z "$workspaces" ] || checked "$workspaces" RESLOPE_CLOUD_DOMAIN
+fi
 retired="$(list "${RESLOPE_REDIRECT_HOSTS:-}")" early="$(list "${RESLOPE_SITES_PREISSUE:-}")"
 for host in $retired; do checked "$host" RESLOPE_REDIRECT_HOSTS; done
 for host in $early; do checked "$host" RESLOPE_SITES_PREISSUE; done
 tls="${RESLOPE_SITES_TLS:-acme}" provider="${RESLOPE_DNS_PROVIDER:-}"
 case "$tls" in acme|internal) ;; *) fail "RESLOPE_SITES_TLS must be acme or internal." >&2; exit 1 ;; esac
-if [ "$tls" = acme ] && [ -n "$share$preview$early" ] && ! [[ "$provider" =~ ^[a-z0-9_]+$ ]]; then
-  fail "RESLOPE_DNS_PROVIDER is needed for the certificates of RESLOPE_PUBLIC_SHARE_DOMAIN, RESLOPE_SITES_PREVIEW_DOMAIN and RESLOPE_SITES_PREISSUE, with a Caddy image that has its plugin." >&2; exit 1
+if [ "$tls" = acme ] && [ -n "$share$preview$early$workspaces$defaults" ] && ! [[ "$provider" =~ ^[a-z0-9_]+$ ]]; then
+  fail "RESLOPE_DNS_PROVIDER is needed for the certificates of RESLOPE_PUBLIC_SHARE_DOMAIN, RESLOPE_SITES_PREVIEW_DOMAIN, RESLOPE_SITES_PREISSUE and RESLOPE_CLOUD, with a Caddy image that has its plugin." >&2; exit 1
 fi
 
 # One certificate for a whole domain, or one before the DNS points here. Both need the DNS-01 check.
@@ -70,6 +77,11 @@ CADDY
     [ "$tls" = acme ] || printf '\ttls internal\n'
     printf '\tredir https://%s{uri} 308\n}\n' "$app"
   done
+  if [ -n "$workspaces" ]; then
+    printf '\n*.%s {\n%s\n' "$workspaces" "$(dns_tls)"
+    printf '\tencode zstd gzip\n\troute {\n\t\trequest_header X-Real-IP {http.vars.client_ip}\n\t\timport /etc/caddy/routes.caddy\n\t}\n}\n'
+  fi
+  if [ -n "$defaults" ]; then block "*.$defaults" sites "$(dns_tls)"; fi
   if [ -n "$share" ]; then block "*.$share, $share" sites "$(dns_tls)"; fi
   if [ -n "$preview" ]; then block "*.$preview" previews "$(dns_tls)"; fi
   if [ -n "$early" ]; then block "$(commas "$early")" sites "$(dns_tls)"; fi
@@ -94,6 +106,7 @@ CADDY
 CADDY
   printf '\t\t@app host %s\n\t\thandle @app {\n\t\t\timport /etc/caddy/routes.caddy\n\t\t}\n' "$app"
   if [ -n "$retired" ]; then printf '\t\t@retired host %s\n\t\thandle @retired {\n\t\t\tredir https://%s{uri} 308\n\t\t}\n' "$(printf '%s' "$retired" | tr '\n' ' ')" "$app"; fi
+  if [ -n "$workspaces" ]; then printf '\t\t@workspaces host *.%s\n\t\thandle @workspaces {\n\t\t\timport /etc/caddy/routes.caddy\n\t\t}\n' "$workspaces"; fi
   if [ -n "$preview" ]; then printf '\t\t@preview host *.%s\n\t\thandle @preview {\n\t\t\timport /etc/caddy/previews.caddy\n\t\t}\n' "$preview"; fi
   cat <<'CADDY'
 		# Sites and public shares. Any other host name gets 404 there.

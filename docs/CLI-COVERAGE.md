@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 99 | 0 | 0 |
-| **All** | 338 | 9 | 0 |
+| Sites on their own host names | 114 | 0 | 0 |
+| **All** | 353 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -351,6 +351,21 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Let a host name that served another artifact be bound to this one, once, within 24 hours | server admin | `reslope admin domains unlock-reuse` | `reslope_sites_write` |
 | Show the certificate that this server presents for a host name, before or after its DNS moves | server admin | `reslope admin domains certificate` | `reslope_sites_read` |
 | Ask the web server in front for the certificate of a bound host name now, before its first visitor | server admin | `reslope admin domains issue-certificate` | `reslope_sites_write` |
+| List the workspaces of Reslope Cloud with their address, their use and their quotas | server admin | `reslope admin workspaces list` | `reslope_sites_read` |
+| Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas | server admin | `reslope admin workspaces show` | `reslope_sites_read` |
+| Make a workspace on Reslope Cloud with its own address and its first administrator | server admin | `reslope admin workspaces create` | `reslope_sites_write` |
+| Rename a workspace of Reslope Cloud or change its quotas | server admin | `reslope admin workspaces update` | `reslope_sites_write` |
+| Close a workspace at once | server admin | `reslope admin workspaces suspend` | `reslope_sites_write` |
+| Open a suspended workspace again | server admin | `reslope admin workspaces restore` | `reslope_sites_write` |
+| Take one artifact of any workspace down at once, with each of its host names and shares | server admin | `reslope admin workspaces suspend-site` | `reslope_sites_write` |
+| Put an artifact back that was taken down | server admin | `reslope admin workspaces restore-site` | `reslope_sites_write` |
+| Show the quotas that every workspace starts with, and whether new sites wait for a review | server admin | `reslope admin workspaces policy show` | `reslope_sites_read` |
+| Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review | server admin | `reslope admin workspaces policy set` | `reslope_sites_write` |
+| List the new sites that wait for the review of this server | server admin | `reslope admin workspaces new-sites` | `reslope_sites_read` |
+| Show where anybody can report abuse of a site on this server | anyone | `reslope reports contact` | `reslope_sites_read` |
+| Report phishing, malware or other abuse of a site on this server | anyone | `reslope reports create` | `reslope_sites_write` |
+| List the reports of abuse, the open ones first | server admin | `reslope reports list` | `reslope_sites_read` |
+| Close a report of abuse with what was decided | server admin | `reslope reports close` | `reslope_sites_write` |
 | List the plugins of this server with what each may do and which sites use it | server admin | `reslope admin plugins list` | `reslope_sites_read` |
 | Show one plugin with its settings and its code | server admin | `reslope admin plugins show` | `reslope_sites_read` |
 | Install a plugin or a new version of it from one JavaScript file | server admin | `reslope admin plugins install` | `reslope_sites_write` |

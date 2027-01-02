@@ -369,6 +369,7 @@ by default, and then nothing in the proxy or the app changes.
 | `RESLOPE_SITES_TLS_ADDRESS` | Where the API can read the certificates in use, `caddy:443` by default. |
 | `RESLOPE_SITES_DRAFT_REVISIONS` | How many drafts of one record stay, 100 by default. Published revisions always do. |
 | `RESLOPE_SITES_MEDIA_MAX_BYTES`, `RESLOPE_SITES_MEDIA_RETENTION_DAYS` | The largest picture or document of a site, 20 MiB by default, and after how many days one that nothing uses is removed, 30 by default. |
+| `RESLOPE_PRIVATE_DESTINATIONS` | Host names on your own network that webhooks, imports and plugins may reach, with commas. Every other private address is refused. |
 | `RESLOPE_MANAGEMENT_OIDC_AUDIENCE`, `RESLOPE_MANAGEMENT_OIDC_SCOPE` | Let an agent exchange a token of your OIDC provider for a management credential of the same person. The audience must differ from `RESLOPE_OIDC_CLIENT_ID`. |
 
 Use other registrable domains than the app's for these three domains. Previews
@@ -391,6 +392,23 @@ name, also when the app has a `RESLOPE_BASE_PATH`.
 use a private network or TLS. Keep query strings out of proxy logs, because the
 certificate question holds `RESLOPE_SITES_ASK_TOKEN`. After changing a token,
 restart the API, the web app and Caddy.
+
+**Many customers.** `RESLOPE_CLOUD=on` is for a server whose workspaces belong to
+unrelated customers. Nothing else needs it. It then
+requires `RESLOPE_SITES_DEFAULT_DOMAIN` on a registrable domain of its own, never
+allows sites on the domain of the app, and keeps the domains, tokens, records and
+media of each workspace apart.
+
+| Setting | Use |
+| --- | --- |
+| `RESLOPE_CLOUD_DOMAIN` | The app of each workspace is at its name below this domain, such as `acme.example.com`. Register only the callback of `RESLOPE_PUBLIC_URL` with your sign-in provider. |
+| `RESLOPE_ABUSE_CONTACT` | The email address in `GET /api/v1/abuse-reports`, where anybody can report a site. |
+| `RESLOPE_REPUTATION_URL`, `RESLOPE_REPUTATION_KEY` | A service with the protocol of Google Safe Browsing. It is asked before a host name goes online and every hour. A later match becomes a report, and an administrator decides. |
+
+Both domains need wildcard certificates through DNS-01. Add them to the
+[Public Suffix List](https://publicsuffix.org) long before the first customer, so
+browsers keep the customers apart. An agent with the scope `tenants:admin` makes
+and suspends workspaces, sets quotas and reads reports: see `reslope admin workspaces --help`.
 
 The first management credential can be made on the server:
 `docker compose exec api reslope-server grants bootstrap --user you@example.com --out /data/credential`.

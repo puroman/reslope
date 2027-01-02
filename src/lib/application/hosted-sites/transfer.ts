@@ -12,6 +12,7 @@ import { spokenLocale, versionRules } from "@/lib/site-rules";
 import type { Site } from "@/lib/types";
 import { openArtifact } from "./artifact";
 import { handle } from "./context";
+import { takeQuota } from "./cloud";
 import { openFor, rulesOf, write } from "./records";
 
 const MOST = 30 * 1024 ** 2;
@@ -66,7 +67,9 @@ export const transferHandlers = {
     async undo(stored) { await Promise.all(stored.map(({ draft }) => removeMedia(draft))); },
     async run(context, { slug, content, publish }, stored) {
       const { q, caller, now, record, notify } = context, site = await openFor(context, slug, { publish }), rules = await rulesOf(site), by = { userId: caller!.userId!, credentialId: caller!.credentialId };
-      await assertQuotaRoom({ userId: site.ownerId }, { bytes: stored.reduce((sum, { draft }) => sum + draft.bytes, 0) }, q);
+      const bytes = stored.reduce((sum, { draft }) => sum + draft.bytes, 0);
+      await assertQuotaRoom({ userId: site.ownerId }, { bytes }, q);
+      if (bytes) await takeQuota(q, site.tenantId, "mediaBytes", bytes, now);
       for (const { draft, alt } of stored) await insertMedia(q, { ...draft, alt, ...by, createdAt: now });
       await adopt(q, site, rules.version, rules.rules, [...new Set(content.records.map(one => one.collection))], by, now);
       const names = new Map(stored.map(({ old, draft }) => [old, draft.id])), problems: { collection: string; id: string; message: string }[] = [];

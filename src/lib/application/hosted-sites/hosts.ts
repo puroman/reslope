@@ -1,6 +1,6 @@
 // Binds host names to artifacts and switches them on. Binding and switching on are the owner's; an administrator can only prepare or stop them.
 import type { SiteScope } from "@reslope/contracts/site-operations";
-import { classifyHost, covers, hostname, sameSite } from "@reslope/contracts/hosted-sites";
+import { classifyHost, covers, hostname, RESERVED_NAMES, sameSite } from "@reslope/contracts/hosted-sites";
 import { administrator } from "@/lib/admin";
 import { config } from "@/lib/config";
 import { secret } from "@/lib/crypto";
@@ -16,18 +16,17 @@ import { applyCanonical, versionRules } from "@/lib/site-rules";
 import { reachesServer } from "@/lib/site-dns";
 import type { Site } from "@/lib/types";
 import { hasScope, lockSuffix, openArtifact, requireHosts, requireScope } from "./artifact";
+import { admitNewSite, checkReputation, takeQuota } from "./cloud";
 import type { Caller } from "./caller";
 import { handle, type Context } from "./context";
-import { checkSameSite, sameSitePolicy } from "./same-site";
+import { checkSameSite, sameSitePolicy, sharesApp } from "./same-site";
 
 const DAY = 86_400_000;
-/** Names below the default domain that could pass for the service itself. */
-const RESERVED = new Set(["www", "app", "api", "admin", "mail", "smtp", "imap", "ftp", "ns1", "ns2", "login", "auth", "account", "accounts", "support", "help", "status", "billing", "security", "static", "assets", "cdn", "docs", "blog", "reslope", "test", "staging", "preview", "share", "shares", "postmaster", "abuse", "webmaster", "hostmaster"]);
 
 function hostName(value: string) {
   const host = value.includes(":") ? null : hostname(value), sites = config.hostedSites!;
   if (!host) throw invalid("invalid_hostname", `"${value}" is not a host name.`);
-  const reserved = classifyHost(sites, host) !== "site" || host === sites.defaults || (sites.defaults && covers("*." + sites.defaults, host) && RESERVED.has(host.split(".")[0]))
+  const reserved = classifyHost(sites, host) !== "site" || host === sites.defaults || (sites.defaults && covers("*." + sites.defaults, host) && RESERVED_NAMES.has(host.split(".")[0]))
     || [sites.share, sites.preview].some(domain => domain && sameSite(host, domain));
   if (reserved) throw invalid("reserved_hostname", `${host} is reserved by this server.`);
   return host;
@@ -65,9 +64,9 @@ const view = (host: Host, row?: Row, blocked = false) => {
   };
 };
 export async function hostViews(q: RbacQuery, siteId: string, now: number) {
-  const rows = await q(`${hostStateSql} WHERE b.site_id=$1 ORDER BY b.canonical DESC,b.host`, [siteId]), { app } = config.hostedSites!;
-  const serves = rows.some(row => sameSite(String(row.host), app)) ? (await sameSitePolicy(q, now)).serves : true;
-  return rows.map(row => view(toHost(row), row, !serves && sameSite(String(row.host), app)));
+  const rows = await q(`${hostStateSql} WHERE b.site_id=$1 ORDER BY b.canonical DESC,b.host`, [siteId]);
+  const serves = rows.some(row => sharesApp(String(row.host))) ? (await sameSitePolicy(q, now)).serves : true;
+  return rows.map(row => view(toHost(row), row, !serves && sharesApp(String(row.host))));
 }
 const oneView = async (q: RbacQuery, siteId: string, host: string, now: number) => (await hostViews(q, siteId, now)).find(row => row.hostname === host)!;
 
@@ -84,6 +83,7 @@ async function switchOn(context: Context, site: Site & { ownerId: string }, host
   if (!site.officialVersionId) throw conflict("no_official_version", "Publish a version first. Only the official version can be served.");
   if (site.officialVersionId !== version) throw conflict("version_mismatch", "The official version is another one now. Look at it and name it.", { officialVersion: site.officialVersionId });
   await assertApproved(q, site.id, "version:" + version);
+  await admitNewSite(q, site, version, now);
   const declared = await versionRules(site.id, version), by = { userId: caller!.userId!, credentialId: caller!.credentialId };
   await adopt(q, site, version, declared, Object.keys(declared.collections), by, now);
   const rules = await assertServable(q, site.id, version);
@@ -116,11 +116,17 @@ export const hostHandlers = {
     },
   }),
   host_bind: handle("host_bind", {
-    prepare: (_context, { hostname: name }) => reachesServer(hostName(name), config.hostedSites!.app),
+    async prepare(_context, { hostname: name, enable }) {
+      const host = hostName(name);
+      if (enable) await checkReputation(host);
+      return reachesServer(host, config.hostedSites!.app);
+    },
     async run(context, input, reached) {
       const { q, caller, now, record, notify } = context, host = hostName(input.hostname), { site, owner } = await ownerOrAdministrator(context, input.slug, "sites:bind");
       if (owner) requireHosts(caller, [host]);
       else if (input.enable) throw forbidden("owner_required", "An administrator prepares a host name. Only the owner of the artifact switches it on.");
+      const counted = await q("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND state<>'redirect' LIMIT 1", [site.id]);
+      if (!counted.length) await takeQuota(q, site.tenantId, "sites", 1, now);
       const warnings = await checkSameSite(q, host, input.acknowledgeSameSite, now), domain = entryFor(await pool(q, host, now), host);
       if (!domain || (domain.workspaceId && domain.workspaceId !== site.tenantId)) throw conflict("domain_not_verified", `No verified domain that you can use covers ${host}.`);
       await bindHost(q, { host, siteId: site.id, domainId: domain.id, by: caller!.credentialId, pending: !owner, canonical: input.canonical, staging: input.staging }, now);
@@ -156,7 +162,11 @@ export const hostHandlers = {
     },
   }),
   host_enable: handle("host_enable", {
-    prepare: (_context, { hostname: name }) => reachesServer(hostName(name), config.hostedSites!.app),
+    async prepare(_context, { hostname: name }) {
+      const host = hostName(name);
+      await checkReputation(host);
+      return reachesServer(host, config.hostedSites!.app);
+    },
     async run(context, { slug, hostname: name, version, acknowledgeSameSite }, reached) {
       const { q, now } = context, host = hostName(name), site = await openArtifact(context, slug, "owner", { lock: true }), before = await hostOf(q, site.id, host);
       if (before.state === "redirect") throw conflict("host_redirects", `${host} only redirects. Bind it again first.`);

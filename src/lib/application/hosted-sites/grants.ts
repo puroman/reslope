@@ -2,6 +2,7 @@
 import { GRANT_PREFIX, type AdminOption, type GrantLimit, type SiteScope } from "@reslope/contracts/site-operations";
 import { hostname } from "@reslope/contracts/hosted-sites";
 import { administrator } from "@/lib/admin";
+import { config } from "@/lib/config";
 import { secret, sha256hex } from "@/lib/crypto";
 import { listOauthConnections } from "@/lib/db-accounts";
 import { forbidden, invalid, missing } from "@/lib/hosted-sites/errors";
@@ -10,6 +11,7 @@ import { readAudit } from "@/lib/hosted-sites/ledger";
 import { readState, setState } from "@/lib/hosted-sites/publishing";
 import { createId, toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
+import { administersAnyTenant } from "@/lib/rbac-access";
 import { roleOf } from "@/lib/site-rights";
 import { holds, openArtifact, type Right } from "./artifact";
 import { handle, type Context } from "./context";
@@ -28,7 +30,9 @@ interface Terms {
 async function check({ q, caller }: Context, terms: Terms) {
   const userId = caller!.userId!, scopes = [...new Set(terms.scopes)];
   const options = Object.fromEntries(Object.entries(terms.adminOptions).filter(([, on]) => on)) as Partial<Record<AdminOption, boolean>>;
-  if (scopes.some(scope => ofServer.includes(scope)) && !await administrator(userId)) {
+  // On Reslope Cloud somebody who administers a workspace may have domains for it. An option is for the whole server.
+  const ownDomains = config.cloud && !Object.keys(options).length && await administersAnyTenant(userId);
+  if (scopes.some(scope => ofServer.includes(scope) && !(scope === "domains:admin" && ownDomains)) && !await administrator(userId)) {
     throw forbidden("role_required", "Only an administrator of this server can give domains:admin, plugins:admin or tenants:admin.");
   }
   if (Object.keys(options).length && !scopes.includes("domains:admin")) throw invalid("option_without_scope", "adminOptions belong to the scope domains:admin.");

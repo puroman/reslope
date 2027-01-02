@@ -10,6 +10,7 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { databaseRoleAllows } from "@/lib/role-bindings";
 import { roleOf } from "@/lib/site-rights";
 import type { Site } from "@/lib/types";
+import { workspaceHost } from "@/lib/workspace-host";
 import type { Caller } from "./caller";
 
 /** `owner` is the person alone. The others are what the role of the person allows. */
@@ -24,7 +25,8 @@ type Asking = { q: RbacQuery; caller: Caller | null };
 export async function openArtifact({ q, caller }: Asking, slug: string, right: Right, { lock = false, trashed = false } = {}): Promise<Site & { ownerId: string }> {
   const [row] = await q(`SELECT * FROM sites WHERE slug=$1${trashed ? "" : " AND deleted_at IS NULL"}` + lockSuffix(lock), [slug]);
   const site = row && toSite(row);
-  if (!site?.ownerId || !caller?.userId || !await tenantActive(site.tenantId)) throw missing("Artifact");
+  const workspace = workspaceHost();
+  if (!site?.ownerId || !caller?.userId || (workspace && workspace.id !== site.tenantId) || !await tenantActive(site.tenantId)) throw missing("Artifact");
   if (caller.kind === "grant" && !caller.grant.artifacts.includes(site.id)) throw missing("Artifact");
   const role = await roleOf(site, caller.userId);
   if (!role) throw missing("Artifact");
