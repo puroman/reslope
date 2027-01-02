@@ -2,11 +2,13 @@
 
 External contributors send fork PRs to `main`, the default branch. Internal
 work branches from `dev` and returns there by PR. Run the [local checks](../CONTRIBUTING.md#verify-the-affected-components)
-first. Neither pushes nor PRs to `dev` start CI.
+first. A PR into `dev` runs only the design rules, which take about a minute.
+Everything else runs on the way into `main`. Pushes to `dev` start no CI.
 
 | Workflow | When it runs |
 | --- | --- |
 | Check and Design | PRs into `main`, pushes to `main` and manual dispatch |
+| Design rules on dev | PRs into `dev`. GitHub does not wait for it, so wait before you merge |
 | Local library of the desktop app | PRs into `main` matching [desktop paths](../.github/workflows/desktop-postgres.yml), dispatch and reusable calls |
 | Desktop app on macOS | PRs into `main` changing packaging or desktop workflows, and dispatch |
 | Desktop app for a release | Version tags (`v*`) and manual dispatch |
@@ -65,6 +67,7 @@ The static job checks this section before installing dependencies.
 | [Desktop app on macOS](../.github/workflows/desktop-mac.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/package/**`, `.github/workflows/desktop-*.yml` | `build` → `./.github/workflows/desktop-postgres.yml` (runners `["macos-15"]`) | — |
 | [Local library of the desktop app](../.github/workflows/desktop-postgres.yml) | `workflow_dispatch`<br>`workflow_call`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/postgres/**`, `apps/desktop/keeper/**`, `apps/desktop/parts/**`, `apps/desktop/package/**`, `apps/desktop/src/local/**`, `apps/desktop/src/agents/**`, `scripts/archive/**`, `scripts/local-server.mjs`, `scripts/agent-bridge.mjs`, `cli/src/mcp.ts`, `scripts/runtime-notices.mjs`, `src/content/**`, `public/**`, `skills/**`, `package.json`, `bun.lock`, `.github/workflows/desktop-*.yml` | `build` → `${{ matrix.runner }}` | `build` → runner `${{ fromJSON(inputs.runners \|\| inputs.commit && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]' \|\| '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}` |
 | [Desktop app for a release](../.github/workflows/desktop-release.yml) | `push` tags `v*`<br>`workflow_dispatch` | `check` → `ubuntu-24.04`<br>`build` → `./.github/workflows/desktop-postgres.yml` (runners `${{ needs.check.outputs.release != 'true' && '["macos-15"]' \|\| '' }}`)<br>`sign` → `macos-15`<br>`gather` → `ubuntu-24.04`<br>`draft` → `ubuntu-24.04` | — |
+| [Design rules on dev](../.github/workflows/dev-rules.yml) | `pull_request` branches `dev` | `dev-rules` → `ubuntu-latest` | — |
 | [Issue hygiene](../.github/workflows/issue-hygiene.yml) | `issues` types `opened`, `reopened`, `transferred`, `edited`, `labeled`, `unlabeled`, `milestoned`, `demilestoned`, `closed`<br>`issue_comment` types `created`, `edited`<br>cron `0 6 * * 1`<br>`workflow_dispatch` | `hygiene` → `ubuntu-latest` | — |
 | [Promote dev](../.github/workflows/promote.yml) | cron `17 */6 * * *`<br>`workflow_dispatch` | `promote` → `ubuntu-24.04` | — |
 | [Test failure issues](../.github/workflows/test-failure-issues.yml) | `workflow_run` workflows `Check`, `Desktop app on macOS`, `Local library of the desktop app`<br>types `completed`<br>branches `main` | `report` → `ubuntu-latest` | — |
