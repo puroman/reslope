@@ -108,7 +108,9 @@ it("requires a browser and same origin for token changes, and enforces both limi
   const bearer = "Bearer " + token;
   // A token is recognised here, but only one with the power "sign-ins" may go on.
   expect((await GET(browser(cookie, bearer))).status).toBe(403);
-  expect((await issue("child", origin, bearer)).status).toBe(401);
+  const child = await issue("child", origin, bearer);
+  expect(child.status).toBe(403);
+  expect(await child.json()).toMatchObject({ code: "insufficient_scope", scope: "sign-ins" });
   for (const [headers, status] of [
     [new Headers({ cookie, origin: "null" }), 401],
     [new Headers({ cookie, origin, authorization: bearer }), 403],
