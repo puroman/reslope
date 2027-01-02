@@ -203,7 +203,7 @@ it("builds with free computers and pinned actions, and gives Apple's credentials
       // The only job that may write. None of this publishes the draft, and a new line or action has to be a decision.
       assert.deepEqual(uses("draft"), ["actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"]);
       assert.deepEqual(lines("draft").filter(line => /\b(gh|curl|wget)\b/.test(line)), [
-        `[ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }`,
+        `[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }`,
         `drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')`,
         `"") gh release create "$TAG" --draft --verify-tag --title "Reslope \${TAG#v}" --notes "" --latest=false ;;`,
         `gh release upload "$TAG" --clobber files/*`,
