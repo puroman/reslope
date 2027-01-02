@@ -1,6 +1,6 @@
 /** What the packing and the signing of the app share. release-mac.mjs loads this before it takes the secrets, so nothing here comes from npm. */
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, symlink } from "node:fs/promises";
+import { copyFile, mkdir, readFile, symlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 const run = (command, ...values) => execFileSync(command, values, { stdio: ["ignore", "ignore", "inherit"] });
@@ -21,6 +21,8 @@ export async function forMac(folder, work, out, version) {
   run("ditto", ...bare, app, join(image, basename(app)));
   // People drag the app onto this.
   await symlink("/Applications", join(image, "Applications"));
+  // The window that the Finder opens, see image/draw.mjs.
+  for (const name of ["background.tiff", "DS_Store"]) await copyFile(join(import.meta.dirname, "image", name), join(image, "." + name));
   run("hdiutil", "create", "-quiet", "-volname", "Reslope", "-srcfolder", image, "-fs", "APFS", "-format", "ULFO", name + ".dmg");
   return name;
 }

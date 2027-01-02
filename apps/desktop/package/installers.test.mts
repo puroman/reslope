@@ -40,6 +40,7 @@ it("has a disk image and a ZIP with the signed app as it was made", { skip: !mac
   try {
     assert.deepEqual(readdirSync(image).filter(entry => !entry.startsWith(".")).sort(), ["Applications", "Reslope.app"]);
     assert.equal(readlinkSync(join(image, "Applications")), "/Applications");
+    for (const file of ["background.tiff", "DS_Store"]) assert.deepEqual(readFileSync(join(image, "." + file)), readFileSync(join(import.meta.dirname, "image", file)));
     assert.deepEqual(checkSignature(join(image, "Reslope.app"), made), []);
   } finally { run("hdiutil", "detach", "-quiet", image); }
   // No developer has signed them, so the check of a release must not let them through.
