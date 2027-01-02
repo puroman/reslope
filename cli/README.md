@@ -252,6 +252,18 @@ Reuse an ID only on that server and account. Folders and pins belong to a person
 - **`pins`** `list`, `add` and `remove` manage what you pinned; the last pinned comes first. Adding one again only moves it to
   the top. `remove` says so if an artifact was not pinned.
 
+### Personal shortcuts
+
+```bash
+reslope shortcuts prepare YOUR_SLUG --json     # id, account, slug and versionId
+reslope shortcuts resolve ARTIFACT_ID ACCOUNT  # what it opens now
+```
+
+Keep the `id` and `account` with the address of the server. They grant no access, and go on working when the slug changes.
+`prepare` prints the address for a browser that is signed in to the same account. `resolve` checks your access each time
+and gives the current version. "Shortcut unavailable" can mean another account, a removed artifact or lost access.
+A server without the feature `artifact-launch` is refused (`not_supported`).
+
 ## Work from a folder
 
 `push` and `pull` link a local folder to one artifact through a `.reslope.json` file in that folder.

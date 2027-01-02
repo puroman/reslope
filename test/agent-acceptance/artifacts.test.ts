@@ -47,3 +47,27 @@ it("starts a comment, resolves it and reopens it through MCP", async () => {
     expect((await owner.ok("comment_read", thread)).thread.resolution.status).toBe(status);
   }
 });
+
+it("keeps a personal shortcut on the current version, for its own account only", async () => {
+  const { owner, slug, title } = await publish();
+  const saved = await owner.ok("shortcut_prepare", { slug });
+  expect(saved).toEqual({ id: expect.any(String), account: expect.stringMatching(/^[0-9a-f]{64}$/), slug, versionId: expect.any(String) });
+  const target = { id: saved.id, account: saved.account };
+  expect(await owner.ok("shortcut_resolve", target)).toMatchObject({ ...saved, title });
+  const after = await owner.ok("update", { slug, expected_version: saved.versionId, html: "<h1>Salt marsh</h1>" });
+  expect(after.versionId).not.toBe(saved.versionId);
+  expect(await owner.ok("shortcut_resolve", target)).toMatchObject({ ...target, slug, versionId: after.versionId });
+
+  const reader = await member("reader");
+  expect(await reader.refused("shortcut_prepare", { slug })).toMatchObject({ error: "Shortcut unavailable" });
+  await owner.ok("set_visibility", { slug, visibility: "public" });
+  // Reading the artifact is not enough: the reader gets a shortcut of their own.
+  expect(await reader.refused("shortcut_resolve", target)).toMatchObject({ error: "Shortcut unavailable" });
+  const own = await reader.ok("shortcut_prepare", { slug });
+  expect(own).toMatchObject({ id: saved.id, versionId: after.versionId });
+  expect(own.account).not.toBe(saved.account);
+  await owner.ok("set_visibility", { slug, visibility: "private" });
+  await reader.refused("shortcut_resolve", { id: own.id, account: own.account });
+  await owner.ok("delete", { slug });
+  await owner.refused("shortcut_resolve", target);
+});

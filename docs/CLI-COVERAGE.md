@@ -12,12 +12,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Finding and reading | 29 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 37 | 0 | 0 |
-| Folders, pins, sharing defaults | 23 | 0 | 0 |
+| Folders, pins, sharing defaults | 25 | 0 | 0 |
 | Comments, likes, notifications | 25 | 0 | 0 |
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 240 | 9 | 0 |
+| **All** | 242 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -190,6 +190,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
+| Prepare a personal shortcut to an artifact | signed-in person | `reslope shortcuts prepare` | `reslope_shortcut_prepare` |
+| See what a personal shortcut opens now | signed-in person | `reslope shortcuts resolve` | `reslope_shortcut_resolve` |
 | List folders | signed-in person | `reslope folders list` | `reslope_folders` |
 | Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
 | Create a folder | signed-in person | `reslope folders create` |  |

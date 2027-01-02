@@ -4,13 +4,13 @@ import { requestBase } from "@/lib/public-base";
 import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
 
 type Arguments = {
-  slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string; token?: string;
+  slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string; token?: string; account?: string;
   query?: Record<string, string | string[]>; raw?: BodyInit; body?: unknown;
 };
 export type DispatchOptions = { http?: boolean; observe?: (response: Response) => void };
 export type Operation = keyof ReturnType<typeof routes>;
 
-function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
+function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token, account }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
   const templates = "/api/v1/templates", template = templates + "/" + encodeURIComponent(slug);
   const item = "/api/v1/artifacts/" + encodeURIComponent(slug);
   const thread = item + "/comments/" + encodeURIComponent(threadId);
@@ -51,6 +51,8 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     pins_add: async () => ["POST", "/api/v1/me/pins", (await import("./account/pins")).POST] as const,
     pin: async () => ["PUT", `/api/v1/me/pins/${encodeURIComponent(slug)}`, (await import("./account/pins")).PUT] as const,
     unpin: async () => ["DELETE", `/api/v1/me/pins/${encodeURIComponent(slug)}`, (await import("./account/pins")).DELETE] as const,
+    shortcut_prepare: async () => ["GET", `${item}/launch`, async (request: Request) => (await import("./launch")).launch(request, { slug })] as const,
+    shortcut_resolve: async () => ["GET", `/api/v1/launch/${encodeURIComponent(key)}/${encodeURIComponent(account)}`, async (request: Request) => (await import("./launch")).launch(request, { id: key, account })] as const,
     comments_list: async () => ["GET", `${item}/comments/agent-list`, (await import("./discussions/routes")).agentList.GET] as const,
     comment_read: async () => ["GET", thread, (await import("./discussions/routes")).thread.GET] as const,
     comment_messages: async () => ["GET", `${thread}/messages`, (await import("./discussions/routes")).messages.GET] as const,
@@ -183,9 +185,9 @@ export function apiRequest(source: Request, route: string, method = "GET", body?
 }
 
 export async function callApi(source: Request, op: Operation, args: Arguments = {}, options?: DispatchOptions) {
-  const { slug = "", versionId = "", file = "", threadId = "", messageId = "", shareId = "", name = "", key = "", token = "" } = args;
+  const { slug = "", versionId = "", file = "", threadId = "", messageId = "", shareId = "", name = "", key = "", token = "", account = "" } = args;
   const params = { slug, versionId, threadId, messageId, shareId, key, token };
-  const [method, path, handle] = await routes({ ...params, name, file })[op]();
+  const [method, path, handle] = await routes({ ...params, name, file, account })[op]();
   const query = new URLSearchParams();
   for (const [field, values] of Object.entries(args.query ?? {})) for (const value of [values].flat()) query.append(field, value);
   const route = query.size ? path + (path.includes("?") ? "&" : "?") + query : path;

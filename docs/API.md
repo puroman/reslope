@@ -618,6 +618,9 @@ Discard earlier answers. A 401 calls for sign-in. A 404 can mean the wrong accou
 Offer to reconnect without revealing details. Neither endpoint accepts a share key or version query.
 An ordinary link that specifies a version still opens that revision.
 
+Agents use `reslope_shortcut_prepare` and `reslope_shortcut_resolve`. On the command line, use
+`reslope shortcuts prepare <slug>` and `reslope shortcuts resolve <id> <account>`.
+
 ## Show a version in an app
 
 A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie, or a token as `Authorization: Bearer`. `v` picks a version; without it you get the one the person would see.

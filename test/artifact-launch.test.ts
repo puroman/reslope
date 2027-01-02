@@ -5,6 +5,8 @@ import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import { routes } from "../apps/api/src/http/listener";
+import { run } from "../cli/src/cli";
+import { ReslopeClient } from "../cli/src/client";
 import { personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { testAudit } from "./helpers";
 
@@ -100,4 +102,32 @@ it("requires the original account even when the next user takes ownership", asyn
   }
   await rbacQuery("UPDATE sites SET deleted_at=$1 WHERE id=$2", [Date.now(), site.id]);
   expect((await get(lookupPath(reissued), other.headers)).status).toBe(404);
+});
+
+it("prepares and resolves a shortcut from the command line with a token", async () => {
+  const { site, owner, binding } = await sample(), base = "https://library.example.test";
+  const other = await signIn();
+  async function cli(userId: string, args: string[], send: (request: Request) => Response | Promise<Response> = request => app.request(request)) {
+    const { authorization } = await personalToken(userId) as { authorization: string };
+    vi.stubEnv("RESLOPE_URL", base);
+    vi.stubEnv("RESLOPE_TOKEN", authorization.slice("Bearer ".length));
+    const out: string[] = [], err: string[] = [];
+    const code = await run(args, { out: line => out.push(line), err: line => err.push(line), stdin: async () => "" },
+      (baseUrl, token) => new ReslopeClient({ baseUrl, token, retries: 0, fetch: (async (url: string, init: RequestInit) => send(new Request(url, init))) as typeof fetch }));
+    return { code, out: out.join("\n"), err: err.join("\n") };
+  }
+  const resolve = ["shortcuts", "resolve", binding.id, binding.account];
+  const prepared = await cli(owner.id, ["shortcuts", "prepare", site.slug, "--json"]);
+  expect(prepared.code, prepared.err).toBe(0);
+  expect(JSON.parse(prepared.out)).toEqual(binding);
+  expect(JSON.parse((await cli(owner.id, [...resolve, "--json"])).out)).toMatchObject({ ...binding, kind: site.kind });
+  const shown = await cli(owner.id, ["shortcuts", "prepare", site.slug]);
+  expect(shown.out).toBe(launchUrl({ server: base, ...binding }));
+  expect(shown.err).toContain(resolve.join(" "));
+  expect((await cli(owner.id, resolve)).out).toContain("\t" + base + "/s/" + site.slug + "\t" + binding.versionId);
+
+  for (const args of [["shortcuts", "prepare", site.slug], resolve]) {
+    expect(await cli(other.id, args)).toMatchObject({ code: 1, out: "", err: expect.stringContaining("Shortcut unavailable") });
+    expect(await cli(owner.id, args, () => Response.json({ features: [] }))).toMatchObject({ code: 1, out: "", err: expect.stringContaining("too old") });
+  }
 });
