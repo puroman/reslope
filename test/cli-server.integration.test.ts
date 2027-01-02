@@ -2261,6 +2261,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       const { notifications, nextCursor } = await ok("notifications", "list", "--unread", "--limit", "1");
       expect(notifications).toMatchObject([{ excerpt: "Or green", title: "Tide of the backup", readAt: null, available: true }]);
       expect((await ok("notifications", "list", "--cursor", nextCursor)).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      expect(await ok("notifications", "show", notifications[0].id)).toMatchObject({ slug, versionId: site.current_version_id, threadId: thread.id, messageId: notifications[0].messageId });
       expect(await ok("notifications", "mark-read", notifications[0].id)).toMatchObject({ marked: [notifications[0].id], changed: true });
       expect((await ok("notifications", "list", "--unread")).notifications).toMatchObject([{ excerpt: "Use blue" }]);
       await ok("notifications", "mark-read", "--all");

@@ -8157,7 +8157,7 @@
     "/api/v1/notifications": {
       "get": {
         "operationId": "readNotifications",
-        "x-agent": {"exempt": {"reason": "CLI `reslope notifications list` covers this operation. No equivalent MCP tool.", "issue": 1245, "expires": "2027-04-01"}},
+        "x-agent": { "mcp": "reslope_notifications_list", "cli": "notifications list" },
         "summary": "Read your notifications, the newest first",
         "security": [
           {
@@ -8314,7 +8314,7 @@
       },
       "post": {
         "operationId": "createNotifications",
-        "x-agent": {"exempt": {"reason": "CLI `reslope notifications mark-read` covers this operation. No equivalent MCP tool.", "issue": 1245, "expires": "2027-04-01"}},
+        "x-agent": { "mcp": "reslope_notifications_mark_read", "cli": "notifications mark-read" },
         "summary": "Mark the account's notifications as read",
         "security": [
           {

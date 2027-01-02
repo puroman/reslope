@@ -1111,6 +1111,7 @@ reslope apps list
 reslope apps disconnect APP_ID --yes
 reslope connectors disconnect SLUG NAME --yes
 reslope notifications list --unread
+reslope notifications show NOTIFICATION_ID
 reslope notifications mark-read --all
 ```
 
@@ -1133,7 +1134,8 @@ reslope notifications mark-read --all
 - **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
   as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
   With `--json` a notification has the `slug` and `versionId` to open, on a server with the feature `notification-artifact`. They
-  are missing if you cannot open the artifact at its main address.
+  are missing if you cannot open the artifact at its main address. `show` names the artifact, version, thread and message that one
+  leads to, also without marking it, on a server with the feature `token-notification-target`.
 - **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
   they need `--yes`.
 - **A lost answer** is never reported as done, and neither is "not found" (404): look at the list then. Several tokens, apps or

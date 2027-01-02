@@ -85,6 +85,9 @@ export const mcpTools = [
   ["reslope_comment_people", "Find people to mention"],
   ["reslope_comment_image_add", "Upload a comment image"],
   ["reslope_comment_image_discard", "Discard an unused comment image"],
+  ["reslope_notifications_list", "List my notifications"],
+  ["reslope_notification_target", "Find where a notification leads"],
+  ["reslope_notifications_mark_read", "Mark notifications as read"],
   ["reslope_operation_status", "Publication status"],
   ["reslope_upload_retry", "Retry package processing"],
   ["reslope_upload_status", "Upload progress"],
@@ -113,6 +116,7 @@ export const dataMcpTools = [
 
 export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context", "reslope_likes",
   "reslope_comments_summary", "reslope_comments_unread", "reslope_comment_options", "reslope_comment_people",
+  "reslope_notifications_list", "reslope_notification_target",
   "reslope_access_explain", "reslope_access_managed", "reslope_access_people", "reslope_access_roles", "reslope_access_candidates",
   "reslope_get_visibility", "reslope_folders", "reslope_pins", "reslope_claim_list", "reslope_fork_options", "reslope_operation_status", "reslope_upload_status", "reslope_connection", "reslope_find", "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_export",
   "reslope_shortcut_prepare", "reslope_shortcut_resolve",
