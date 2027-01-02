@@ -2,6 +2,37 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.6.6 (2027-01-02)
+
+Every server has its own icon in the apps, phones open artifact links in the app, and agents can do much more over MCP: pins, uploads, sharing, roles, comments, likes and workspaces.
+
+### Faster and smaller
+
+- PostgreSQL records new files individually during a folder upload. Existing uploads can continue after the upgrade.
+
+### Added
+
+- **Open artifact links in the mobile app.** After signing in on your phone, open links with a connected account or stay in the browser. If several accounts match, choose which one to use.
+- **Agents can manage your pins.** The MCP tools `reslope_pins`, `reslope_pin` and `reslope_unpin` list, add and remove the artifacts at the top of your library. ([details](docs/MCP.md))
+- **Agents and the command line can use personal shortcuts.** `reslope_shortcut_prepare` and `reslope shortcuts prepare` give what a launcher keeps, and `resolve` says what it opens now. ([details](docs/API.md#open-a-personal-shortcut))
+- **Agents can list your uploads and open a preview.** `reslope_upload_list` shows what is unfinished, waiting or failed. `reslope_preview_address` and `reslope preview-url` give a temporary address for one version. ([details](docs/MCP.md#tools))
+- **Agents can take part in discussions over MCP.** On request they start threads on a file, quote or image place, edit, delete, react, follow, attach images and mark comments as read, with your own rights. ([details](docs/COMMENTS.md#agents))
+- **Agents can check copies, control data copying, hand over artifacts and download originals over MCP.** `reslope_fork_options` shows what a copy can include, `reslope_set_data_copy` allows or stops copying the shared data, `reslope_transfer_ownership` makes another member the owner, and `reslope_export` takes `original`. ([details](docs/MCP.md))
+- **Agents can read and change likes over MCP.** `reslope_likes` shows the count and recent likes, and `reslope_like` likes an artifact or takes the like back for a personal account. ([details](docs/COMMENTS.md))
+- **Agents can manage roles.** MCP tools show who has a role on an artifact or workspace, explain your own access, and give, change or remove a role. They follow the same rights as the API and the `reslope access` commands. ([details](docs/RBAC.md))
+- **Agents can manage sharing over MCP.** They can set a passcode, change separate links and their guests, invite people to a private app, choose who may comment and list visits. With a passcode from you, they can also read a protected artifact. ([details](docs/MCP.md#tools))
+- **Agents can manage workspaces over MCP.** New tools list and create workspaces, change their members and set their defaults, with the same permissions as the HTTP API. ([details](docs/MCP.md#tools))
+
+### Changed
+
+- **Every server has its icon in the apps.** The desktop menu and the phone app show the Reslope mark for a server without an icon of its own, instead of a letter or a symbol. A server that was built with its own icon now sends it to the apps. In the desktop menu the check of the current server is at the end of its row, and accounts on one server stand below its name.
+- **The Mac disk image has a window of its own.** It shows Reslope and the Applications folder side by side on the painted slope of the website, instead of two icons in a bare window.
+- The bundled Caddyfile now redirects HTTP and HTTPS requests for `reslope.space`, `rslp.io` and their `www` hosts to `https://reslope.dev` with a temporary 302, preserving the path and query. [Operator guide](deploy/README-redirects.md)
+
+### Fixed
+
+- Mention search finds commenters even when many matching viewers cannot read the discussion.
+
 ## 0.6.5 (2027-01-01)
 
 The desktop app of 0.6.4, with one fix. 0.6.4 itself has no downloads.
