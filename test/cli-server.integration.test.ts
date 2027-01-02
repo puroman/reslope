@@ -2197,7 +2197,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await mine("defaults", "clear", "--yes");
     // The rest changes only what is kept here, needs a power that such a token cannot have, or adds work that was published without an account.
     const all = (await done(reader, "help")).commands.filter((row: { changes: boolean }) => row.changes).map((row: { command: string }) => row.command);
-    expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup) /.test(name))).toEqual(["login", "logout", "pull", "tokens create", "claim", "mcp"]);
+    expect(all.filter((name: string) => !(name in refused) && !/^(admin|workspace|accounts|setup) /.test(name))).toEqual(["login", "logout", "pull", "connectors set-key", "connectors approve", "connectors connect", "tokens create", "claim", "mcp"]);
   }, 60_000);
 
   it("login and tokens create --read-only, until a plain login", async () => {
