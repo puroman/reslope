@@ -173,7 +173,7 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
     });
     const request = (userId: string, fields: Partial<OauthAuthorization> = {}): OauthAuthorization => ({
       id: createId("req"), clientId: "client", clientName: "App", redirectUri: "https://x.test/back", scope: "read", state: "s", codeChallenge: "c",
-      resource: "https://x.test/mcp", userId, codeHash: null, grantId: null, createdAt: now, expiresAt: later, approvedAt: null, consumedAt: null, ...fields,
+      resource: "https://x.test/mcp", userId, codeHash: null, grantId: null, createdAt: now, expiresAt: later, approvedAt: null, consumedAt: null, grantExpiresAt: null, ...fields,
     });
     const addSession = async (userId: string, fields = {}) => {
       const id = createId("ses");

@@ -2,6 +2,7 @@ import { templatePaths, templateSchemas } from "./template-api.mjs";
 import assert from "node:assert/strict";
 import { findAnswerSchema, findRequestSchema, grepAnswerSchema, grepRecoveryErrorSchema, grepRequestSchema, patchAnswerSchema, patchRecoveryErrorSchema, patchRequestSchema, readAnswerSchema, readRequestSchema, retrievalErrorSchema } from "@reslope/contracts/retrieval";
 import { actionsSchema, actionRunRequest } from "@reslope/contracts/artifact-actions";
+import { dataRuntimeRequest, personalDataRequest } from "@reslope/contracts/artifact-data-http";
 import { connectorsSchema, personalSharingSchema } from "@reslope/contracts/capabilities";
 import { answersOldNames, KEPT, NEW_NAMES, takesOldNames } from "@reslope/contracts/api-names";
 import { artifactStatusSchema, lifecycleChangeSchema } from "@reslope/contracts/artifact-status";
@@ -42,7 +43,7 @@ document.components.schemas.ConnectorDeclaration = JSON.parse(JSON.stringify(con
     ? value.replace("#/", "#/components/schemas/ConnectorDeclaration/")
     : value,
 ));
-for (const [name, schema] of Object.entries({ PersonalSharing: personalSharingSchema, ArtifactActions: actionsSchema, ArtifactActionRun: actionRunRequest, ArtifactStatus: artifactStatusSchema, LifecycleChange: lifecycleChangeSchema })) {
+for (const [name, schema] of Object.entries({ PersonalSharing: personalSharingSchema, ArtifactActions: actionsSchema, ArtifactActionRun: actionRunRequest, ArtifactDataRuntimeRequest: dataRuntimeRequest, PersonalDataRequest: personalDataRequest, ArtifactStatus: artifactStatusSchema, LifecycleChange: lifecycleChangeSchema })) {
   // As input, so that an answer may gain fields. A strict object still refuses them.
   const definition = z.toJSONSchema(schema, { io: "input" });
   delete definition.$schema;

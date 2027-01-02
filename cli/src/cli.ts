@@ -20,6 +20,7 @@ import { ApiError, NOT_ADMITTED, PackageError, refusedToken, tokenEnded, Reslope
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
 import { importData, parseImport, parseJson } from "./data-import.js";
+import { personalData } from "./data-personal.js";
 import { dataWriting, documentArgument } from "./data-write.js";
 import { count, when } from "./admin-shared.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
@@ -1522,6 +1523,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   commentWriting(s);
   sharedData(s);
   dataWriting(s);
+  personalData(s);
   uploading(s);
   signIns(s);
   notifying(s);
@@ -1545,7 +1547,11 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
       const baseError = unselected ? (unselected as Error).message : undefined;
       const eof = new Promise<void>(resolve => process.stdin.once("end", resolve).once("close", resolve));
       const tenantId = baseUrl && token ? await s.client().tenant() : undefined;
-      await serveMcp({ version, baseUrl, token, tenantId, baseError, log: io.err }, new StdioServerTransport(), eof);
+      // Only the claim tools need it, so the others keep working without.
+      const proof = () => {
+        try { return baseUrl && storedProof(baseUrl); } catch (error) { io.err((error as Error).message); return null; }
+      };
+      await serveMcp({ version, baseUrl, token, tenantId, baseError, proof, log: io.err }, new StdioServerTransport(), eof);
     });
   reads(program.command("skill")).description(t("Print the platform's publishing guide for agents (/for-agents.md)"))
     .action(async () => emit({ content: await client(false).skill() }, r => out(r.content)));

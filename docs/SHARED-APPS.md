@@ -31,7 +31,7 @@ A player can connect their own [MCP client](MCP.md) and say “Log a 23-minute r
 }
 ```
 
-Pass this to `reslope_action_run`. On a lost reply, reuse the exact inputs and key. For a new activity use a new ID and key. Call `getProgress` for the journal or `getWorkout` with the ID for one activity. Check for existing records before importing the same session a second way. Ask the player to review any sharing in Reslope.
+Pass this to `reslope_action_run`. On a lost reply, reuse the exact inputs and key. For a new activity use a new ID and key. Call `getProgress` for the journal or `getWorkout` with the ID for one activity. Check for existing records before importing the same session a second way. To share a result, call `reslope_data_personal` with `review`, show the player the preview and share only after they agree. They can also do it under **My data** in Reslope.
 
 ## Check a change before publishing
 

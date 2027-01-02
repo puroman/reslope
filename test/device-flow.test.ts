@@ -61,9 +61,11 @@ describe("instructions for a second screen", () => {
   it("keeps strangers from approving a pending request", async () => {
     expect((await enter((await invite()).user_code, { origin: home })).status).toBe(401);
   });
-  it("a paired device cannot authorize a second one", async () => {
+  it("an ordinary paired device cannot authorize a second one", async () => {
     const { headers } = await pair();
-    expect((await enter((await invite()).user_code, { origin: home, ...headers })).status).toBe(401);
+    const response = await enter((await invite()).user_code, { origin: home, ...headers });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "insufficient_scope", scope: "sign-ins" });
   });
   it("rejects approval submitted by another site", async () => {
     const { headers } = await member();

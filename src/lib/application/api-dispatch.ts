@@ -1,5 +1,7 @@
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { anonIdFromRequest } from "@/lib/anon";
 import { backgroundSession, backgroundPasscode, backgroundShare, bindBackgroundSession, bindBackgroundPasscode, bindBackgroundShare } from "@/lib/background-session";
+import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
 import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
 
@@ -7,7 +9,8 @@ type Arguments = {
   slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string; token?: string; account?: string;
   query?: Record<string, string | string[]>; raw?: BodyInit; body?: unknown;
 };
-export type DispatchOptions = { http?: boolean; observe?: (response: Response) => void };
+/** `proof` also sends the anonymous cookie, and no other cookie: beside the credential, or in its place. */
+export type DispatchOptions = { http?: boolean; proof?: "beside" | "instead"; observe?: (response: Response) => void };
 export type Operation = keyof ReturnType<typeof routes>;
 
 function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token, account }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
@@ -44,8 +47,15 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     role_choices: async () => ["GET", "/api/v1/authorization/roles", (await import("./account/authorization-roles")).GET] as const,
     role_subjects: async () => ["GET", "/api/v1/authorization/subjects", (await import("./account/authorization-subjects")).GET] as const,
     public_list: async () => ["GET", "/api/v1/artifacts", (await import("./site-collection")).GET] as const,
+    anonymous_feed: async () => ["GET", "/api/v1/anonymous-feed", (await import("./anonymous-feed")).GET] as const,
+    claim_list: async () => ["GET", "/api/v1/me/adopt", (await import("./identity/adopt")).GET] as const,
+    claim: async () => ["POST", "/api/v1/me/adopt", (await import("./identity/adopt")).POST] as const,
+    claim_workspaces: async () => ["GET", "/api/v1/me/sharing/preferences", (await import("./account/sharing-preferences")).GET] as const,
     folders: async () => ["GET", "/api/v1/me/folders", (await import("./account/filing")).GET] as const,
     folder_update: async () => ["PATCH", `/api/v1/me/folders/${encodeURIComponent(key)}`, (await import("./account/filing")).PATCH] as const,
+    notifications: async () => ["GET", "/api/v1/notifications", (await import("./account/notifications")).GET] as const,
+    notifications_mark_read: async () => ["POST", "/api/v1/notifications", (await import("./account/notifications")).POST] as const,
+    notification_target: async () => ["GET", `/api/v1/notifications/${encodeURIComponent(key)}`, (await import("./account/notifications")).readTarget] as const,
     move: async () => ["PUT", "/api/v1/me/folders/assignments", (await import("./account/filing")).PUT] as const,
     pins: async () => ["GET", "/api/v1/me/pins", (await import("./account/pins")).GET] as const,
     pins_add: async () => ["POST", "/api/v1/me/pins", (await import("./account/pins")).POST] as const,
@@ -118,6 +128,11 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     read: async () => ["GET", `${item}/text`, (await import("./site-text")).GET] as const,
     list: async () => ["GET", "/api/v1/me/artifacts", (await import("./account/inventory")).GET] as const,
     whoami: async () => ["GET", "/api/v1/auth/me", (await import("./identity")).forTools] as const,
+    sign_in_start: async () => ["POST", "/api/v1/device/start", (await import("./identity/linked-accounts")).deviceStart] as const,
+    sign_in_poll: async () => ["POST", "/api/v1/device/poll", (await import("./identity/linked-accounts")).devicePoll] as const,
+    sign_in_approve: async () => ["POST", "/api/v1/device/approve", (await import("./identity/linked-accounts")).deviceApprove] as const,
+    app_review: async () => ["GET", "/api/v1/oauth/authorize", (await import("./identity/consent")).authorize] as const,
+    app_decide: async () => ["POST", "/oauth/decision", (await import("./identity/consent")).decide] as const,
     grep: async () => ["GET", `${item}/grep`, (await import("./find-in-files")).GET] as const,
     connector_status: async () => ["GET", `${item}/connectors?view=status`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
     connector_run: async () => ["POST", `${item}/connectors/${encodeURIComponent(name)}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
@@ -125,6 +140,8 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     action_run: async () => ["POST", `${item}/actions/run`, (await import("./artifact-data")).runAction] as const,
     data_describe: async () => ["GET", `${item}/data`, (await import("./artifact-data")).describe] as const,
     data_read: async () => ["POST", `${item}/data/read`, (await import("./artifact-data")).read] as const,
+    data_runtime: async () => ["POST", `${item}/data/runtime`, (await import("./artifact-data")).runtime] as const,
+    data_personal: async () => ["POST", `${item}/data/personal`, (await import("./artifact-data")).personal] as const,
     data_write: async () => ["POST", `${item}/data/write`, (await import("./artifact-data")).write] as const,
     workspaces: async () => ["GET", "/api/v1/workspaces", (await import("./account/organisations")).list] as const,
     workspace_create: async () => ["POST", "/api/v1/workspaces", (await import("./account/organisations")).create] as const,
@@ -166,7 +183,7 @@ const browser = [...common, "origin", "cookie", "x-edit-token", "x-management-re
 /** The proof that a passcode was accepted. An agent passes it on, but never a browser's session. */
 export const passcodeProof = /^(?:__Host-)?ah_(?:main|pass)_[\w-]+=[^;,\s]+$/;
 
-export function apiRequest(source: Request, route: string, method = "GET", body?: BodyInit, { http }: DispatchOptions = {}) {
+export function apiRequest(source: Request, route: string, method = "GET", body?: BodyInit, { http, proof }: DispatchOptions = {}) {
   const url = new URL(requestBase(source) + route);
   const headers = new Headers();
   for (const name of http ? browser : common) if (source.headers.has(name)) headers.set(name, source.headers.get(name)!);
@@ -179,6 +196,9 @@ export function apiRequest(source: Request, route: string, method = "GET", body?
     headers.set(ANALYTICS_CLIENT_HEADER, "mcp");
     headers.set("origin", url.origin);
   }
+  if (proof === "instead") for (const name of ["authorization", ACCOUNT_HEADER]) headers.delete(name);
+  const anonymous = proof && anonIdFromRequest(source);
+  if (anonymous) headers.set("cookie", requestCookies(new Request(url, { headers })).current.anonymous + "=" + encodeURIComponent(anonymous));
   if (typeof body === "string") headers.set("content-type", "application/json");
   const init = { method, headers, body, signal: source.signal, duplex: "half" };
   return copyRequestContext(source, new Request(url, init));

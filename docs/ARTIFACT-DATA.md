@@ -226,12 +226,31 @@ Errors carry a `code`: `invalid_argument`, `conflict`, `quota_exceeded` (too lar
 `resource_exhausted` (too many requests), `not_granted` or `unavailable`. If the artifact has no data, or
 you cannot open it, the answer is 404.
 
+## Your own records
+
+An app can keep private records for each person under `data/users/<viewerId>/private/`. You see and change
+yours under **My data** in the reader, with `reslope data personal SLUG`, with `reslope_data_personal`, or with
+`POST /api/v1/artifacts/<slug>/data/personal`:
+
+- `{"action":"review"}` lists each record with its `review` code, the `preview` that sharing would publish and what is `shared` now.
+- `{"action":"export"}` returns the complete documents.
+- `{"action":"share","path":"…","review":"…"}` publishes exactly that preview. `withdraw` takes it back, and `delete` removes the record too.
+- `{"action":"delete_all","review":"…"}` takes the `review` of the whole list.
+
+A code covers one exact record, app version and person. If any of them changed, the answer is 409: review again.
+Changes need write access, and share links are refused. An agent shows you the preview and asks before it shares.
+
+`reslope data runtime SLUG permissions` or `reslope_data_runtime` says what the app's page may do for you. The other
+questions are `roles`, `metadata`, `me`, `can`, `profiles`, `search` and `connector_status`. They change nothing.
+
 ## Agents
 
 | MCP | CLI |
 | --- | --- |
 | `reslope_data_read` | `reslope data ls`, `get`, `query` |
 | `reslope_data_write` | `reslope data set`, `import` |
+| `reslope_data_runtime` | `reslope data runtime` |
+| `reslope_data_personal` | `reslope data personal` |
 | | `reslope data export`, `snapshots`, `restore` |
 
 The MCP tools take the same fields, plus `slug`, `share_token` and `operation_key` for safe retries. Treat

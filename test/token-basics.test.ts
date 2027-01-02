@@ -663,12 +663,28 @@ describe("Notifications with a token", () => {
       expect(await marked(ben)).toEqual([]);
     });
 
-  it("leaves the address that opens one notification to the browser", async () => {
-    const { ben } = await reply(), [{ id }] = (await list(ben.headers)).items;
-    for (const headers of [(await token(ben)).headers, await appToken(ben, mayWrite)]) {
-      const answer = await send("GET", "notifications/" + id, headers);
-      expect([answer.status, answer.json.error]).toEqual([401, "A browser session is required"]);
-    }
-    expect((await send("GET", "notifications/" + id, ben.headers)).status).toBe(200);
+  it("says where one leads as in the browser, without marking it", async () => {
+    const { ben } = await reply(), [{ id }] = (await list(ben.headers)).items, path = "notifications/" + id;
+    const seen = await made("GET", path, ben.headers);
+    for (const headers of [(await token(ben)).headers, await appToken(ben), await appToken(ben, mayWrite)]) expect(await made("GET", path, headers)).toEqual(seen);
+    expect(await marked(ben)).toEqual([]);
+  });
+
+  it("says where one leads to nobody else, and not once the token or the access has ended", async () => {
+    vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
+    const { ada, ben, slug } = await reply(), [{ id }] = (await list(ben.headers)).items, path = "notifications/" + id;
+    const old = await token(ben), cut = await token(ben), live = await token(ben);
+    await old.revoke();
+    expect(brief(await send("GET", path, old.headers))).toEqual([401, "token_revoked"]);
+    for (const headers of [{}, bearer("operator")]) expect((await send("GET", path, headers)).status).toBe(401);
+    expect((await send("GET", path, (await token(ada)).headers)).status).toBe(404);
+    let ending: Promise<unknown> | undefined;
+    hook.looked = async () => { ending ??= asAnotherRequest(cut.revoke as () => Promise<unknown>); await Promise.race([ending, pause(1000)]); };
+    const answer = await send("GET", path, cut.headers);
+    hook.looked = undefined;
+    await ending;
+    expect(answer.status, answer.text).toBe(401);
+    await made("PUT", `artifacts/${slug}/sharing`, ada.headers, { visibility: "private" });
+    expect((await send("GET", path, live.headers)).status).toBe(404);
   });
 });

@@ -189,8 +189,16 @@ async function admit(request: Request, siteId: string, servedVersionId?: string)
   return admission;
 }
 
-function browserWritable({ session, access }: Admission) {
-  return Boolean(session && !isTokenSession(session) && access.viewerId && access.level !== "view");
+function writable({ session, access }: Admission) {
+  return Boolean(session && access.viewerId && access.level !== "view");
+}
+
+function byToken({ session }: Admission) {
+  return Boolean(session && isTokenSession(session));
+}
+
+function browserWritable(admission: Admission) {
+  return writable(admission) && !byToken(admission);
 }
 
 /** For whom and where a page may write. It names the person, not the session: a page stays open when that is renewed. No secret. */
@@ -350,7 +358,7 @@ function pageConnectors(admission: Admission) {
 
 // A guest can opt in to personal app features only for an invitation they accepted.
 async function personalAccess({ session, shareId, site }: Admission) {
-  if (!session || shareId || isTokenSession(session)) return false;
+  if (!session || shareId) return false;
   return (!session.guest && !await isGuestUser(session.userId)) || isAppMember(rbacQuery, site.id, session.userId);
 }
 
@@ -362,10 +370,10 @@ function assertPageConnectorRun(admission: Admission | null, name: string, sessi
   }
 }
 
+/** A token says who asks. Anybody else has to be the reader of this site, for an exact version. */
 export const runtime = dataHandler(async (request, siteId) => {
-  if (!isSameOrigin(request) || !new URL(request.url).searchParams.get("version_id")) notFound();
   const admission = await runtimeAdmission(request, siteId);
-  if (!admission || (admission.session && isTokenSession(admission.session))) notFound();
+  if (!admission || (!byToken(admission) && (!isSameOrigin(request) || !new URL(request.url).searchParams.get("version_id")))) notFound();
   limitAnonymousRead(request, admission);
   const input = await readInput(request, dataRuntimeRequest);
   const { site, session, role, current, served } = admission;
@@ -391,7 +399,7 @@ export const runtime = dataHandler(async (request, siteId) => {
     }
     case "connector_run": {
       if (!session || presentsToken(request)) {
-        throw new DataHttpError(403, "not_granted", "A browser sign-in is required to run connectors from the page.");
+        throw new DataHttpError(403, "not_granted", "A browser sign-in is required to run connectors from the page. With a token, use the connector's own run operation.");
       }
       assertPageConnectorRun(admission, input.name, session.id);
       const limited = await checkConnectorRunLimit(siteId, input.name);
@@ -419,7 +427,7 @@ export const runtime = dataHandler(async (request, siteId) => {
       const path = logicalPath(input.path, parse);
       const policy = accessPolicy(request, admission);
       return privateJson(input.operation === "read" ? policy.canRead(path)
-        : browserWritable(admission) && policy.canWrite(path));
+        : writable(admission) && policy.canWrite(path));
     }
     case "me": {
       const scopes = await identityScopes(admission, current.capabilities, served.capabilities);
@@ -529,18 +537,18 @@ export const runAction = dataHandler(async (request, siteId) => {
   return response;
 });
 
-/** Browser controls only. No page operation can supply an approval, a viewer or a summary. */
+/** The person's own browser controls or token. No page operation can supply an approval, a viewer or a summary. */
 export const personal = dataHandler(async (request, siteId) => {
   const admission = await admit(request, siteId);
   const { session, access: { viewerId }, current, served } = admission;
-  if (!isSameOrigin(request) || !session || !viewerId || request.headers.has(dataPageWriteHeader) ||
+  if (!session || !viewerId || request.headers.has(dataPageWriteHeader) || (!byToken(admission) && !isSameOrigin(request)) ||
       !await personalAccess(admission)) {
     throw new DataHttpError(403, "not_granted", "Open the app directly with your signed-in account.");
   }
   const input = await readInput(request, personalDataRequest);
-  const writable = browserWritable(admission);
+  const canChange = writable(admission);
   const mutate = input.action !== "review" && input.action !== "export";
-  if (mutate && !writable) throw new DataHttpError(403, "not_granted", "Data write is not allowed.");
+  if (mutate && !canChange) throw new DataHttpError(403, "not_granted", "Data write is not allowed.");
   if ("path" in input) {
     try { safeRelativePath(input.path); }
     catch { invalid("Invalid personal record path."); }
@@ -558,7 +566,7 @@ export const personal = dataHandler(async (request, siteId) => {
   if (input.action === "export") return privateJson({ documents: sources.map(row => row.document) });
   const { canRead, canShare } = accessPolicy(request, admission);
   const state = personalReview(sources, {
-    viewerId, siteId, versionId: current.id, generation, writable, canRead, canShare,
+    viewerId, siteId, versionId: current.id, generation, writable: canChange, canRead, canShare,
     sharing: current.id === served.id ? current.capabilities.db?.sharing : undefined,
   });
   if (!("review" in input)) return privateJson(state);

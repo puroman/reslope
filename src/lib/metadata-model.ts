@@ -114,7 +114,7 @@ export const toDeviceGrant = columns<DeviceGrant>("deviceCode", "userCode", "sta
 const clientFields = columns<OauthClientRecord>("id", "secretHash", "name", "tokenEndpointAuthMethod", "createdAt", "lastUsedAt");
 export const toOauthClient = (row: Row): OauthClientRecord => ({ ...clientFields(row), redirectUris: decode(row.redirect_uris) });
 export const toOauthAuthorization = columns<OauthAuthorization>("id", "clientId", "clientName", "redirectUri", "scope", "state",
-  "codeChallenge", "resource", "userId", "codeHash", "grantId", "createdAt", "expiresAt", "approvedAt", "consumedAt");
+  "codeChallenge", "resource", "userId", "codeHash", "grantId", "createdAt", "expiresAt", "approvedAt", "consumedAt", "grantExpiresAt");
 export const toOauthToken = columns<OauthToken>("id", "kind", "grantId", "userId", "clientId", "clientName", "scope", "resource",
   "grantCreatedAt", "createdAt", "expiresAt", "absoluteExpiresAt", "lastUsedAt", "revokedAt");
 export const toOauthConnection = columns<OauthConnection>("id", "clientId", "clientName", "scope", "connectedAt", "lastUsedAt");

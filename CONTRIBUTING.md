@@ -251,9 +251,11 @@ Build HTTP, MCP and CLI access first. A UI is optional. CI enforces this in thre
   `reslope_guide` serves the standalone `reslope://guide` resource.
 - `bun run check:architecture` checks web and shared client requests against
   OpenAPI. Keep browser navigation within the router. Use the client for API
-  calls and avoid server actions. A missing surface, session-only operation or
-  private web endpoint needs a reason, positive issue number and UTC expiry
-  date. Replace the exemption with a mapping before it expires.
+  calls and avoid server actions. A missing surface or session-only operation
+  needs a reason, positive issue number and UTC expiry date. Replace the
+  exemption with a mapping before it expires. Web requests that no server
+  answers, such as commands for the desktop app, are permanent exceptions in
+  [web-exceptions.mjs](scripts/web-exceptions.mjs).
 - `bun run check:agent-acceptance-changed` requires changes under
   `packages/contracts/routes/**`, `src/lib/**` or `apps/api/src/**` to add or
   modify a scenario or harness under `test/agent-acceptance/**/*.ts` or the
@@ -265,6 +267,6 @@ Build HTTP, MCP and CLI access first. A UI is optional. CI enforces this in thre
 Keep permanent exceptions rare. Use `x-agent.permanent` with exactly a short
 `reason` and a `category` of `protocol`, `provider-callback`, `browser-redirect`
 or `public-asset`. Session-cookie-only operations still require an expiring
-exemption. CI checks the exact count across route files and generated operations
+exemption. CI checks the exact count across route files, generated operations and web exceptions
 against `permanentLimit` in [agent-exceptions.json](packages/contracts/agent-exceptions.json).
 Update that pin in the same PR whenever the count increases or decreases.

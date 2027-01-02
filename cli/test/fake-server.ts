@@ -6,7 +6,7 @@ import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
 import type { CommentMention } from "../src/mention-types.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRequest, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
@@ -161,8 +161,11 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "artifact-launch"];
+  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "token-notification-target", "token-approvals", "artifact-launch"];
   apps: AppRow[] = [];
+  /** The app that asks at /oauth/authorize, and what was decided. */
+  appRequest: AppRequest = { kind: "invalid", title: "Unknown application", message: "The server could not verify this application." };
+  decision?: string;
   /** Newest first. */
   notifications: Notification[] = [];
   /** The connectors of each artifact. */
@@ -1507,6 +1510,20 @@ export class Library {
         return json({ device_code, user_code: "ABCD-EFGH", verification_url_manual: origin + "/activate",
           verification_url: origin + "/activate?code=ABCD-EFGH", user_message: "Open " + origin + "/activate and enter ABCD-EFGH", expires_in: 600, interval: 1 });
       }
+      case "POST /api/v1/device/approve": {
+        const person = this.mine(identity), { user_code, scopes } = await request.json(), grant = [...this.grants.values()].at(-1);
+        if (user_code !== "ABCD-EFGH" || grant?.status !== "pending") return fail(404, "No pending device matches this code", { code: "code_invalid" });
+        const asked = grant.scopes ?? [], lacking = asked.find(scope => scope !== "read" && !person.scopes!.includes(scope));
+        if (lacking) fail(403, "A token can only hand on powers that it has", { code: "insufficient_scope", scope: lacking });
+        if (JSON.stringify(scopes) !== JSON.stringify(asked)) fail(409, "Show these powers and send them back", { code: "confirm_scopes", name: grant.name ?? null, scopes: asked, expiresAt: person.expiresAt });
+        grant.status = "approved";
+        return json({ ok: true });
+      }
+      case "GET /api/v1/oauth/authorize": this.mine(identity); return json(this.appRequest);
+      case "POST /oauth/decision":
+        this.mine(identity);
+        this.decision = (await request.json()).decision;
+        return json({ location: "http://127.0.0.1:4510/complete?" + (this.decision === "allow" ? "code=once" : "error=access_denied") });
       case "POST /api/v1/device/poll": return this.authorize((await request.json()).device_code);
       case "GET /api/v1/me/artifacts":
         if (!identity) fail(401, "Please sign in first");
@@ -1536,7 +1553,14 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "me" && ["tokens", "connections"].includes(id)) return this.signIns(request, identity, id, action);
-    if (area === "launch") return identity ? json({ id, account: action, slug: id.replace("site_", ""), versionId: "ver_1" }) : fail(401, "Please sign in first");
+    if (area === "notifications" && id) {
+      if (!identity) fail(401, "Sign in to see your notifications");
+      const row = this.notifications.find(row => row.id === id);
+      if (!row?.available) fail(404, "Notification not available");
+      const { siteTitle: title, artifact, threadId, messageId } = row;
+      return json({ slug: artifact?.slug ?? "report", title, scope: { siteId: "site_1", versionId: artifact?.versionId ?? "ver_1", entry: row.shared ? { kind: "share", shareId: "shr_1" } : { kind: "main" } },
+        filePath: "index.html", packagePaths: false, threadId, messageId });
+    }
     if (area === "notifications") return this.inbox(request, url, identity);
     if (area === "authorization" && id === "effective") {
       const page = this.sites.get(url.searchParams.get("resourceId")!) ?? fail(404, "Resource not found");

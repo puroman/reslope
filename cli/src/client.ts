@@ -9,7 +9,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataProfiles, DataReadOptions, DataReadRequest,
-  DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
+  DataDocument, DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult, PersonalChange, PersonalReview, RuntimeQuestion,
 } from "./data-contract.js";
 import { t } from "./i18n.js";
 import type { CommentMention } from "./mention-types.js";
@@ -276,6 +276,9 @@ export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations
 export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; access?: "full" | "read"; scopes: string[]; expiresAt: number | null }
 /** An app that works for me. `clientHost` is where its description comes from; without one it chose its own name. */
 export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
+/** An app that asks to be connected. `redirect` carries a refusal that the app should hear. */
+export type AppRequest = { kind: "invalid"; title: string; message: string } | { kind: "redirect"; location: string } | { kind: "login" } | {
+  kind: "consent"; requestId: string; clientName: string; clientHost: string | null; returnHost: string; returnKind: string; scopes: string[] };
 /** `addedAt` is null when no key or connection is stored. The answer also has `hint`, the last characters of the key, and `addedBy`: never show them. */
 export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; host: string; state: string; addedAt: number | null; declaration?: Record<string, unknown>; stoppedReason?: string | null }
 /** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
@@ -284,6 +287,10 @@ export type Notification = { id: string; createdAt: number; readAt: number | nul
   siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null;
   /** From servers with `notification-artifact`, while I can open the artifact at its main address. */
   artifact?: { slug: string; versionId: string } });
+export interface NotificationTarget {
+  slug: string; title: string; filePath: string; packagePaths: boolean; threadId: string; messageId: string;
+  scope: { siteId: string; versionId: string; entry: { kind: "main" } | { kind: "share"; shareId: string } };
+}
 export interface Me { token?: { id?: string; access?: "full" | "read"; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; isAdmin?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
@@ -677,6 +684,13 @@ export class ReslopeClient {
     } catch (error) { return tokenEnded(error); }
   }
   devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
+  /** Approves with a token that has the power sign-ins. Without `scopes` it approves nothing: the refusal names what was asked for. */
+  approveDevice(user_code: string, scopes?: string[]) { return this.post<{ ok?: unknown }>("/api/v1/device/approve", { user_code, scopes }); }
+  /** What an app asks for, from the query of its address. */
+  appRequest(query: URLSearchParams) { return this.get<AppRequest>("/api/v1/oauth/authorize?" + query); }
+  decideApp(request: string, decision: "allow" | "decline") {
+    return this.post<{ location?: string }>("/oauth/decision", { request, decision });
+  }
   tokens() { return this.get<{ tokens: TokenRow[] }>("/api/v1/me/tokens"); }
   /** `ok` only when the server says so. */
   private async confirmed(method: string, path: string, body?: object): Promise<{ ok?: true }> {
@@ -690,6 +704,8 @@ export class ReslopeClient {
   notifications(query: { unread?: 1; before?: number; id?: string } = {}) {
     return this.get<{ items: Notification[]; nextCursor: { time: number; id: string } | null }>("/api/v1/notifications", query);
   }
+  /** Where one leads. Needs the feature `token-notification-target`. */
+  notificationTarget(id: string) { return this.get<NotificationTarget>("/api/v1/notifications/" + enc(id)); }
   /** One, or all up to a time. The server also confirms an ID that it does not know. */
   markRead(which: { id: string } | { through: number }) { return this.confirmed("POST", "/api/v1/notifications", which); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
@@ -1029,6 +1045,11 @@ export class ReslopeClient {
   }
   dataRead<T extends DataReadRequest>(slug: string, body: T, version_id?: string) {
     return this.post<T extends { action: "get" } ? DataGet : T extends { action: "profiles" } ? DataProfiles : DataPage>(site(slug) + "/data/read", body, { version_id });
+  }
+  dataRuntime(slug: string, body: RuntimeQuestion, version_id?: string) { return this.post<unknown>(site(slug) + "/data/runtime", body, { version_id }); }
+  /** A change is sent once. Its review code is used up, so a repeated one could only say that something changed. */
+  dataPersonal<T extends { action: "review" } | { action: "export" } | PersonalChange>(slug: string, body: T, version_id?: string) {
+    return this.request<T extends { action: "review" } ? PersonalReview : T extends { action: "export" } ? { documents: DataDocument[] } : { ok?: true }>("POST", site(slug) + "/data/personal", { body, query: { version_id }, retry: false });
   }
   dataWrite(slug: string, body: DataWriteRequest, options: { versionId?: string; operationKey?: string } = {}) {
     const receipt = options.operationKey ?? randomUUID();

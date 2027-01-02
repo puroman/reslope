@@ -6,18 +6,18 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 18 | 4 | 0 |
+| Signing in and accounts | 20 | 2 | 0 |
 | Publishing and editing | 33 | 0 | 0 |
 | Templates | 8 | 0 | 0 |
 | Finding and reading | 29 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 37 | 0 | 0 |
 | Folders, pins, sharing defaults | 25 | 0 | 0 |
-| Comments, likes, notifications | 25 | 0 | 0 |
-| Shared data and live connectors | 18 | 3 | 0 |
+| Comments, likes, notifications | 26 | 0 | 0 |
+| Shared data and live connectors | 20 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 242 | 9 | 0 |
+| **All** | 247 | 7 | 0 |
 
 ## Signing in and accounts
 
@@ -36,14 +36,14 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See the server's name, version, sign-in options | anyone | `reslope server info` |  |
 | List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
 | Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
-| Create a named personal token for another program | signed-in person | `reslope tokens create --out` |  |
+| Create a named personal token for another program | signed-in person | `reslope tokens create --out` | `reslope_sign_in_start`, `reslope_sign_in_poll` |
 | Create a token that can only read, for another program | signed-in person | `reslope tokens create --read-only` |  |
 | Sign in on this machine so that it can only read | signed-in person | `reslope login --read-only` |  |
 | List connected apps and what they may do | signed-in person | `reslope apps list` |  |
 | Disconnect an app | signed-in person | `reslope apps disconnect --yes --dry-run` |  |
-| Approve a new device or command line | signed-in person | Only in a browser |  |
+| Approve a new device or command line | signed-in person | `reslope tokens approve --yes --dry-run` | `reslope_sign_in_approve` |
 | Sign in at the identity provider | signed-in person | Only in a browser |  |
-| Allow or refuse an app that asks for access | signed-in person | Only in a browser |  |
+| Allow or refuse an app that asks for access | signed-in person | `reslope apps approve --yes --decline --dry-run` | `reslope_app_review`, `reslope_app_decide` |
 | Claim artifacts that were made in a browser before signing in | signed-in person | Only in a browser |  |
 
 ## Publishing and editing
@@ -53,8 +53,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publish a file, folder, ZIP or HTML from stdin | author | `reslope publish` | `reslope_publish`, `reslope_upload_start`, `reslope_upload_write` |
 | Publish with tags and a card in the same call | author | `reslope publish --tag --card --card-png --card-html` | `reslope_publish` |
 | Publish straight into a folder | author | `reslope publish --folder` |  |
-| Publish without an account, keep the proof, claim it after signing in | anyone | `reslope publish --anonymous`, `reslope claim` |  |
-| List and edit what I published without an account | anyone | `reslope find --anonymous`, `reslope edit --anonymous` |  |
+| Publish without an account, keep the proof, claim it after signing in | anyone | `reslope publish --anonymous`, `reslope claim` | `reslope_claim_list`, `reslope_claim` |
+| List and edit what I published without an account | anyone | `reslope find --anonymous`, `reslope edit --anonymous` | `reslope_find` |
 | Replace the content as a new version | author | `reslope update` | `reslope_update` |
 | Edit one file (replacement or patch) | author | `reslope edit` | `reslope_edit` |
 | Edit on top of an earlier version | author | `reslope edit --from-version` |  |
@@ -243,8 +243,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` | `reslope_comment_people` |
 | Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` | `reslope_likes`, `reslope_like` |
 | See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
-| Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
-| Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |
+| Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` | `reslope_notifications_list` |
+| See where a notification leads | signed-in person | `reslope notifications show` | `reslope_notification_target` |
+| Mark notifications read | signed-in person | `reslope notifications mark-read --all` | `reslope_notifications_mark_read` |
 
 ## Shared data and live connectors
 
@@ -255,6 +256,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List collections, limits and rules | reader | `reslope data ls` | `reslope_data_read` |
 | Get, list and query documents | reader | `reslope data get`, `reslope data query` | `reslope_data_read` |
 | Look up the people behind the data | reader | `reslope data profiles` | `reslope_data_read` |
+| See what an app lets me do there, and who its people are | reader | `reslope data runtime` | `reslope_data_runtime` |
+| Review, export, share, withdraw or delete my own private records in an app | signed-in person | `reslope data personal --export --share --withdraw --delete --delete-all --yes --dry-run` | `reslope_data_personal` |
 | Create or replace a document | writer | `reslope data set` | `reslope_data_write` |
 | Update some fields, or replace text in a field | writer | `reslope data update --field --old --new` | `reslope_data_write` |
 | Delete a document | writer | `reslope data delete --yes --dry-run` | `reslope_data_write` |
@@ -331,9 +334,7 @@ What gives an agent more power needs a person. What only shows or takes away acc
 
 | Ability | Reason |
 | --- | --- |
-| Approve a new device or command line | A token could otherwise create more tokens. |
 | Sign in at the identity provider | The identity provider needs the person. |
-| Allow or refuse an app that asks for access | A token could otherwise let more programs in. |
 | Claim artifacts that were made in a browser before signing in | Only that browser holds the proof. |
 | Look at an artifact with the eyes: full screen, phone size, side by side | It needs eyes. |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | They are stored only in that browser. |

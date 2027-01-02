@@ -5,7 +5,7 @@
 # who | ability | routes and live settings | how the command line covers it | agent tools
 #
 # "How" is one of: the commands (with the option that matters) · gap (listed in ability-gaps.txt) ·
-# exception E1 to E8 or E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
+# exception E3 to E8 or E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
 
 ## Signing in and accounts
 anyone | Sign in on this machine (a person approves in the browser) | POST /api/v1/device/start, POST /api/v1/device/poll | login | -
@@ -21,22 +21,22 @@ anyone | Remove a connection | - | accounts remove | -
 anyone | See the server's name, version, sign-in options | GET /api/v1/instance | server info | -
 signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | -
 signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | -
-signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
+signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | reslope_sign_in_start, reslope_sign_in_poll
 signed-in person | Create a token that can only read, for another program | POST /api/v1/device/start | tokens create --read-only | -
 signed-in person | Sign in on this machine so that it can only read | POST /api/v1/device/start | login --read-only | -
 signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | apps list | -
 signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | apps disconnect --yes --dry-run | -
-signed-in person | Approve a new device or command line | POST /api/v1/device/approve | exception E1 | -
+signed-in person | Approve a new device or command line | POST /api/v1/device/approve | tokens approve --yes --dry-run | reslope_sign_in_approve
 signed-in person | Sign in at the identity provider | GET /api/auth/login, GET /api/auth/callback, GET /v1/access/auth/oauth/callback | exception E3 | -
-signed-in person | Allow or refuse an app that asks for access | GET /api/v1/oauth/authorize, POST /oauth/decision | exception E2 | -
+signed-in person | Allow or refuse an app that asks for access | GET /api/v1/oauth/authorize, POST /oauth/decision | apps approve --yes --decline --dry-run | reslope_app_review, reslope_app_decide
 signed-in person | Claim artifacts that were made in a browser before signing in | GET /api/v1/me/adopt | exception E4 | -
 
 ## Publishing and editing
 author | Publish a file, folder, ZIP or HTML from stdin | POST /api/v1/artifacts, POST /api/v1/publications, POST /api/v1/uploads, PUT /api/v1/uploads/{versionId}/files/{relpath}, PUT /api/v1/uploads/{versionId}/chunks, POST /api/v1/uploads/{versionId}/commit | publish | reslope_publish, reslope_upload_start, reslope_upload_write
 author | Publish with tags and a card in the same call | POST /api/v1/publications | publish --tag --card --card-png --card-html | reslope_publish
 author | Publish straight into a folder | PUT /api/v1/me/folders/assignments | publish --folder | -
-anyone | Publish without an account, keep the proof, claim it after signing in | POST /api/v1/artifacts, POST /api/v1/me/adopt | publish --anonymous, claim | -
-anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | find --anonymous, edit --anonymous | -
+anyone | Publish without an account, keep the proof, claim it after signing in | POST /api/v1/artifacts, GET /api/v1/me/adopt, POST /api/v1/me/adopt | publish --anonymous, claim | reslope_claim_list, reslope_claim
+anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | find --anonymous, edit --anonymous | reslope_find
 author | Replace the content as a new version | POST /api/v1/artifacts/{slug}/versions, POST /api/v1/publications | update | reslope_update
 author | Edit one file (replacement or patch) | POST /api/v1/artifacts/{slug}/edit | edit | reslope_edit
 author | Edit on top of an earlier version | POST /api/v1/artifacts/{slug}/edit | edit --from-version | -
@@ -207,8 +207,9 @@ reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comm
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | reslope_comment_people
 reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | reslope_likes, reslope_like
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
-signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | -
-signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -
+signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | reslope_notifications_list
+signed-in person | See where a notification leads | GET /api/v1/notifications/{id} | notifications show | reslope_notification_target
+signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | reslope_notifications_mark_read
 
 ## Shared data and live connectors
 signed-in person | Discover named artifact actions and their inputs | GET /api/v1/artifacts/{slug}/actions | actions ls | reslope_actions_list
@@ -216,6 +217,8 @@ signed-in person | Run a named artifact action | POST /api/v1/artifacts/{slug}/a
 reader | List collections, limits and rules | GET /api/v1/artifacts/{slug}/data | data ls | reslope_data_read
 reader | Get, list and query documents | POST /api/v1/artifacts/{slug}/data/read | data get, data query | reslope_data_read
 reader | Look up the people behind the data | POST /api/v1/artifacts/{slug}/data/read | data profiles | reslope_data_read
+reader | See what an app lets me do there, and who its people are | POST /api/v1/artifacts/{slug}/data/runtime | data runtime | reslope_data_runtime
+signed-in person | Review, export, share, withdraw or delete my own private records in an app | POST /api/v1/artifacts/{slug}/data/personal | data personal --export --share --withdraw --delete --delete-all --yes --dry-run | reslope_data_personal
 writer | Create or replace a document | POST /api/v1/artifacts/{slug}/data/write | data set | reslope_data_write
 writer | Update some fields, or replace text in a field | POST /api/v1/artifacts/{slug}/data/write | data update --field --old --new | reslope_data_write
 writer | Delete a document | POST /api/v1/artifacts/{slug}/data/write | data delete --yes --dry-run | reslope_data_write
@@ -283,9 +286,8 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 ## Not abilities
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
-- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions | not an ability | -
-- | Reader protocol for a signed-in person's own data and sharing confirmation | POST /api/v1/artifacts/{slug}/data/personal | not an ability | -
-- | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
+- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, POST /api/v1/artifacts/{slug}/permissions | not an ability | -
+- | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug} | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -
 - | Documents for agents: the same text as reslope skill | GET /AGENTS.md, GET /llms.txt | not an ability | -

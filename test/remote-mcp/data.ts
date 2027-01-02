@@ -26,7 +26,7 @@ it("gives visitors, signed-in HTTP clients and tool users the same effective dat
   }
   expect((await ok("connection")).dataLimits).toEqual(limits);
   const names = (await sdk.listTools()).tools.map(t => t.name);
-  expect(names.filter(name => name.startsWith("reslope_data_"))).toEqual(["reslope_data_read", "reslope_data_write"]);
+  expect(names.filter(name => name.startsWith("reslope_data_"))).toEqual(["reslope_data_read", "reslope_data_write", "reslope_data_runtime", "reslope_data_personal"]);
 });
 
 it("treats a connector's self-declared trust as ordinary content", async () => {
