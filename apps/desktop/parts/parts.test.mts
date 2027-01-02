@@ -9,6 +9,7 @@ import type { Readable } from "node:stream";
 import { after, it } from "node:test";
 import { zipSync } from "fflate";
 import sharp from "sharp";
+import { pageFetch } from "./page-fetch.mts";
 import { startPostgres } from "../postgres/start.mts";
 import { check, list } from "./files.mjs";
 
@@ -101,7 +102,7 @@ it("runs the server with nothing but the folder", async () => {
     const session = await fetch(url + "/api/v1/auth/local-session", { method: "POST", headers: { authorization: "Bearer " + proof } });
     const headers = { cookie: session.headers.get("set-cookie")!.split(";")[0], origin: url };
     async function ask(path: string, status = 200, init: RequestInit = {}) {
-      const answer = await fetch(url + path, { ...init, headers: { ...headers, ...init.headers } });
+      const answer = await pageFetch(url + path, { ...init, headers: { ...headers, ...init.headers } });
       assert.equal(answer.status, status, `${path}: ${answer.status === status ? "" : await answer.text()}\n${log}`);
       return answer;
     }

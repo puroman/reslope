@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, afterEach, before, it } from "node:test";
 import type { LocalState } from "../src/local/watch";
+import { pageFetch } from "./page-fetch.mts";
 import { quietElectron } from "./quiet-electron.mts";
 
 /** A short path, so that the sockets are in it too, and go with it. */
@@ -77,7 +78,7 @@ function open(data: string, { from = parts, pauses = "100,200,300", rival = 30_0
     },
     async ask(path: string, body?: object) {
       const { address } = app.state() as { address: string }, { host, port } = new URL(address);
-      return fetch(`http://127.0.0.1:${port}/api/v1${path}`, { headers: { host, cookie, origin: address, "content-type": "application/json" }, ...body && { method: "POST", body: JSON.stringify(body) } });
+      return pageFetch(`http://127.0.0.1:${port}/api/v1${path}`, { headers: { host, cookie, origin: address, "content-type": "application/json" }, ...body && { method: "POST", body: JSON.stringify(body) } });
     },
     /** After a first start the new tables still have to reach the disk. The app waits 15 s for that, and the keeper uses force after 20 s, so a slow disk is no fault before then. */
     async ended(ms = Math.max(patience, 30_000)) {

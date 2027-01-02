@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { pageFetch } from "./page-fetch.mts";
+import { pageFetch } from "../parts/page-fetch.mts";
 import { buildWithApi } from "./build.mts";
 import { openApp, type App } from "../parts/open-app.mts";
 import { contrast } from "../src/app/tint.ts";
