@@ -58,6 +58,23 @@ it("names the library when it starts, and says what the first step is doing", as
   assert.equal((await draw({ ...base, servers: [here], trouble: "expired", here: { is: "running", since: 0 } })).text("h1"), "Sign in to your library again");
 });
 
+it("says how the command is, and lets the person change only the app's own", async () => {
+  const look = async (command: object | null) => {
+    const turned: unknown[] = [], note = (name: string) => async (...values: unknown[]) => { turned.push([name, ...values]); };
+    const page = await draw(base, { commandLine: async () => command, turnCommandLine: note("turn"), shareCommandLine: note("share") });
+    page.heard.onShow("servers" as unknown as object);
+    await new Promise(done => setTimeout(done, 50));
+    for (const button of page.all("[data-id=command] button")) button.click();
+    return [page.text("[data-id=command] small"), turned];
+  };
+  assert.deepEqual(await look(null), [undefined, []]);
+  assert.deepEqual(await look({ is: "off" }), ["Agents and you can run reslope in a terminal.", [["turn", true]]]);
+  assert.deepEqual(await look({ is: "on", path: "/a/reslope", found: true }), ["New terminals find it at /a/reslope.", [["turn", false]]]);
+  assert.deepEqual(await look({ is: "on", path: "/a/reslope", found: true, fixed: true }), ["New terminals find it at /a/reslope.", []]);
+  assert.deepEqual((await look({ is: "on", path: "/a/reslope", found: false }))[1], [["share"], ["turn", false]]);
+  assert.deepEqual(await look({ is: "other", path: "/b/reslope", version: "0.5.0" }), ["You have version 0.5.0 at /b/reslope already. The app leaves it as it is.", []]);
+});
+
 it("tells a session that has expired from a sign-out in Settings too", async () => {
   const page = await draw({ ...base, servers: [{ ...acme, signedIn: false, expired: true }, { ...acme, id: "b", current: false, signedIn: false }] });
   page.heard.onShow("servers" as unknown as object);

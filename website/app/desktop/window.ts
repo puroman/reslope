@@ -257,6 +257,10 @@ const bridge: Bridge = {
     loginAtStart = on ? "on" : "off";
   },
   async approveLogin() {},
+  // The window in the browser has no command.
+  async commandLine() { return null; },
+  async turnCommandLine() {},
+  async shareCommandLine() {},
   async signIn(id) {
     const target = state.servers.find(s => s.id === id);
     if (!target) return;

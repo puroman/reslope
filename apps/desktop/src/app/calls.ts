@@ -1,3 +1,4 @@
+import type { CommandLine } from "../command-line";
 import type { InstanceLook } from "@reslope/client";
 import { names, type Access, type Agent } from "../agents/names";
 import type { Problem } from "../servers/check";
@@ -141,6 +142,11 @@ export interface Calls {
   /** Restarts the app with the version that it has downloaded, or opens the page of the version that it has found or could not download. */
   getUpdate(): Promise<void>;
   openAtLogin(on: boolean): Promise<void>;
+  /** How the command `reslope` of the app is. Null for an app from the source, which has none. */
+  commandLine(): Promise<CommandLine | null>;
+  turnCommandLine(on: boolean): Promise<void>;
+  /** Puts it where all terminals look. macOS asks for a password first. */
+  shareCommandLine(): Promise<void>;
   /** Opens the system's own settings for what starts with it. */
   approveLogin(): Promise<void>;
   /** Signs in to an account that is in the list. */
@@ -181,7 +187,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], leave: [value => ["reload", "leave", "quit"].includes(value as string), flag], openLink: [address, id], open: [id], toggleSidebar: [], readerAct: [value => ["back", "comments", "share", "more", "full"].includes(value as string), flag, distance, value => Number.isSafeInteger(value)], openMenu: [], check: [address, flag],
-  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], connectAgent: [agent], disconnectAgent: [agent], copyForAgent: [agent], lookByItself: [flag], lookForUpdate: [], getUpdate: [], openAtLogin: [flag], commandLine: [], turnCommandLine: [flag], shareCommandLine: [], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
   move: [value => acts.includes(value as Act), id, id, id, id],
 };
 

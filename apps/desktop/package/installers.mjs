@@ -13,6 +13,9 @@ const root = resolve(import.meta.dirname, "../../.."), dist = join(import.meta.d
 const run = (command, ...values) => execFileSync(command, values, { stdio: ["ignore", "ignore", "inherit"] });
 export const linuxHome = "/usr/lib/reslope";
 
+/** What `/usr/bin/reslope` leads to. */
+const command = "../lib/reslope/resources/cli/bin/reslope";
+
 /** The name that Debian has for the processor. */
 const processor = { x64: "amd64", arm64: "arm64" }[process.arch];
 /** What Chromium and Electron load from the system. Newer releases keep these names for packages that they have renamed. */
@@ -55,6 +58,8 @@ profile reslope ${linuxHome}/reslope flags=(unconfined) {
 // An older AppArmor cannot read the profile, and does not need it. A newer one cannot when the person's own additions have a mistake, or it can refuse to load the profile. The app may not start then, but it is installed.
 const installed = `#!/bin/sh
 set -e
+# A command that somebody has put there stays.
+if [ "$1" = configure ] && [ ! -e /usr/bin/reslope ] && [ ! -L /usr/bin/reslope ]; then ln -s ${command} /usr/bin/reslope; fi
 from=${linuxHome}/resources/apparmor-profile
 if [ "$1" = configure ] && [ -d /etc/apparmor.d ]; then
   loaded=yes
@@ -71,6 +76,7 @@ fi
 `;
 const removed = `#!/bin/sh
 set -e
+if [ "$1" = remove ] && [ "$(readlink /usr/bin/reslope)" = ${command} ]; then rm -f /usr/bin/reslope; fi
 if [ "$1" = remove ] && [ -e /etc/apparmor.d/reslope ]; then
   if aa-enabled --quiet 2>/dev/null; then apparmor_parser --remove /etc/apparmor.d/reslope || true; fi
   rm -f /etc/apparmor.d/reslope
@@ -87,7 +93,7 @@ async function deb(folder, work, out, version) {
   await cp(folder, home, { recursive: true, verbatimSymlinks: true });
   await write(join(home, "resources/apparmor-profile"), profile);
   await mkdir(join(tree, "usr/bin"), { recursive: true });
-  // The name without "-app" is for the command line, which people have as `reslope` already.
+  // The name without "-app" is for the command line. Only `installed` makes that one, because dpkg would replace a `reslope` from elsewhere.
   await symlink("../lib/reslope/reslope", join(tree, "usr/bin/reslope-app"));
   await write(join(share, "applications/reslope.desktop"), entry);
   await write(join(share, "doc/reslope/copyright"), await readFile(join(root, "LICENSE")));

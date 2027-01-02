@@ -6,7 +6,7 @@ Use `publish` for a new address. To revise work at the same address, get its cur
 
 ## From checkout to first report
 
-Build the CLI from the [source checkout](https://github.com/puroman/reslope) with [Bun](https://bun.com/docs/installation) 1.5.
+The [desktop app](../apps/desktop/README.md#the-command-reslope) brings this command with it. Without the app, build the CLI from the [source checkout](https://github.com/puroman/reslope) with [Bun](https://bun.com/docs/installation) 1.5.
 The package is private. The commands below use the local build.
 
 **Try it without a server.** From the repository root, run `bun cli/examples/bikes.mjs`.

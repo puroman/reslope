@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { build } from "../build.mjs";
 import { check } from "../parts/files.mjs";
 import { macIcon } from "./icon.mjs";
+import { commandLine } from "./command-line.mjs";
 import { inside } from "./mac.mjs";
 import { checkSignature, contents, signing } from "./sign.mjs";
 import { spelling } from "./spelling.mjs";
@@ -51,6 +52,7 @@ export async function pack({ test = false } = {}) {
   const checksums = await json(join(root, "node_modules/electron/checksums.json"));
   let unsigned;
   try {
+    await commandLine(join(work, "cli"), root, version);
     if (!mac) await spelling(join(work, "spelling"), devDependencies.electron, checksums);
     await cp(join(desktop, "dist"), join(app, "dist"), { recursive: true });
     if (test) await cp(join(desktop, "test/app.mjs"), join(app, "test/app.mjs"));
@@ -69,7 +71,7 @@ export async function pack({ test = false } = {}) {
       dir: app, out, platform, arch, name: productName, executableName: mac || windows ? productName : "reslope", overwrite: true, quiet: true, prune: false, asar: true,
       electronVersion: devDependencies.electron, download: { checksums },
       appBundleId: identifier, protocols: [{ name: productName, schemes: [identifier] }], appVersion: version, icon: mac || windows ? join(work, mac ? "icon.icns" : "icon.ico") : undefined,
-      extraResource: mac ? [parts, join(desktop, "package/icon/Assets.car")] : [...windows ? ["icon.ico", "version.json", "LICENSES.txt"].map(name => join(work, name)) : [parts], join(work, "spelling")],
+      extraResource: mac ? [parts, join(work, "cli"), join(desktop, "package/icon/Assets.car")] : [...windows ? ["icon.ico", "version.json", "LICENSES.txt"].map(name => join(work, name)) : [parts], join(work, "cli"), join(work, "spelling")],
       // Windows shows these beside a running program.
       win32metadata: { CompanyName: productName, FileDescription: productName },
       // Without it macOS also installs an older app when the list says that it is a newer one.

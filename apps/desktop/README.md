@@ -13,6 +13,20 @@ Look for desktop installers in the [release assets](https://github.com/puroman/r
 
 There is no installer for Intel Macs. To use an existing server, select **Add a server** and enter its address. It needs Reslope 0.3.1 or later. To work locally, choose **This Mac**, or **This computer** on Linux.
 
+## The command reslope
+
+The app brings the [command line](../../cli/README.md) of its own version. A new terminal finds it as `reslope`, and every update of the app updates it. **Settings** says where it is and turns it off.
+
+- **Mac.** At its start, the app in the Applications folder puts a small file into `~/.local/bin`, or into `/usr/local/bin` if only that one is in your `PATH` and you can write there. If your terminals look in neither, **Settings** can ask macOS for a password and put it into `/usr/local/bin`. If you throw the app away, the file removes itself when it is next used.
+- **Debian and Ubuntu.** The package has `/usr/bin/reslope`, for everybody on the computer. The app cannot turn that off.
+- **Windows.** The installer adds `%LOCALAPPDATA%\Programs\Reslope\resources\cli\bin` to your own `PATH`, and the uninstaller removes it.
+
+If you have a `reslope` from elsewhere, such as Bun or a source checkout, the app never changes it and does not add its own. To check or change all this without the window, for example from an agent, run the one inside the app. It answers in JSON:
+
+```sh
+/Applications/Reslope.app/Contents/Resources/cli/bin/reslope command-line       # or: on, off
+```
+
 ## Open an artifact from the desktop
 
 Sign in and open the menu on a library card or **More** in the reader. Leave the name and icon set to **Reslope** for privacy, or choose **Customize name and icon**. Anyone using the device can see a custom label, even after you sign out.
@@ -256,7 +270,7 @@ bun run --cwd apps/desktop installers
 
 They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`. The window of the disk image is in [`package/image`](package/image): change `window.html`, then run `draw.mjs`, and `layout.py` if the size or the places of the icons change.
 
-The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. The command `reslope` is kept for the [command line](../../cli/README.md). Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
+The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. `/usr/bin/reslope` is the [command line](#the-command-reslope). The package makes it only if nothing is there, and its removal takes only its own. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
 
 #### The installer for Windows
 

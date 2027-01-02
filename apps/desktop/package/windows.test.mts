@@ -26,8 +26,12 @@ async function until(ready: () => unknown, what: string) {
   for (const end = Date.now() + 40_000; !ready(); await Bun.sleep(200)) assert.ok(Date.now() < end, what);
 }
 const end = () => void spawnSync("taskkill", ["/F", "/T", "/IM", "Reslope.exe"]);
+const command = join(home, "resources\\cli\\bin\\reslope.exe"), userPath = () => registry("HKCU\\Environment", "Path") ?? "";
+/** What a new terminal says. This process has the folders from before the installation. */
+const inTerminal = (words: string) => powershell(`$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User'); ${words}`);
 const files = (folder: string) => readdirSync(folder, { recursive: true }).map(String).filter(path => statSync(join(folder, path)).isFile()).sort();
 
+const pathBefore = userPath();
 before(() => {
   assert.ok(!existsSync(home), "Reslope is installed here already");
   // The app asks GitHub for no newer version.
@@ -49,6 +53,39 @@ it("installs the packed app for one person, and only in its own folder", () => {
   assert.equal(registry(scheme, "URL Protocol"), "");
   assert.equal(registry(scheme + "\\shell\\open\\command"), `"${program}" -- "%1"`);
   assert.equal(powershell("(New-Object -ComObject WScript.Shell).CreateShortcut($env:RESLOPE_LINK).TargetPath", { RESLOPE_LINK: link }), program);
+});
+
+it("gives new terminals the command, which the person and an agent can turn off for good", async () => {
+  assert.equal(inTerminal("reslope --version"), version);
+  assert.deepEqual(userPath().split(";").filter(folder => !pathBefore.split(";").includes(folder)), [join(command, "..")]);
+  const say = (...values: string[]) => JSON.parse(execFileSync(command, ["command-line", ...values], { encoding: "utf8" }));
+  assert.deepEqual([say().is, say().path, say().release], ["on", command, version]);
+  assert.equal(say("off").is, "off");
+  assert.equal(userPath(), pathBefore);
+  assert.equal(install(), 0);
+  assert.equal(userPath(), pathBefore);
+  assert.equal(say("on").is, "on");
+  // An agent can have it open, and Windows does not replace a program that runs.
+  const agent = spawn(command, ["mcp"], { stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, RESLOPE_URL: "http://127.0.0.1:1", RESLOPE_TOKEN: "none" } });
+  await Bun.sleep(1000);
+  assert.equal(agent.exitCode, null);
+  assert.equal(install(), 2);
+  agent.kill();
+  await once(agent, "exit");
+});
+
+it("leaves a command from elsewhere alone", () => {
+  const other = join(elsewhere, "bin"), set = (value: string) => powershell("[Environment]::SetEnvironmentVariable('Path', $env:RESLOPE_VALUE, 'User')", { RESLOPE_VALUE: value });
+  const now = userPath();
+  mkdirSync(other);
+  writeFileSync(join(other, "reslope.cmd"), "@echo 0.5.0\r\n");
+  set(pathBefore + ";" + other);
+  assert.equal(install(), 0);
+  assert.equal(inTerminal("reslope --version"), "0.5.0");
+  const said = JSON.parse(execFileSync(command, ["command-line"], { encoding: "utf8" }));
+  assert.deepEqual([said.is, said.path, said.version], ["other", join(other, "reslope.cmd"), "0.5.0"]);
+  set(now);
+  rmSync(other, { recursive: true });
 });
 
 it("starts inside Chromium's own sandbox, and a link from the browser cannot add a switch", async () => {
@@ -82,5 +119,6 @@ it("replaces an older app with all its files, and leaves only the data of the pe
   await until(() => !existsSync(home) && registry(entry, "DisplayVersion") === undefined, "The app is still there");
   assert.equal(registry(scheme, "URL Protocol"), undefined);
   assert.ok(!existsSync(link));
+  assert.equal(userPath(), pathBefore);
   assert.ok(existsSync(join(data, "updates.json")));
 });

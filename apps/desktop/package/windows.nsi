@@ -35,19 +35,24 @@ VIAddVersionKey LegalCopyright ""
 !insertmacro MUI_LANGUAGE "English"
 
 ; Windows lets nobody write to a program that runs. The app is never ended from here, because a page can hold something unfinished.
-!macro waitUntilClosed
-  ${DoWhile} ${FileExists} "$INSTDIR\Reslope.exe"
+!macro waitUntilClosed PROGRAM QUESTION
+  ${DoWhile} ${FileExists} "${PROGRAM}"
     ClearErrors
-    FileOpen $0 "$INSTDIR\Reslope.exe" a
+    FileOpen $0 "${PROGRAM}" a
     ${IfNot} ${Errors}
       FileClose $0
       ${ExitDo}
     ${EndIf}
-    ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Reslope is open. Quit it, then choose Retry." /SD IDCANCEL IDCANCEL`
+    ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${QUESTION}" /SD IDCANCEL IDCANCEL`
       SetErrorLevel 2
       Quit
     ${EndIf}
   ${Loop}
+!macroend
+!define COMMAND "$INSTDIR\resources\cli\bin\reslope.exe"
+!macro waitUntilAllClosed
+  !insertmacro waitUntilClosed "$INSTDIR\Reslope.exe" "Reslope is open. Quit it, then choose Retry."
+  !insertmacro waitUntilClosed "${COMMAND}" "The command reslope is still running, maybe for an agent. End it, then choose Retry."
 !macroend
 
 ; The whole folder is removed before an update, so nobody can choose another one: /D could name a folder with other files.
@@ -66,7 +71,7 @@ Function un.onInit
 FunctionEnd
 
 Section
-  !insertmacro waitUntilClosed
+  !insertmacro waitUntilAllClosed
   ; Files that the new version does not have any more.
   RMDir /r "$INSTDIR"
   SetOutPath "$INSTDIR"
@@ -91,10 +96,15 @@ Section
   WriteRegDWORD HKCU "${ENTRY}" "EstimatedSize" ${KILOBYTES}
   WriteRegDWORD HKCU "${ENTRY}" "NoModify" 1
   WriteRegDWORD HKCU "${ENTRY}" "NoRepair" 1
+  ; New terminals then find the command, unless the person has turned that off or has another one. The app works without it.
+  nsExec::Exec '"${COMMAND}" command-line start'
+  Pop $0
 SectionEnd
 
 Section Uninstall
-  !insertmacro waitUntilClosed
+  !insertmacro waitUntilAllClosed
+  nsExec::Exec '"${COMMAND}" command-line remove'
+  Pop $0
   ; A folder that a program works in cannot be removed.
   SetOutPath "$TEMP"
   RMDir /r "$INSTDIR"
