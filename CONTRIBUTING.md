@@ -199,6 +199,10 @@ on Linux x64 and ARM64. Packaging changes add macOS. If a job fails, open the
 red check in the PR to see the failing step and logs. Push a fix to the same
 branch to run the checks again. A missing or failing `ci-pass` blocks merging.
 
+Maintainers' work reaches `main` through a `promote/*` branch cut from the tip of
+`dev`. The gate rejects a PR from `dev` itself, because merging it deletes `dev`.
+See [Promotion](docs/CI.md#promotion).
+
 AI-assisted contributions are welcome. Use the name and email of the person running
 the agent as the Git author. Reserve `Co-authored-by:` trailers for human collaborators.
 You can describe how you used AI in the PR.

@@ -25,21 +25,28 @@ GitHub requires a PR, a green `ci-pass` and a merge commit. Check requires
 static, unit, postgres, electron and integration to succeed. A skipped job
 fails the gate. Design and the desktop builds report separately.
 
-The gate accepts a known fork or a same-repository head named `dev`,
+The gate accepts a known fork or a same-repository head named
 `promote/<name>` or `hotfix/<name>`. Missing head repositories fail closed.
+A PR from `dev` itself fails, because merging deletes the head branch.
 Retarget internal feature PRs to `dev`. Merge urgent hotfixes back into `dev`.
 
 ## Promotion
 
-When `dev` is ahead, Promote dev opens or reuses a `dev` → `main` PR and
-requests merge-commit auto-merge. The PR follows new commits on `dev`.
-GitHub Actions needs permission to create PRs. If creation is disabled,
-a maintainer can open the same PR. Check the workflow log for permission
+When `dev` is ahead, Promote dev creates `promote/<UTC date-time>` at its tip,
+opens a PR from that branch into `main` and requests merge-commit auto-merge.
+It reuses an open `promote/*` PR whose head is the tip of `dev`. If `dev` has
+moved on, it opens a new PR, then closes the older timestamped ones and deletes
+their branches. Named branches such as `promote/<name>` stay open.
+
+GitHub Actions needs permission to create PRs. GitHub can also refuse to let
+the workflow token create a branch when `dev` changes workflow files. In either
+case a maintainer can push a `promote/<name>` branch at the tip of `dev` and
+open the PR. The next run reuses it. Check the workflow log for permission
 errors and resolve conflicts before merging.
 
 A token-created PR can require approval to run CI. If Check has no active
 run or completed `ci-pass` for that head, promotion dispatches Design, Linux
-desktop, macOS and Check on `dev`. Each tests its dispatched commit, so the
+desktop, macOS and Check on the promotion branch. Each tests its dispatched commit, so the
 gate reports on the PR head. Dispatch skips the PR source guard. A failed
 gate needs a new commit. A regular PR run tests the proposed merge instead.
 
