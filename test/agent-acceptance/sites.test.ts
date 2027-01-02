@@ -170,4 +170,18 @@ describe.each(Object.entries<Ask>(interfaces))("over %s", (_via, ask) => {
     expect(await rbacQuery("SELECT id FROM sessions")).toEqual([]);
     expect(new Set(asked).size).toBeGreaterThan(20);
   }, 60_000);
+
+  it("a site that an agent published keeps its styles when people open it in the library", async () => {
+    await upsertUser({ authProvider: "oidc", providerSubject: "owner", email: EMAIL, emailVerified: true });
+    const { credential } = await rbacTransaction(q => bootstrapManager(q, EMAIL, Date.now()));
+    const { token } = (await ask(credential, "grant_create", { name: "Maker", scopes: ["sites:write", "sites:publish"], allowCreate: true, expiresInDays: 1 })).json;
+    const home = '<!doctype html><html><head><title>Tides</title><link rel="stylesheet" href="site.css"></head><body></body></html>';
+    const files = { "reslope.site.json": '{"schemaVersion":1}', "public/index.html": home, "public/site.css": "h1{color:teal}", "public/coast/index.html": home, "public/coast/site.css": "h1{color:navy}" };
+    const { site: { slug }, version } = (await ask(token, "site_create", { title: "Tides", files })).json;
+    expect((await ask(token, "site_publish", { slug, version, audience: "public" })).status).toBe(200);
+    for (const [path, style] of [["", "teal"], ["public/coast/index.html", "navy"]]) {
+      const { text } = await call(null, "GET", `/api/preview/${slug}/${path}`), base = /<base href="([^"]+)">/.exec(text)![1];
+      expect(await call(null, "GET", base + "site.css"), path).toMatchObject({ status: 200, text: expect.stringContaining(style) });
+    }
+  });
 });
