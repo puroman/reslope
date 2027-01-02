@@ -32,6 +32,29 @@ The gate accepts a known fork or a same-repository head named
 A PR from `dev` itself fails, because merging deletes the head branch.
 Retarget internal feature PRs to `dev`. Merge urgent hotfixes back into `dev`.
 
+## Dependency licenses
+
+`bun run check:licenses` in the static job fails when a package in `bun.lock`
+or `cli/bun.lock` has a license more restrictive than MIT. It reads licenses
+from installed packages and asks the npm registry about the others, such as
+builds for other platforms. It never trusts the recorded inventory, and a failed
+lookup fails the check.
+
+- [license-policy.json](../config/license-policy.json) holds the allowed SPDX
+  IDs, licenses recorded by hand for one exact version and `exceptionLimit`.
+- [license-exceptions.json](../config/license-exceptions.json) holds the approved
+  exceptions. Each has one package pattern, one license, a reason and an issue.
+  A `*` can only end a pattern. An exception that no package needs fails.
+
+One allowed branch of an `OR` is enough. Every part of an `AND` must be allowed.
+Empty, unknown and malformed licenses fail. Each violation is one JSON line on
+stderr with `code`, `package`, `license`, `scope` and `action`. After a dependency
+change, run `bun scripts/package-inventory.mjs` to update the inventory.
+
+PRs into `dev` do not run this check. Turn on the
+[pre-commit hook](../CONTRIBUTING.md#dependency-licenses) to catch violations
+before the promotion to `main`.
+
 ## Promotion
 
 When `dev` is ahead, Promote dev creates `promote/<UTC date-time>` at its tip,

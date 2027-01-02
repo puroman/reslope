@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import workspace from "../bun.lock";
 import cli from "../cli/bun.lock";
+import { checkPolicy, loadPolicy } from "./license-policy.mts";
 
 const root = new URL("../", import.meta.url);
 const path = new URL("docs/npm-packages.tsv", root);
@@ -23,46 +24,66 @@ function onlyDependabot() {
 }
 const botUpdate = checking && onlyDependabot();
 
-// The lockfile holds no licenses, and packages for other platforms are not installed here.
-async function licenseOf(key, name, version, folder, known) {
+const registry = new Map();
+async function fromRegistry(id) {
+  const response = await fetch("https://registry.npmjs.org/" + id, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return (await response.json()).license;
+}
+
+// The lockfile holds no licenses. Ask the registry about packages that are not installed here, such as builds for other
+// platforms, and never trust the recorded license, which anyone can edit.
+function licenseOf(key, name, version, folder) {
   const manifest = new URL(folder + "node_modules/" + key.match(/@[^/]+\/[^/]+|[^/]+/g).join("/node_modules/") + "/package.json", root);
   if (existsSync(manifest)) {
     const installed = JSON.parse(readFileSync(manifest, "utf8"));
     if (installed.name === name && installed.version === version) return installed.license;
   }
-  if (known !== undefined || (checking && !botUpdate)) return known;
-  const response = await fetch(`https://registry.npmjs.org/${name}/${version}`);
-  if (!response.ok) throw new Error(`Cannot read the license of ${name}@${version}: HTTP ${response.status}`);
-  return (await response.json()).license;
+  const id = `${name}/${version}`;
+  if (!registry.has(id)) registry.set(id, fromRegistry(id));
+  return registry.get(id);
 }
 
-function checkBotLicense(name, version, license, known) {
-  if (known !== undefined) {
-    if (license !== known) throw new Error(`License changed for ${name}@${version}`);
-    return;
-  }
-  if (!license.trim() || /^(unknown|unlicensed|none|noassertion)$/i.test(license.trim()))
-    throw new Error(`Cannot read the license of ${name}@${version}`);
-  if (licenses.has(name) && !licenses.get(name).has(license))
-    throw new Error(`License changed for ${name}@${version} to ${license}`);
-}
-
-const rows = new Set();
-for (const [scope, lock, folder] of [["workspace", workspace, ""], ["cli", cli, "cli/"]]) {
-  for (const [key, [id]] of Object.entries(lock.packages)) {
+const policy = loadPolicy();
+const violations = [];
+const packages = new Map();
+const entries = [["workspace", workspace, ""], ["cli", cli, "cli/"]].flatMap(([scope, lock, folder]) =>
+  Object.entries(lock.packages).map(([key, [id]]) => ({ scope, folder, key, id })));
+await Promise.all(Array.from({ length: 32 }, async () => {
+  for (let entry; (entry = entries.pop());) {
+    const { scope, folder, key, id } = entry;
     const at = id.lastIndexOf("@");
     const name = id.slice(0, at), version = id.slice(at + 1);
     if (version.startsWith("workspace:")) continue;
+    let declared;
+    try {
+      declared = await licenseOf(key, name, version, folder);
+    } catch (error) {
+      violations.push({ code: "license-lookup-failed", package: id, license: null, scope,
+        action: `Cannot read the license of ${id}: ${error.message}. Run bun install and bun install --cwd cli, check the network and try again.` });
+      continue;
+    }
+    const record = declared === undefined && policy.declared.find(other => other.package === name && other.version === version);
+    const license = record ? record.license : typeof declared === "string" ? declared : "";
+    const row = [name, version, license, scope].join("\t");
+    if (packages.has(row)) continue;
+    packages.set(row, { name, version, license, scope, recorded: !!record });
     const known = recorded.get([name, version, scope].join("\t"));
-    const declared = await licenseOf(key, name, version, folder, known);
-    const license = typeof declared === "string" ? declared : "";
-    if (botUpdate) checkBotLicense(name, version, license, known);
-    rows.add([name, version, license, scope].join("\t"));
+    if (botUpdate && (known === undefined ? licenses.has(name) && !licenses.get(name).has(license) : license !== known))
+      violations.push({ code: "license-changed", package: id, license, scope,
+        action: `License changed for ${id}. A person must review it and run bun scripts/package-inventory.mjs.` });
   }
+}));
+// After a failed lookup the list is incomplete, so unused exceptions and old credits would be false reports.
+if (!violations.some(({ code }) => code === "license-lookup-failed")) {
+  const rows = Array.from(packages.keys()).sort();
+  violations.push(...checkPolicy(rows.map(row => packages.get(row)), policy));
+  const output = [header, ...rows, ""].join("\n");
+  if (!checking) writeFileSync(path, output);
+  else if (!botUpdate && readFileSync(path, "utf8") !== output)
+    violations.push({ code: "inventory-stale", package: null, license: null, scope: "inventory",
+      action: "Run bun scripts/package-inventory.mjs to refresh the credits." });
 }
-const output = [header, ...Array.from(rows).sort(), ""].join("\n");
-if (checking) {
-  if (!botUpdate && readFileSync(path, "utf8") !== output) throw new Error("Run bun scripts/package-inventory.mjs to refresh the credits.");
-} else {
-  writeFileSync(path, output);
-}
+for (const violation of violations) console.error(JSON.stringify(violation));
+if (violations.length) process.exitCode = 1;
+else console.log("Checked the licenses of %d packages.", packages.size);

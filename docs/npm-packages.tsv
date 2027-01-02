@@ -1254,7 +1254,7 @@ supports-color	8.1.1	MIT	workspace
 supports-hyperlinks	2.3.0	MIT	workspace
 supports-hyperlinks	4.6.0	MIT	workspace
 supports-preserve-symlinks-flag	1.0.0	MIT	workspace
-svg-tags	1.0.0		workspace
+svg-tags	1.0.0	MIT	workspace
 synckit	0.12.3	MIT	workspace
 table	6.10.2	BSD-3-Clause	workspace
 tailwind-csstree	0.3.3	Apache-2.0	workspace

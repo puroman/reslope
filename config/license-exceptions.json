@@ -1,0 +1,44 @@
+[
+  {
+    "package": "@img/sharp-libvips-*",
+    "license": "LGPL-3.0-or-later",
+    "reason": "Runtime image library. Its notice is in licenses/sharp-libvips-1.3.4.txt.",
+    "issue": "https://github.com/puroman/reslope/issues/1360"
+  },
+  {
+    "package": "@img/sharp-win32-*",
+    "license": "LGPL-3.0-or-later",
+    "reason": "Runtime image library. Its notice is in licenses/sharp-libvips-1.3.4.txt.",
+    "issue": "https://github.com/puroman/reslope/issues/1360"
+  },
+  {
+    "package": "@img/sharp-wasm32",
+    "license": "LGPL-3.0-or-later",
+    "reason": "Runtime image library. Its notice is in licenses/sharp-libvips-1.3.4.txt.",
+    "issue": "https://github.com/puroman/reslope/issues/1360"
+  },
+  {
+    "package": "lightningcss",
+    "license": "MPL-2.0",
+    "reason": "Build-time only. Tailwind and Vite pull it in.",
+    "issue": "https://github.com/puroman/reslope/issues/1361"
+  },
+  {
+    "package": "lightningcss-*",
+    "license": "MPL-2.0",
+    "reason": "Build-time only. Tailwind and Vite pull it in.",
+    "issue": "https://github.com/puroman/reslope/issues/1361"
+  },
+  {
+    "package": "inter-ui",
+    "license": "OFL-1.1",
+    "reason": "The Inter font.",
+    "issue": "https://github.com/puroman/reslope/issues/1359"
+  },
+  {
+    "package": "caniuse-lite",
+    "license": "CC-BY-4.0",
+    "reason": "Build-time browser support data.",
+    "issue": "https://github.com/puroman/reslope/issues/1362"
+  }
+]
