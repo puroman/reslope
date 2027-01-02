@@ -74,7 +74,8 @@ jobs:
       - run: bun run --cwd apps/web build
       - run: bun test --timeout 120000 ./apps/web/test/contrast.test.mts
   website:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    # A hotfix has this one after its merge. GitHub counts a skipped job as passed.
+    if: (github.event.action != 'edited' || github.event.changes.base != null) && !(startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

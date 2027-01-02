@@ -21,11 +21,20 @@ the applicable checks. Title and body edits skip the jobs in an isolated
 concurrency group. Their skipped gate is called `metadata-only`, so those
 edits cannot replace a `ci-pass` result or cancel a running check.
 
+## Hotfixes
+
+A PR from `hotfix/<name>` in this repository into `main` has a short check: the
+static job and the unit tests that the change can reach. It skips postgres,
+electron and integration. The push to `main` after the merge runs everything,
+and Test failure issues reports what fails there. Of the Design checks only
+website waits for that push.
+Use it for small, urgent fixes only, and merge `main` back into `dev` afterwards.
+
 ## Merging into main
 
 GitHub requires a PR, a green `ci-pass` and a merge commit. Check requires
 static, unit, postgres, electron and integration to succeed. A skipped job
-fails the gate. Design and the desktop builds report separately.
+fails the gate, except the three that a hotfix skips. Design and the desktop builds report separately.
 
 The gate accepts a known fork or a same-repository head named
 `promote/<name>` or `hotfix/<name>`. Missing head repositories fail closed.
@@ -85,7 +94,7 @@ The static job checks this section before installing dependencies.
 | Workflow | Triggers and filters | Jobs and runners | Matrix by job |
 | --- | --- | --- | --- |
 | [Agent parity report](../.github/workflows/agent-parity-report.yml) | cron `0 6 * * 1`<br>`workflow_dispatch` | `report` → `ubuntu-latest` | — |
-| [Check](../.github/workflows/check.yml) | `workflow_dispatch`<br>`push` branches `main`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited` | `static` → `ubuntu-latest`<br>`unit` → `ubuntu-latest`<br>`postgres` → `ubuntu-latest`<br>`electron` → `ubuntu-latest`<br>`integration` → `ubuntu-latest`<br>`ci-pass` → `ubuntu-latest` | `unit` → shard `1`, `2`, `3`<br>`electron` → include `{"group":"links","ignore":"**/{electron,sign-in,send}.test.mts"}`, `{"group":"sessions","ignore":"**/{local-screens,open}.test.mts"}` |
+| [Check](../.github/workflows/check.yml) | `workflow_dispatch`<br>`push` branches `main`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited` | `static` → `ubuntu-latest`<br>`unit` → `ubuntu-latest`<br>`postgres` → `ubuntu-latest`<br>`electron` → `ubuntu-latest`<br>`integration` → `ubuntu-latest`<br>`ci-pass` → `ubuntu-latest` | `unit` → shard `1`, `2`, `3`, `4`<br>`postgres` → shard `1`, `2`, `3`<br>`electron` → include `{"group":"links 1","ignore":"**/{electron,local-screens,send,sign-in}.test.mts","part":"1/2"}`, `{"group":"links 2","ignore":"**/{electron,local-screens,send,sign-in}.test.mts","part":"2/2"}`, `{"group":"window","ignore":"**/{local-screens,open,sign-in}.test.mts"}`, `{"group":"sessions","ignore":"**/{electron,open,send}.test.mts"}`<br>`integration` → group `server`, `clients` |
 | [Design](../.github/workflows/design.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>`push` branches `main` | `rules` → `ubuntu-latest`<br>`components` → `ubuntu-latest`<br>`panels` → `ubuntu-latest`<br>`website` → `ubuntu-latest` | — |
 | [Desktop app on macOS](../.github/workflows/desktop-mac.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/package/**`, `.github/workflows/desktop-*.yml` | `build` → `./.github/workflows/desktop-postgres.yml` (runners `["macos-15"]`) | — |
 | [Local library of the desktop app](../.github/workflows/desktop-postgres.yml) | `workflow_dispatch`<br>`workflow_call`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/postgres/**`, `apps/desktop/keeper/**`, `apps/desktop/parts/**`, `apps/desktop/package/**`, `apps/desktop/src/local/**`, `apps/desktop/src/agents/**`, `scripts/archive/**`, `scripts/local-server.mjs`, `scripts/agent-bridge.mjs`, `cli/src/mcp.ts`, `scripts/runtime-notices.mjs`, `src/content/**`, `public/**`, `skills/**`, `package.json`, `bun.lock`, `.github/workflows/desktop-*.yml` | `build` → `${{ matrix.runner }}` | `build` → runner `${{ fromJSON(inputs.runners \|\| inputs.commit && '["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2022", "macos-15"]' \|\| '["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2022"]') }}` |
