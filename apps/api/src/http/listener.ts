@@ -136,8 +136,9 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   mounted.route("/", identityRoutes());
   mounted.route("/", discoveryRoutes());
   if (basePath) app.route("/", discoveryRoutes(basePath));
-  mounted.route("/", siteRoutes());
   mounted.route("/", accountRoutes());
+  // After the routes of accounts, where `/admin/workspaces/availability` is an address and not the name of a workspace.
+  mounted.route("/", siteRoutes());
   mounted.route("/", shareReaderRoutes());
   mounted.get("/api/auth/login", c => startBrowserLogin(c.req.raw));
   for (const path of OIDC_CALLBACK_PATHS) mounted.get(path, c => finishBrowserLogin(c.req.raw));
