@@ -50,7 +50,7 @@ export async function startInterface(t: TestContext, basePath: string) {
   return { origin, pages, refused, assets };
 }
 
-export async function startDesktop(t: TestContext, basePath: string) {
+export async function startDesktop(t: TestContext, basePath: string, allowDrafts = false) {
   const browser = await openChromium(t);
   const shipped = await startInterface(t, basePath);
   const traffic: { pathname: string; backend: string }[] = [];
@@ -66,7 +66,7 @@ export async function startDesktop(t: TestContext, basePath: string) {
     NODE_ENV: "production", RESLOPE_API_HOST: "127.0.0.1", RESLOPE_API_PORT: "0",
     RESLOPE_BASE_PATH: basePath, RESLOPE_PUBLIC_URL: gateway.publicUrl,
     RESLOPE_DATABASE_URL: database.url, RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: data,
-    RESLOPE_CREATE_POLICY: "login", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
+    RESLOPE_CREATE_POLICY: allowDrafts ? "open" : "login", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
     RESLOPE_ADMIN_EMAILS: feedAccounts.owner.email, RESLOPE_RATE_LIMIT: "off",
     RESLOPE_OIDC_ISSUER: oidc.issuer, RESLOPE_OIDC_CLIENT_ID: oidc.clientId, RESLOPE_OIDC_CLIENT_SECRET: oidc.clientSecret,
     RESLOPE_POSTHOG_KEY: "phc_fixture", RESLOPE_POSTHOG_HOST: "https://analytics.example.test", RESLOPE_POSTHOG_BROWSER: "on",
