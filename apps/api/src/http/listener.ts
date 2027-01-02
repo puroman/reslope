@@ -29,7 +29,8 @@ import { publicationRoutes } from "./publication-routes";
 import { compatibilityRoutes } from "./compatibility-routes";
 import { finishBrowserLogin, startBrowserLogin } from "@/lib/application/identity/browser";
 import { OIDC_CALLBACK_PATHS } from "@/lib/config";
-import { readAnonymousFeed, readExplore, readFeed } from "../directory";
+import { readExplore, readFeed } from "../directory";
+import { GET as readAnonymousFeed } from "@/lib/application/anonymous-feed";
 import { readInstance } from "../instance";
 
 export function routes(basePath: string, shutdown: AbortSignal) {

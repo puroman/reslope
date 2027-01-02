@@ -25,6 +25,8 @@ export interface LocalMcpOptions {
   baseUrl: string | null;
   token: string | null;
   tenantId?: string;
+  /** The proof of what this computer published without an account there. Read for each call, because it can come later. */
+  proof?: () => string | null;
   baseError?: string;
   version: string;
   log: (line: string) => void;
@@ -81,7 +83,11 @@ export async function createLocalMcpServer(opts: LocalMcpOptions) {
   async function open() {
     const remote = new Client({ name: "reslope-cli", version });
     const transport = new StreamableHTTPClientTransport(new URL(http!.baseUrl + "/mcp"), {
-      fetch: http!.mcpFetch, requestInit: { headers: { "user-agent": "reslope-cli/" + version + " (mcp)" } },
+      fetch: (input, init) => {
+        http!.setContext({ tenantId: opts.tenantId, anonymous: { cookie: opts.proof?.() ?? null } });
+        return http!.mcpFetch(input, init);
+      },
+      requestInit: { headers: { "user-agent": "reslope-cli/" + version + " (mcp)" } },
     });
     try {
       await remote.connect(transport, { signal: stop.signal, timeout: opts.connectTimeoutMs ?? 15000 });

@@ -3,7 +3,7 @@
     "/api/v1/anonymous-feed": {
       "get": {
         "operationId": "readAnonymousFeed",
-        "x-agent": {"exempt": {"reason": "CLI `reslope find` covers this operation. No equivalent MCP tool.", "issue": 1254, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_find", "cli": "find"},
         "summary": "List artifacts published with this browser's anonymous cookie",
         "responses": {
           "200": {
