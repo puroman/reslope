@@ -19,7 +19,8 @@ Keep deployment-specific notes with the operator.
 ## Before handoff
 
 Branch internal work from the latest `dev` and open PRs into `dev`. Run the
-checks below locally before opening a PR. No CI starts on pushes or PRs to `dev`.
+checks below locally before opening a PR. On a PR into `dev` only the
+design rules run (`dev-rules`, about a minute). Merge only when they pass.
 External contributors open fork PRs into the default branch, `main`.
 
 When opening a PR with T3 `pull_request_create`, pass `stack: false`. By default it

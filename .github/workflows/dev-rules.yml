@@ -1,0 +1,24 @@
+name: Design rules on dev
+# The quick part of design.yml. The job has a name of its own, so that its result never counts for a PR into main with the same head.
+on:
+  pull_request:
+    branches: [dev]
+permissions:
+  contents: read
+concurrency:
+  group: dev-rules-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dev-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check:tokens
+      - run: bun run lint
+      - run: bun --bun vitest run test/design-lint.test.ts test/design-coverage.test.ts test/design-catalogue.test.ts
+      - run: bun test ./test/design-workflow.test.mjs ./apps/desktop/test/style.test.mts
+      - run: bun test ./test/theme.test.mts
+        working-directory: apps/mobile
