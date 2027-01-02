@@ -11,7 +11,8 @@ export const asPage = (send: Send, mount = "") => async (request: Request): Prom
     if (scheme) headers["x-forwarded-proto"] = scheme;
     if (host) headers.host = host;
     const answer = await send(new Request(new URL(mount + CSRF_PATH, request.url), { headers }));
-    const { token } = await answer.json() as { token: string | null };
+    // A release before the token has no such address.
+    const { token } = answer.ok ? await answer.json() as { token: string | null } : { token: null };
     if (token) request.headers.set(CSRF_HEADER, token);
   }
   return send(request);
