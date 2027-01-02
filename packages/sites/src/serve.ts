@@ -28,6 +28,8 @@ export interface Visit {
   share?: boolean;
   /** Where the comments of a shared link are. Every page then gets a small bar that leads there. */
   bar?: string;
+  /** Names the icon that somebody set for the site. It takes the place of the one that a page links. */
+  icon?: string;
 }
 export interface Page {
   status: number;
@@ -83,8 +85,8 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit, plug
   };
   const absent = async (status: 404 | 410): Promise<Page> => {
     const { file, template } = rules.notFound ?? {};
-    const made = template ? await renderTemplate(place, template, null, path ?? "/", {}, query, status) : null, body = file ? await source.file(file) : null;
-    const text = made?.kind === "page" ? withHead(readPage(made.html), made.head && made.head.html, made.lang) : body && new TextDecoder().decode(body);
+    const made = template ? await renderTemplate(place, template, null, path ?? "/", {}, query, status) : null, body = file ? await source.file(file) : null, written = body && new TextDecoder().decode(body);
+    const text = made?.kind === "page" ? withHead(readPage(made.html), made.head && made.head.html, made.lang, visit.icon) : written && visit.icon ? withHead(readPage(written), null, "", visit.icon) : written;
     const page = text ? await html(text, "no-store", status) : { status, headers: headers(HTML, "no-store"), body: null, file: null };
     page.headers["X-Robots-Tag"] = closed ? "noindex, nofollow" : "noindex";
     if (visit.preview) page.headers["Cache-Control"] = "private, no-store";
@@ -117,7 +119,7 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit, plug
       if (made.kind === "missing") return absent(404);
       if (made.kind === "moved") return redirect(made.to, 301);
       // Only a whole page is completed. Nothing is added to one that wrote {{ seo }} itself.
-      return { ...await html(withHead(readPage(made.html), made.head && made.head.html, made.lang), age(rules.cache.html), 200, made.noindex), ...(answer.route.pagination && { reads: ["page"] }) };
+      return { ...await html(withHead(readPage(made.html), made.head && made.head.html, made.lang, visit.icon), age(rules.cache.html), 200, made.noindex), ...(answer.route.pagination && { reads: ["page"] }) };
     }
     case "file": break;
     default: {
@@ -136,7 +138,7 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit, plug
     const text = new TextDecoder().decode(body);
     if (answer.route?.preserveHead || body.length > MOST_HTML) return html(text, age(rules.cache.html));
     const page = readPage(text), noindex = closed || !indexed(rules, path!), head = headOfFile(place, path!, answer.route, page.about, noindex);
-    return html(withHead(page, head.html, answer.route?.locale ?? rules.site.language ?? rules.site.locales?.default ?? ""), age(rules.cache.html), 200, noindex);
+    return html(withHead(page, head.html, answer.route?.locale ?? rules.site.language ?? rules.site.locales?.default ?? "", visit.icon), age(rules.cache.html), 200, noindex);
   }
   const lasting = answer.immutable || hashedName(answer.file);
   const result = { status: 200, headers: headers(type, lasting ? "public, max-age=31536000, immutable" : age(rules.cache.assets)), body: null, file: answer.file };

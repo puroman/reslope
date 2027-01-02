@@ -16,6 +16,7 @@ export interface SiteReader {
   /** The plugins with these names that are switched on, in this order, without their secrets. */
   plugins(names: string[]): Promise<unknown[]>;
   media(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null>;
+  icon(host: string, version: string): Promise<SiteFile | null>;
   /** Of Reslope Cloud: whose app a host name is, and what the web process sent to visitors. */
   workspace(host: string): Promise<{ open: boolean } | null>;
   count(traffic: Record<string, [requests: number, bytes: number]>): Promise<void>;
@@ -29,6 +30,7 @@ export interface PreviewReader {
 const key = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/), draftQuestion = z.union([
   z.strictObject({ host: z.string().max(253), link: key }),
   z.strictObject({ host: z.string().max(253), session: key, read: z.literal("manifest") }),
+  z.strictObject({ host: z.string().max(253), session: key, read: z.literal("icon") }),
   z.strictObject({ host: z.string().max(253), session: key, read: z.literal("records"), query: recordQuery }),
   z.strictObject({ host: z.string().max(253), session: key, read: z.enum(["file", "media"]), path: z.string().max(1024) }),
 ]);
@@ -57,6 +59,7 @@ export function internalSites(config: SiteConfig, internalToken: string, askToke
       const drafts = await previews.read(host, data.session);
       if (!drafts) return reply(404);
       if (data.read === "manifest") return json(await drafts.manifest());
+      if (data.read === "icon") return send(await drafts.icon());
       if (data.read === "records") return json(await drafts.records(data.query));
       const path = pathOf(data.path);
       return path ? send(await drafts[data.read](path, request.headers.get("Range"))) : reply(404);
@@ -93,6 +96,7 @@ export function internalSites(config: SiteConfig, internalToken: string, askToke
         const query = recordQuery.safeParse(JSON.parse(searchParams.get("query") ?? "null"));
         return json(query.success ? await access.records(host, version, query.data) : null);
       }
+      if (pathname === "/internal/sites/icon") return send(await access.icon(host, version));
       if (!["/internal/sites/file", "/internal/sites/media"].includes(pathname)) return reply(404);
       const path = pathOf(searchParams.get("path") ?? "");
       return path ? send(await access[pathname.endsWith("/media") ? "media" : "file"](host, version, path, request.headers.get("Range"))) : reply(404);

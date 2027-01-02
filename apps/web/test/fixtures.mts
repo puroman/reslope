@@ -45,7 +45,7 @@ interface RecordedRequest {
   realIp?: string | string[]; forwardedFor?: string | string[]; forwardedHost?: string | string[]; origin?: string;
 }
 type PreviewAnswer = (head: boolean) => { status?: number; body?: string; wait?: number | Promise<void> };
-interface WebOptions { basePath?: string; publicUrl?: string; indexing?: string; hsts?: string; redirectHosts?: string }
+interface WebOptions { basePath?: string; publicUrl?: string; indexing?: string; hsts?: string; redirectHosts?: string; env?: Record<string, string> }
 
 const fixtureTags = ["project:alpha", "format:report"];
 const memberSites = Array.from({ length: 13 }, (_, index) => ({
@@ -796,7 +796,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   };
 }
 
-export async function launchWebProcess(apiUrl: string, { basePath = "", publicUrl, indexing, hsts, redirectHosts }: WebOptions = {}) {
+export async function launchWebProcess(apiUrl: string, { basePath = "", publicUrl, indexing, hsts, redirectHosts, env }: WebOptions = {}) {
   const child = spawn(process.execPath, ["server.mjs"], {
     cwd: new URL("../", import.meta.url),
     env: {
@@ -806,6 +806,7 @@ export async function launchWebProcess(apiUrl: string, { basePath = "", publicUr
       ...(indexing === undefined ? {} : { RESLOPE_INDEXING: indexing }),
       ...(hsts === undefined ? {} : { RESLOPE_HSTS: hsts }),
       ...(redirectHosts === undefined ? {} : { RESLOPE_REDIRECT_HOSTS: redirectHosts }),
+      ...env,
       HOST: "127.0.0.1",
       PORT: "0",
     },

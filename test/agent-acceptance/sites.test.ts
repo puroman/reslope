@@ -125,6 +125,15 @@ describe.each(Object.entries<Ask>(interfaces))("over %s", (_via, ask) => {
     expect((await call(null, "POST", "/mcp", {})).status).toBe(401);
     for (const path of [`/api/v1/artifacts/${slug}`, "/mcp", "/login", "/s/" + slug]) expect((await show(HOME + path)).status, path).toBe(404);
 
+    // The icon of the browser tab: the one of the server, then one of its own without a new version, and back.
+    expect((await agent("site_icon_get", { slug })).icon).toEqual({ source: "server" });
+    expect((await show(HOME + "/favicon.ico")).text).toBe("the icon of this server");
+    expect((await agent("site_icon_set", { slug, content: PNG.toString("base64") })).icon).toMatchObject({ source: "setting", type: "image/png" });
+    expect((await show(HOME + "/")).text).toMatch(/<link rel="icon" type="image\/png" href="\/favicon\.ico\?v=/);
+    expect((await get(HOME + "/favicon.ico")).headers.get("content-type")).toBe("image/png");
+    await agent("site_icon_remove", { slug });
+    expect((await show(HOME + "/favicon.ico")).text).toBe("the icon of this server");
+
     // A change of an article and back.
     const second = await agent("record_save", { slug, collection: "posts", record: "hello", data: { title: "Hello again" } });
     expect((await show(HOME + "/blog")).text).toContain(">Hello<");
@@ -144,7 +153,7 @@ describe.each(Object.entries<Ask>(interfaces))("over %s", (_via, ask) => {
     // A token for daily work writes drafts, and everything that visitors could see is refused.
     const writer = (await by(credential)("grant_create", { name: "Writer", scopes: ["sites:write"], artifacts: [slug], expiresInDays: 1 })).token;
     await by(writer)("record_save", { slug, collection: "posts", record: "hello", data: { title: "A draft" } });
-    for (const [name, input] of [["record_publish", { collection: "posts", record: "hello", revision: second.record.revision.id }], ["site_publish", { version }], ["host_bind", { hostname: "other." + HOME }], ["host_disable", { hostname: HOME }], ["share_enable", { version }]] as const) expect(await refused(writer, name, { slug, ...input }), name).toBe("403 insufficient_scope");
+    for (const [name, input] of [["record_publish", { collection: "posts", record: "hello", revision: second.record.revision.id }], ["site_publish", { version }], ["host_bind", { hostname: "other." + HOME }], ["host_disable", { hostname: HOME }], ["share_enable", { version }], ["site_icon_set", { content: PNG.toString("base64") }]] as const) expect(await refused(writer, name, { slug, ...input }), name).toBe("403 insufficient_scope");
     expect(await refused(writer, "domain_list", {})).toMatch(/^403 /);
     expect(await refused(writer, "grant_create", { name: "More", scopes: ["sites:publish"], expiresInDays: 1 })).toMatch(/^40[13] /);
     expect((await show(HOME + "/blog")).text).toContain(">Hello<");

@@ -262,6 +262,21 @@ An agent can do all of this, with a token for the host names of the website. Not
 6. **Move the DNS** once nothing differs. `reslope sites list` shows `live` when visitors arrive here.
 7. **Go back** by pointing the DNS at the old website again. Keep it until the new one has run for a while.
 
+## The icon in the browser tab
+
+Each address of a site answers `/favicon.ico`. The first of these that exists is shown:
+
+1. **The setting:** `reslope sites icon set <slug> icon.svg` takes a PNG, SVG, WebP or JPEG file of up to 2 MB and
+   counts at once, without a new version. It replaces the `<link rel="icon">` of every page except those with
+   `"preserveHead": true`. `icon remove` takes it back, and `icon show` says which icon is used. It needs
+   `sites:publish`, and it is refused while the site needs approvals.
+2. **The version:** an icon that a page links, a file `public/favicon.ico`, or the `icon` in
+   [`reslope.json`](RESLOPE-JSON.md). That picture can stand outside `public/`.
+3. **The server:** the icon of the Reslope server that serves the site.
+
+An `apple-touch-icon` stays as the page has it. An ordinary artifact on a [short address](#shared-pages-without-the-reader)
+keeps the icon that its page links.
+
 ## Webhooks
 
 `reslope sites webhooks create <slug> --url https://example.com/hook --events site.published,record.published`

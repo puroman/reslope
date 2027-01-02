@@ -9,7 +9,9 @@ import { conflict, missing } from "@/lib/hosted-sites/errors";
 import { listDomains } from "@/lib/hosted-sites/domains";
 import { liveGrant } from "@/lib/hosted-sites/grants";
 import { endPreview, insertPreview, livePreviews, previewById, previewBySession, shownIn, openLink, type Preview } from "@/lib/hosted-sites/previews";
+import { readIcon } from "@/lib/hosted-sites/icons";
 import { revisionOf } from "@/lib/hosted-sites/records";
+import { siteIcon } from "@/lib/hosted-site-reader";
 import { createId, toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { tenantActive } from "@/lib/rbac-access";
@@ -46,8 +48,10 @@ const contents = ({ siteId, version, choice }: Preview) => ({
   site: siteId, version,
   async manifest() {
     const [row] = await rbacQuery("SELECT created_at FROM versions WHERE id=$1 AND site_id=$2", [version, siteId]);
-    return { ...await versionManifest(siteId, version), createdAt: new Date(Number(row?.created_at ?? choice.at)).toISOString() };
+    const icon = (await readIcon(rbacQuery, siteId))?.hash;
+    return { ...await versionManifest(siteId, version), createdAt: new Date(Number(row?.created_at ?? choice.at)).toISOString(), ...(icon && { icon }) };
   },
+  icon: () => siteIcon(siteId, version),
   file: (path: string, range?: string | null) => readFile(siteId, version, path, range),
   media: (path: string, range?: string | null) => readObject(siteId, path, range, true),
   records: (query: RecordQuery) => readRecords(siteId, version, query, { shown: shownIn(choice) }),
@@ -69,9 +73,9 @@ export const draftPreviews = {
 
 /** One page as the site would answer it. `base` is where it stands in the sandbox of the app. */
 export async function draftPage(drafts: DraftContents, target: string, base?: string) {
-  const rules = await versionRules(drafts.site, drafts.version), { app } = config.hostedSites!;
-  return inThread(drafts.site, "page", { key: `${drafts.site}/${drafts.version}`, visit: { target, app, host: rules.site.canonicalHost ?? app, noindex: true, preview: true, base } }, {
-    manifest: drafts.manifest, file: async path => (await drafts.file(path))?.bytes ?? null, records: query => drafts.records(recordQuery.parse(query)), plugins: pluginsNamed,
+  const rules = await versionRules(drafts.site, drafts.version), manifest = await drafts.manifest(), { app } = config.hostedSites!;
+  return inThread(drafts.site, "page", { key: `${drafts.site}/${drafts.version}`, visit: { target, app, host: rules.site.canonicalHost ?? app, noindex: true, preview: true, base, icon: manifest.icon } }, {
+    manifest: async () => manifest, file: async path => (await drafts.file(path))?.bytes ?? null, records: query => drafts.records(recordQuery.parse(query)), plugins: pluginsNamed,
   });
 }
 

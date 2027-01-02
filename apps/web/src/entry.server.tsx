@@ -115,7 +115,9 @@ export function createWebHandler({
 }: WebOptions = {}) {
   const sites = siteConfig(process.env);
   const serveSite = sites && siteHandler(sites, process.env.RESLOPE_INTERNAL_TOKEN ?? "",
-    process.env.RESLOPE_INTERNAL_URL || "http://api:4302");
+    process.env.RESLOPE_INTERNAL_URL || "http://api:4302", undefined, async () => metadataResponse("/favicon.ico", {
+      basePath, base: "", indexingEnabled: true, clientDir, requestHeaders: {}, readBrand, icon,
+    }));
   const ownOptions = { apiBaseUrl, fetch: apiFetch, basePath };
   /** One handler for each workspace, made when somebody first comes. Each has its own public address. */
   const workspaces = recent<ReturnType<typeof createWebHandler>>(500);

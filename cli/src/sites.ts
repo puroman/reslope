@@ -17,7 +17,7 @@ interface Operation {
 export const siteOperations = JSON.parse(readFileSync(new URL("../src/site-operations.json", import.meta.url), "utf8")) as Operation[];
 const GROUPS: Record<string, string> = {
   "sites": "Sites on their own host names, for people and agents", "grants": "Restricted tokens for agents that run your sites. Needs the management credential",
-  "sites records": "The articles and other records of a site", "sites media": "The pictures and documents of a site", "sites content": "All content of a site as one file", "sites files": "The files of a version",
+  "sites records": "The articles and other records of a site", "sites icon": "The icon of a site", "sites media": "The pictures and documents of a site", "sites content": "All content of a site as one file", "sites files": "The files of a version",
   "sites shares": "Public links, and their pages on the share domain", "sites webhooks": "Signed messages about a site to your own address", "sites imports": "Records from the JSON API of another CMS", "admin plugins": "The plugins of this server for sites",
   "admin workspaces": "The workspaces of Reslope Cloud", "admin workspaces policy": "What every workspace of Reslope Cloud starts with", "reports": "Reports of abuse of a site",
   "grants credential": "The management credential of your own account", "admin domains": "The domains of this server for sites", "admin grants": "The agent tokens of every account",

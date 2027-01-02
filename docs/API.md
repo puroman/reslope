@@ -396,6 +396,9 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `POST /api/v1/artifacts/<slug>/site/publish` | Make one exact version the official one. Every host name that is on shows it at once. | `sites:publish`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/unpublish` | Clear the official version. The site is offline on every host name from the next request. | `sites:publish`, the owner in person |
 | `PUT /api/v1/artifacts/<slug>/site/access` | Open the main link of a site to everybody, or close it. A closed site is offline on every host name. | `sites:publish`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/icon` | Show the icon of a site and where it comes from: the setting, the official version or this server. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `PUT /api/v1/artifacts/<slug>/site/icon` | Set the icon of a site on all its addresses at once. It wins over the one in the version. Not possible while the site needs approvals. | `sites:publish`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/icon` | Remove the icon that was set. The site shows the one in its version again, or the icon of this server. | `sites:publish`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/site/history` | List every change that visitors saw: versions, records and who published them. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/rollback` | Go back to an earlier published version, and to the records of that moment if you ask for them. | `sites:publish`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/records` | List the records of a site with their drafts and what is published. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |

@@ -112,11 +112,15 @@ export type HostState =
   /** Its workspace has used its traffic for this month. */
   | { kind: "limited"; seconds: number }
   | { kind: "site"; site: string; version: string; generation: string; host: string; canonical: string | null; staging: boolean; clear: boolean;
+    /** Names the icon that somebody set for the site. Without it the version decides, and then the server. */
+    icon?: string;
     /** A shared link on the share domain. `app` is the same link in the reader, with its comments where it has any. `official` is the version that says which fields are public now. */
     share?: { app: string | null; comments: boolean; official?: string } };
 
 /** The rules and the names of the files of one version. Neither ever changes. */
 export interface SiteManifest { rules: string | null; files: string[]; createdAt?: string;
+  /** In a preview alone: the icon that somebody set for the site, which can change while the version stays. */
+  icon?: string;
   /** An artifact without rules, which a shared link shows as it was uploaded. */
   plain?: { entry: string; connect: string[] } }
 

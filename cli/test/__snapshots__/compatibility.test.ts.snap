@@ -3578,6 +3578,7 @@ Commands:
   access [options] <slug>             Open the main link of a site to everybody,
                                       or close it. A closed site is offline on
                                       every host name.
+  icon                                The icon of a site
   history [options] <slug>            List every change that visitors saw:
                                       versions, records and who published them.
   rollback [options] <slug>           Go back to an earlier published version,
@@ -3889,6 +3890,53 @@ Options:
   --staging       staging
   --no-staging    the opposite
   -h, --help      display help for command",
+  "reslope sites icon": "Usage: reslope sites icon [options] [command]
+
+The icon of a site
+
+Options:
+  -h, --help         display help for command
+
+Commands:
+  show <slug>        Show the icon of a site and where it comes from: the
+                     setting, the official version or this server.
+  set <slug> <file>  Set the icon of a site on all its addresses at once. It
+                     wins over the one in the version. Not possible while the
+                     site needs approvals.
+  remove <slug>      Remove the icon that was set. The site shows the one in its
+                     version again, or the icon of this server.
+  help [command]     display help for command",
+  "reslope sites icon remove": "Usage: reslope sites icon remove [options] <slug>
+
+Remove the icon that was set. The site shows the one in its version again, or
+the icon of this server.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites icon set": "Usage: reslope sites icon set [options] <slug> <file>
+
+Set the icon of a site on all its addresses at once. It wins over the one in the
+version. Not possible while the site needs approvals.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  file        the file to send; - reads standard input
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites icon show": "Usage: reslope sites icon show [options] <slug>
+
+Show the icon of a site and where it comes from: the setting, the official
+version or this server.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
   "reslope sites imports": "Usage: reslope sites imports [options] [command]
 
 Records from the JSON API of another CMS
