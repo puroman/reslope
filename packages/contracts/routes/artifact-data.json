@@ -489,7 +489,7 @@
     "/api/v1/artifacts/{slug}/data/freshness": {
       "get": {
         "operationId": "readArtifactDataFreshness",
-        "x-agent": {"exempt": {"reason": "CLI `reslope data ls` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_data_history", "cli": "data ls"},
         "tags": [
           "Artifact data"
         ],
@@ -1006,7 +1006,7 @@
     "/api/v1/artifacts/{slug}/data/export": {
       "get": {
         "operationId": "exportArtifactData",
-        "x-agent": {"exempt": {"reason": "CLI `reslope data export` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_data_export", "cli": "data export"},
         "tags": [
           "Artifact data"
         ],
@@ -1177,7 +1177,7 @@
     "/api/v1/artifacts/{slug}/data/snapshots": {
       "get": {
         "operationId": "listArtifactDataSnapshots",
-        "x-agent": {"exempt": {"reason": "CLI `reslope data snapshots` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_data_history", "cli": "data snapshots"},
         "tags": [
           "Artifact data"
         ],
@@ -1308,7 +1308,7 @@
     "/api/v1/artifacts/{slug}/data/restore": {
       "post": {
         "operationId": "restoreArtifactData",
-        "x-agent": {"exempt": {"reason": "CLI `reslope data restore` covers this operation. No equivalent MCP tool.", "issue": 1247, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_data_restore", "cli": "data restore"},
         "tags": [
           "Artifact data"
         ],

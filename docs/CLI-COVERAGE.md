@@ -264,9 +264,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Write several changes as one | writer | `reslope data batch --yes --dry-run` | `reslope_data_write` |
 | Reserve a document for a time | writer | `reslope data acquire --for` |  |
 | Import JSON or JSONL | writer | `reslope data import` |  |
-| Export as SQLite or JSON | editor | `reslope data export` |  |
-| List and restore earlier states | editor | `reslope data snapshots`, `reslope data restore` |  |
-| See when the data last changed | reader | `reslope data ls` |  |
+| Export as SQLite or JSON | editor | `reslope data export` | `reslope_data_export` |
+| List and restore earlier states | editor | `reslope data snapshots`, `reslope data restore` | `reslope_data_history`, `reslope_data_restore` |
+| See when the data last changed | reader | `reslope data ls` | `reslope_data_history` |
 | See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
 | See the full connector declaration before approval | editor | `reslope connectors show` |  |
 | Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |

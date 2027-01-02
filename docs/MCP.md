@@ -106,7 +106,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status`, `likes`, `like` |
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
-| Use live data | `data_read`, `data_write`, `data_runtime`, `data_personal`, `connector_status`, `connector_run` |
+| Use live data | `data_read`, `data_write`, `data_history`, `data_export`, `data_restore`, `data_runtime`, `data_personal`, `connector_status`, `connector_run` |
 | [Administer a server](#administer-a-server) | `admin_read`, `admin_artifact_read`, `admin_settings_set`, `admin_maintenance`, `admin_preview_key_rotate`, `admin_tag_group`, `admin_user_update`, `admin_artifact_update`, `admin_artifact_access` |
 
 To read through a passcode, call `unlock` with it once, then pass the returned `unlock_proof` to the reading tools. For a separate link, pass its token as `share_token` too. The proof works for 12 hours, or until the passcode is replaced.

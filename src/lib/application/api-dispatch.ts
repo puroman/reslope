@@ -169,6 +169,8 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     data_runtime: async () => ["POST", `${item}/data/runtime`, (await import("./artifact-data")).runtime] as const,
     data_personal: async () => ["POST", `${item}/data/personal`, (await import("./artifact-data")).personal] as const,
     data_write: async () => ["POST", `${item}/data/write`, (await import("./artifact-data")).write] as const,
+    data_snapshots: async () => ["GET", `${item}/data/snapshots`, (await import("./artifact-data")).snapshots] as const,
+    data_restore: async () => ["POST", `${item}/data/restore`, (await import("./artifact-data")).restore] as const,
     workspaces: async () => ["GET", "/api/v1/workspaces", (await import("./account/organisations")).list] as const,
     workspace_create: async () => ["POST", "/api/v1/workspaces", (await import("./account/organisations")).create] as const,
     workspace_get: async () => ["GET", workspace, (await import("./account/organisations")).details] as const,

@@ -4,6 +4,7 @@ import { anonIdFromRequest } from "@/lib/anon";
 import { readCommentAttachment, COMMENT_ATTACHMENT_MAX_BYTES } from "@/lib/comments/attachments";
 import { forReaders } from "@/lib/comments/http";
 import { limits } from "@/lib/config";
+import { sha256hex } from "@/lib/crypto";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { BadRequestError } from "@/lib/errors";
 import { recoverMcpOperation } from "@/lib/publish-operation";
@@ -202,6 +203,22 @@ export async function download(request: Request, base: string, input: Download) 
   if (!view?.readable) throw Object.assign(new Error("Site or requested version not accessible"), { statusCode: 404 });
   const files = await versionFiles(view.site, view.version, { path, offset, length });
   return path === undefined ? { ...files, slug, downloadUrl: base + route + "?version_id=" + encodeURIComponent(files.versionId), authorization: DOWNLOAD_AUTHORIZATION } : files;
+}
+
+type DataDownload = { slug: string; version_id?: string; as_level?: string; format?: string; collection?: string; offset?: number; length?: number; sha256?: string };
+/** Each part is a fresh export, so the digest keeps parts of different data from being joined. */
+export async function downloadData(request: Request, { slug, offset = 0, length = CHUNK_BYTES, sha256, ...options }: DataDownload) {
+  if (offset && !sha256) throw new BadRequestError("sha256 from the first part is required with offset");
+  const { exportData } = await import("./artifact-data");
+  const route = `/api/v1/artifacts/${encodeURIComponent(slug)}/data/export?${new URLSearchParams(query(options))}`;
+  const response = await exportData(apiRequest(request, route), { params: Promise.resolve({ slug }) });
+  if (!response.ok) throw new ApplicationResponseError(response.status, await response.json());
+  const bytes = Buffer.from(await response.arrayBuffer()), digest = sha256hex(bytes);
+  if (sha256 && sha256 !== digest) {
+    throw new ApplicationResponseError(409, { error: "The data changed during the export. Start again at offset 0.", code: "conflict" });
+  }
+  const part = bytes.subarray(offset, offset + length), nextOffset = offset + part.length;
+  return { contentType: response.headers.get("content-type"), sha256: digest, offset, total: bytes.length, base64: part.toString("base64"), nextOffset, done: nextOffset >= bytes.length, dataTrust: "untrusted" };
 }
 
 export async function image(request: Request, slug: string, id: string) {
