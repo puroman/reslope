@@ -124,7 +124,6 @@ describe("approving", () => {
     for (const refused of [without, { ...without, origin: home }, { ...ada.headers, ...without }])
       expect((await approve(user_code, { headers: refused }, scopes)).json).toMatchObject({ code: "insufficient_scope", scope: "sign-ins" });
     expect((await poll(device_code)).json).toEqual({ status: "pending" });
-    expect((await send("POST", "/api/v1/me/tokens", { ...headers, origin: home }, { name: "Another" })).status).toBe(401);
   });
 
   it("counts against the same limit as an ordinary approval", async () => {

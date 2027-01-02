@@ -82,7 +82,7 @@ async function revoke(table: "sessions" | "publish_tokens" | "oauth_tokens", at:
 
 /** Adds a credential for an active account. Disabling takes the same lock, so it always finds the ones issued before it. */
 function issue(userId: string, add: (q: RbacQuery) => Promise<unknown>): Promise<void> {
-  return rbacTransaction(async q => {
+  return joinTransaction(async q => {
     const active = await q("SELECT id FROM users WHERE id=$1 AND disabled_at IS NULL", [userId]);
     if (!active.length) throw new AuthError("Account unavailable");
     await add(q);

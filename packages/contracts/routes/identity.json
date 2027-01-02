@@ -1306,7 +1306,7 @@
     "/api/v1/me/tokens": {
       "get": {
         "operationId": "listPersonalTokens",
-        "x-agent": {"exempt": {"reason": "CLI `reslope tokens list` covers this operation. No equivalent MCP tool.", "issue": 1253, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_tokens", "cli": "tokens list"},
         "responses": {
           "200": {
             "description": "Personal tokens of the account that have not ended, the newest first.",
@@ -1428,7 +1428,7 @@
       },
       "post": {
         "operationId": "createPersonalToken",
-        "x-agent": {"exempt": {"reason": "Session cookie required. No MCP tool provides “Create a personal token”.", "issue": 1253, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_token_create", "cli": "tokens create"},
         "responses": {
           "201": {
             "description": "The new token. Its secret is shown this once.",
@@ -1439,7 +1439,8 @@
                   "required": [
                     "token",
                     "id",
-                    "access"
+                    "access",
+                    "expiresAt"
                   ],
                   "properties": {
                     "token": {
@@ -1457,6 +1458,13 @@
                         "read"
                       ],
                       "description": "What the token may do with the artifacts of its person: everything they may, or only read."
+                    },
+                    "expiresAt": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Milliseconds since 1970. Null has no end date. A token made with another token ends when that one does."
                     }
                   }
                 }
@@ -1474,7 +1482,7 @@
             }
           },
           "401": {
-            "description": "Not signed in with a browser, or without an Origin header of this server. A token is answered this way too. Also a token or session that has ended, or another account than the request names.",
+            "description": "Not signed in, an app's token, or a browser without an Origin header of this server. Also a token or session that has ended, or another account than the request names.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1484,7 +1492,7 @@
             }
           },
           "403": {
-            "description": "An app's token without the artifacts:write scope: `insufficient_scope`.",
+            "description": "A personal token without `sign-ins`, or an app's token without the artifacts:write scope: `insufficient_scope`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1526,10 +1534,13 @@
           },
           {
             "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "summary": "Create a personal token",
-        "description": "Only a browser session can create one here. It has no scopes and no end date.",
+        "description": "Use your browser session or a personal token with sign-ins. The new token has no scopes. From a browser it has no end date, and from a token it ends when that token does. App tokens cannot manage sign-ins.",
         "requestBody": {
           "required": true,
           "description": "At most 4096 bytes.",
@@ -1566,7 +1577,7 @@
     "/api/v1/me/tokens/current": {
       "delete": {
         "operationId": "endCurrentPersonalToken",
-        "x-agent": {"exempt": {"reason": "CLI `reslope logout` covers this operation. No equivalent MCP tool.", "issue": 1253, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_sign_out", "cli": "logout"},
         "summary": "End the personal token that the request carries",
         "responses": {
           "200": {
@@ -1618,7 +1629,7 @@
     "/api/v1/me/tokens/{id}": {
       "delete": {
         "operationId": "deletePersonalToken",
-        "x-agent": {"exempt": {"reason": "CLI `reslope tokens revoke` covers this operation. No equivalent MCP tool.", "issue": 1253, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_token_revoke", "cli": "tokens revoke"},
         "responses": {
           "200": {
             "description": "Personal token revoked.",
@@ -1703,7 +1714,7 @@
     "/api/v1/me/connections": {
       "get": {
         "operationId": "listOauthConnections",
-        "x-agent": {"exempt": {"reason": "CLI `reslope apps list` covers this operation. No equivalent MCP tool.", "issue": 1253, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_connected_apps", "cli": "apps list"},
         "responses": {
           "200": {
             "description": "Connections that can still be renewed, the newest first.",
@@ -1814,7 +1825,7 @@
     "/api/v1/me/connections/{id}": {
       "delete": {
         "operationId": "disconnectOauthConnection",
-        "x-agent": {"exempt": {"reason": "CLI `reslope apps disconnect` covers this operation. No equivalent MCP tool.", "issue": 1253, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_disconnect_app", "cli": "apps disconnect"},
         "responses": {
           "200": {
             "description": "The connection has ended.",

@@ -46,7 +46,8 @@ it("never exchanges a personal token for another", async () => {
   const { token } = await account();
   const headers = { origin, ...bearer(token), "content-type": "application/json" };
   const result = await issue(new Request(tokenUrl, { method: "POST", headers, body: JSON.stringify({ name: "copy" }) }));
-  expect(result.status).toBe(401);
+  expect(result.status).toBe(403);
+  expect(await result.json()).toMatchObject({ code: "insufficient_scope", scope: "sign-ins" });
 });
 
 it("checks revocation again on an established transport", async () => {

@@ -46,7 +46,7 @@ async function appToken({ id: userId }: Member, scope: string): Promise<Headers>
  * `?` marks what is asked about a workspace; the same address about an artifact stays closed.
  */
 const opened = {
-  "sign-ins": ["GET /api/v1/me/tokens", "DELETE /api/v1/me/tokens/:id", "GET /api/v1/me/connections", "DELETE /api/v1/me/connections/:id",
+  "sign-ins": ["GET /api/v1/me/tokens", "POST /api/v1/me/tokens", "DELETE /api/v1/me/tokens/:id", "GET /api/v1/me/connections", "DELETE /api/v1/me/connections/:id",
     "DELETE /api/v1/artifacts/:slug/connectors/:name/secret"],
   workspaces: ["GET /api/v1/workspaces/:workspaceId", "PATCH /api/v1/workspaces/:workspaceId", "GET /api/v1/workspaces/:workspaceId/artifacts", "GET /api/v1/workspaces/:workspaceId/members", "PUT /api/v1/workspaces/:workspaceId/members",
     "GET /api/v1/workspaces/:workspaceId/sharing-defaults", "PUT /api/v1/workspaces/:workspaceId/sharing-defaults",
@@ -218,12 +218,11 @@ describe("approving with a token", () => {
 });
 
 describe("never, with every scope and every role", () => {
-  it("creates a token or stores a key", async () => {
+  it("stores a key", async () => {
     const { ada, headers } = await everything(), key = await connected(ada);
     const count = () => rbacQuery("SELECT id, scopes, expires_at FROM publish_tokens ORDER BY id"), before = await count();
     for (const sent of [headers, { ...headers, origin: home }, { ...ada.headers, ...headers }]) {
       for (const [method, path, data] of [
-        ["POST", "/api/v1/me/tokens", { name: "Another" }],
         ["PUT", key.path + "/secret", key.store], ["POST", key.path + "/approve", key.store],
         ["POST", key.path + "/google", key.store], ["POST", key.path + "/linear", key.store],
       ] as const) expect((await send(method, path, sent, data)).status, path).toBe(401);
@@ -335,6 +334,7 @@ it("needs admin to enable or disable a workspace", async () => {
 type Write = { scope: string; method: string; path: string; data?: unknown; log?: "server" | "workspace" | "artifact"; lose?: () => Promise<unknown> };
 const writes: Record<string, (ada: Member) => Promise<Write>> = {
   "revoking a token": async ada => ({ scope: "sign-ins", method: "DELETE", path: "/me/tokens/" + (await token(ada)).id, log: "workspace" }),
+  "creating a token": async () => ({ scope: "sign-ins", method: "POST", path: "/me/tokens", data: { name: "Robot" }, log: "workspace" }),
   "disconnecting an app": async ada => {
     const now = Date.now(), grantId = createId("grant");
     await insertOauthTokens([{ id: createId("refresh"), kind: "refresh", grantId, userId: ada.id, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope: "artifacts:read",
@@ -486,6 +486,22 @@ it("names the token that published with capabilities or with a chosen default", 
   const entries = await rbacQuery("SELECT l.action, l.actor_id, l.token_id FROM rbac_audit l JOIN sites s ON s.id=l.target_id WHERE s.slug=$1", [slug]);
   expect(new Set(entries.map(entry => entry.action))).toEqual(new Set(["sharing.main", "site.data.declaration.change"]));
   for (const entry of entries) expect(entry).toMatchObject({ actor_id: ada.id, token_id: id });
+});
+
+it("makes a token that has no powers and ends with the one that asked", async () => {
+  const ada = await member(), { id, headers } = await token(ada, every);
+  await rbacQuery("UPDATE publish_tokens SET expires_at=$1 WHERE id=$2", [Date.now() + 60_000, id]);
+  const [{ expires_at }] = await rbacQuery("SELECT expires_at FROM publish_tokens WHERE id=$1", [id]);
+  for (const access of ["full", "read"]) {
+    const child = await made("POST", "/api/v1/me/tokens", headers, { name: "Robot", access, scopes: ["admin"], expiresAt: null });
+    expect(child).toMatchObject({ access, expiresAt: Number(expires_at) });
+    const sent = { authorization: "Bearer " + child.token };
+    expect((await made("GET", "/api/v1/auth/me", sent)).token).toMatchObject({ id: child.id, access, scopes: [], expiresAt: Number(expires_at) });
+    expect((await send("POST", "/api/v1/me/tokens", sent, { name: "Grandchild" })).status).toBe(403);
+    await rbacQuery("UPDATE publish_tokens SET expires_at=1 WHERE id=$1", [child.id]);
+    expect((await send("GET", "/api/v1/me/artifacts", sent)).status).toBe(401);
+  }
+  expect((await made("POST", "/api/v1/me/tokens", ada.headers, { name: "Browser" })).expiresAt).toBeNull();
 });
 
 it("records who ended which sign-in, once, and nothing for an unknown one", async () => {

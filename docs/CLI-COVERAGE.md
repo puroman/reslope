@@ -25,7 +25,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | Sign in on this machine (a person approves in the browser) | anyone | `reslope login` |  |
 | Sign out, forget the stored token | anyone | `reslope logout` |  |
-| End this sign-in on the server too | signed-in person | `reslope logout` |  |
+| End this sign-in on the server too | signed-in person | `reslope logout` | `reslope_sign_out` |
 | Add powers to a sign-in for 30 days, to administer from the command line | signed-in person | `reslope login --allow` |  |
 | End only these powers | signed-in person | `reslope logout --powers` |  |
 | See who is signed in | anyone | `reslope whoami` | `reslope_connection` |
@@ -34,13 +34,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Switch the current connection | anyone | `reslope accounts use` |  |
 | Remove a connection | anyone | `reslope accounts remove` |  |
 | See the server's name, version, sign-in options | anyone | `reslope server info` | `reslope_server_info` |
-| List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
-| Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
-| Create a named personal token for another program | signed-in person | `reslope tokens create --out` | `reslope_sign_in_start`, `reslope_sign_in_poll` |
-| Create a token that can only read, for another program | signed-in person | `reslope tokens create --read-only` |  |
+| List my personal tokens, with last use | signed-in person | `reslope tokens list` | `reslope_tokens` |
+| Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` | `reslope_token_revoke` |
+| Create a named personal token for another program | signed-in person | `reslope tokens create --out` | `reslope_sign_in_start`, `reslope_sign_in_poll`, `reslope_token_create` |
+| Create a token that can only read, for another program | signed-in person | `reslope tokens create --read-only` | `reslope_token_create` |
 | Sign in on this machine so that it can only read | signed-in person | `reslope login --read-only` |  |
-| List connected apps and what they may do | signed-in person | `reslope apps list` |  |
-| Disconnect an app | signed-in person | `reslope apps disconnect --yes --dry-run` |  |
+| List connected apps and what they may do | signed-in person | `reslope apps list` | `reslope_connected_apps` |
+| Disconnect an app | signed-in person | `reslope apps disconnect --yes --dry-run` | `reslope_disconnect_app` |
 | Approve a new device or command line | signed-in person | `reslope tokens approve --yes --dry-run` | `reslope_sign_in_approve` |
 | Sign in at the identity provider | signed-in person | Only in a browser |  |
 | Allow or refuse an app that asks for access | signed-in person | `reslope apps approve --yes --decline --dry-run` | `reslope_app_review`, `reslope_app_decide` |

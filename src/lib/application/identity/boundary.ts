@@ -24,9 +24,9 @@ export const browserAccount = async (...args: Parameters<typeof browserSession>)
 /** Whose sign-ins a request is about: a person at a browser here, or one whose token was given `sign-ins`. */
 export const signInsSession = async (request: Request) => await powerSession(request, "sign-ins") ?? browserSession(request);
 
-/** What a personal token may hand on when it approves a sign-in: its own powers, until its own end. */
+/** What a personal token may hand on when it makes or approves a sign-in: its own powers, until its own end. */
 export interface Limit { scopes: TokenScope[]; until: number }
-/** Who approves a device or an app. `limit` is null for a person at a browser. */
+/** Who makes a token, or approves a device or an app. `limit` is null for a person at a browser. */
 export async function approver(request: Request): Promise<{ session: Session; limit: Limit | null }> {
   const session = await signInsSession(request), id = personalTokenId(session);
   if (id === null) return { session, limit: null };
@@ -37,14 +37,15 @@ export async function approver(request: Request): Promise<{ session: Session; li
 }
 
 const CHANGES = {
+  "token.create": "SELECT name FROM publish_tokens WHERE id=$1",
   "device.approve": "SELECT name FROM device_grants WHERE user_code=$1",
   "app.approve": "SELECT client_name AS name FROM oauth_authorizations WHERE id=$1",
   "token.end": "SELECT name FROM publish_tokens WHERE id=$1",
   "app.disconnect": "SELECT client_name AS name FROM oauth_tokens WHERE grant_id=$1 LIMIT 1",
 };
 
-/** Notes in the person's default workspace which of their sign-ins was approved or ended, and by whose hand. */
-async function recordChange(q: RbacQuery, session: Session, action: keyof typeof CHANGES, id: string) {
+/** Notes in the person's default workspace which of their sign-ins was made, approved or ended, and by whose hand. */
+export async function recordChange(q: RbacQuery, session: Session, action: keyof typeof CHANGES, id: string) {
   const [user] = await q("SELECT tenant_id FROM users WHERE id=$1", [session.userId]), [changed] = await q(CHANGES[action], [id]);
   await recordRbacAudit(q, String(user?.tenant_id ?? INIT_TENANT), auditor(session), action, id, JSON.stringify({ name: changed?.name ?? null }));
 }

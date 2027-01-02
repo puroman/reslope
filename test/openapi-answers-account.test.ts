@@ -146,7 +146,9 @@ it("answers of sign-in operations match their description", async () => {
   const created = await call("POST", tokens, [], { as, body: { name: "Laptop" }, status: 201 });
   await call("POST", tokens, [], { as, body: { name: "x".repeat(81) }, status: 400 });
   await call("POST", tokens, [], { as, body: { name: "x".repeat(5000) }, status: 413 });
-  await call("POST", tokens, [], { headers: manager, body: { name: "Laptop" }, status: 401 });
+  await call("POST", tokens, [], { headers: manager, body: { name: "Robot" }, status: 201 });
+  await call("POST", tokens, [], { headers: plain, body: { name: "Robot" }, status: 403 });
+  await call("POST", tokens, [], { headers: elsewhere, body: { name: "Robot" }, status: 401 });
   await call("POST", tokens, [], { headers: reader, body: { name: "Laptop" }, status: 403 });
   expect((await call("GET", tokens, [], { headers: manager })).tokens.length).toBeGreaterThan(2);
   await call("GET", tokens, [], { headers: plain, status: 403 });
