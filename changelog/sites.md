@@ -1,7 +1,0 @@
-### Added
-
-- **An artifact can be a website on your own domain.** Agents build it end to end through MCP, the command line or HTTP: pages, templates, blog posts and pictures, several languages, feeds, redirects, private previews, scheduling and going back to an earlier state. Each agent gets its own token with only the rights, sites and host names that you choose. Sites is off until the operator sets `RESLOPE_SITES=on`. ([details](docs/SITES.md))
-- **Move a website without losing an address.** `reslope sites compare` checks every page and file of an existing website against the new site before the DNS moves. ([details](docs/SITES.md#move-an-existing-website-here))
-- **Sites tell other programs what happened.** Signed webhooks report publications, host names, reviews and comments. Administrators can install small plugins that run in a sandbox, and a site can take its articles from the API of another CMS. ([details](docs/SITES.md#webhooks))
-- **A shared page can have a short address of its own.** With `RESLOPE_PUBLIC_SHARE_DOMAIN` an owner can open one exact version of a public artifact outside the reader. The address closes for good when the link changes, ends or is revoked. ([details](docs/SITES.md#shared-pages-without-the-reader))
-- **Reslope Cloud runs sites for many customers.** With `RESLOPE_CLOUD=on` each workspace has its own address, quotas and domains. Administrators can review new sites, suspend a workspace and handle reports of abuse. ([details](SELFHOST.md#sites))

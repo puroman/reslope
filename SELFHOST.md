@@ -349,7 +349,15 @@ See [the benchmarks](docs/BENCHMARKS.md) for the memory each service needs.
 
 `RESLOPE_SITES=on` serves chosen artifacts as websites on their own host names.
 [docs/SITES.md](docs/SITES.md) explains how people and agents use it. It is off
-by default, and then nothing in the proxy or the app changes.
+by default. The [rules for writes with a session cookie](docs/API.md#writes-with-a-session-cookie)
+apply on every instance, even with Sites off.
+
+**Upgrading from 0.6.x.** Back up the database and files before upgrading both images.
+The API first applies `0012-app-approval-end` to track when app approvals expire,
+then `0013-hosted-sites`. It adds the Sites tables and gives
+`site.publish` to the site administrator role and roles with `site.admins.manage`.
+Existing agent tokens gain no Sites scopes. Check [existing collection data](docs/SITES.md#records)
+before declaring collections. Keep the app URL and existing sign-in callbacks unchanged.
 
 1. Set an HTTPS `RESLOPE_PUBLIC_URL`, and `RESLOPE_DOMAIN` to its host name.
 2. Set `RESLOPE_INTERNAL_TOKEN` and `RESLOPE_SITES_ASK_TOKEN` to different values
@@ -366,6 +374,7 @@ by default, and then nothing in the proxy or the app changes.
 | `RESLOPE_PUBLIC_SHARE_DOMAIN` | Short public addresses for shared artifacts, on another registrable domain than the app. Point the domain and `*.` of it at the server. It stays off until a wildcard certificate is in use, which needs `RESLOPE_DNS_PROVIDER`. |
 | `RESLOPE_SITES_SAME_SITE` | `deny` keeps sites off the app's registrable domain. `allow` works only on a server with one account, and a stored choice of an administrator wins. |
 | `RESLOPE_SITES_DNS_SERVERS`, `RESLOPE_SITES_ADDRESSES` | The DNS servers that answer the domain checks, and the public addresses of this server, both with commas. Empty uses the server's DNS and the addresses of `RESLOPE_DOMAIN`. |
+| `RESLOPE_SITES_TLS` | Use the default `acme` for public certificates. Use `internal` only for isolated tests with a trusted local CA. |
 | `RESLOPE_SITES_TLS_ADDRESS` | Where the API can read the certificates in use, `caddy:443` by default. |
 | `RESLOPE_SITES_DRAFT_REVISIONS` | How many drafts of one record stay, 100 by default. Published revisions always do. |
 | `RESLOPE_SITES_MEDIA_MAX_BYTES`, `RESLOPE_SITES_MEDIA_RETENTION_DAYS` | The largest picture or document of a site, 20 MiB by default, and after how many days one that nothing uses is removed, 30 by default. |
