@@ -82,6 +82,12 @@ export function parse(key: SettingKey, rule: Table[SettingKey], input: unknown) 
   }
 }
 
+/** Only a dedicated trial pool may replace idle expiry with a fixed lifetime. */
+export function hostedTrialLifetime(cloud: string, trials: string): number | null {
+  const on = (value: string) => value.trim().toLowerCase() === "on";
+  return on(cloud) && on(trials) ? 86_400_000 : null;
+}
+
 export function policyView(read: <K extends SettingKey>(key: K) => PolicySettings[K]) {
   const items = (key: SettingKey) => String(read(key)).split(",").filter(Boolean);
   return {

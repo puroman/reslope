@@ -6,7 +6,7 @@ import { workspaceHost } from "./workspace-host";
 import { SITE_NAME } from "@reslope/contracts/brand-card";
 import { DEFAULT_RETRIEVAL_BUDGETS } from "@reslope/contracts/retrieval";
 import { DEFAULT_INLINE_BODY_MAX_BYTES, DEFAULT_UPLOAD_LIMITS } from "@reslope/contracts/upload-contract";
-import { definitions, domain, policyView, type PolicySettings, type SettingKey } from "./administration/policy";
+import { definitions, hostedTrialLifetime, domain, policyView, type PolicySettings, type SettingKey } from "./administration/policy";
 
 const root = process.cwd();
 const raw = (key: string) => process.env[`RESLOPE_${key}`] || "";
@@ -115,6 +115,7 @@ export const config = {
   get defaultVisibilityConfigured() { return !!text("DEFAULT_VISIBILITY"); },
   get defaultViewerAccess() { return defaults.defaultViewerAccess; },
   get defaultComments() { return defaults.defaultComments; },
+  get hostedTrialMs() { return hostedTrialLifetime(raw("CLOUD"), raw("HOSTED_TRIALS")); },
   get anonSiteTtlMs() { return defaults.anonSiteTtlMs; },
   get quota() { return defaults.quota; },
   get oauth() { return defaults.oauth; },

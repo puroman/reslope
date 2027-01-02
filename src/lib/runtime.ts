@@ -132,7 +132,7 @@ export function describeRuntime(): RuntimeReport {
   const admins = config.adminEmails.size || "none";
   lines.push(`administrators: ${admins} by e-mail${config.publishApiToken ? " + the API token" : ""}; deleted sites kept ${days(config.deletedRetentionMs)} days`);
   const allowance = (sites: number, bytes: number) => number(sites) + " sites / " + size(bytes);
-  const expiry = anonSiteTtlMs ? "after " + days(anonSiteTtlMs) + " days without changes" : "never";
+  const expiry = config.hostedTrialMs ? "24 hours after creation" : anonSiteTtlMs ? "after " + days(anonSiteTtlMs) + " days without changes" : "never";
   lines.push(`quotas: per account ${allowance(quota.sitesPerUser, quota.bytesPerUser)}; per anonymous browser ${allowance(quota.sitesPerAnon, quota.bytesPerAnon)}; anonymous sites expire ${expiry}`);
   lines.push("oidc: " + (config.oidcEnabled ? `on (${locationOf(config.oidc.issuer)?.host ?? "(unknown host)"}, callback ${config.oidcRedirectPath})` : "off"));
   const clients = [...oauth.clientHosts];

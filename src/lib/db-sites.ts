@@ -99,11 +99,13 @@ export async function purgeDeletedSite(id: string, at: number, before: number, r
   }) ?? false;
 }
 
-export async function expireAnonymousSites(before: number, now = Date.now(), limit = 500): Promise<Site[]> {
+export async function expireAnonymousSites(before: number, now = Date.now(), limit = 500, trial = false): Promise<Site[]> {
+  const clock = trial ? "created_at" : "updated_at";
+  const eligible = `anon_owner_id IS NOT NULL AND owner_id IS NULL AND deleted_at IS NULL AND ${clock}${trial ? "<=" : "<"}$2`;
+  // Recheck ownership if a claim commits while this update waits for a row lock.
   return (await rbacQuery(
-    `UPDATE sites SET deleted_at=$1, updated_at=$1 WHERE id IN (
-       SELECT id FROM sites WHERE anon_owner_id IS NOT NULL AND owner_id IS NULL AND deleted_at IS NULL AND updated_at<$2
-       ORDER BY updated_at LIMIT $3) RETURNING *`, [now, before, limit])).map(toSite);
+    `UPDATE sites SET deleted_at=$1, updated_at=$1 WHERE ${eligible} AND id IN (
+       SELECT id FROM sites WHERE ${eligible} ORDER BY ${clock} LIMIT $3) RETURNING *`, [now, before, limit])).map(toSite);
 }
 
 /** `at` null puts the site back. False when it already is in the asked state. */

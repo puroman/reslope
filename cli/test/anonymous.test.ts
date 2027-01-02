@@ -58,6 +58,7 @@ it("publishes without the account of whoever is signed in, and stores the proof 
   expect(statSync(join(folder(), readdirSync(folder())[0])).mode & 0o777).toBe(0o600);
   expect(out).toContain("Only this computer can open it. Only this computer can change it, with --anonymous.");
   expect(out).toMatch(/The server deletes it after \d{4}-\d\d-\d\d/);
+  expect(out).not.toContain("A change moves that date");
   expect(out).toContain("The proof that it is yours is only on this computer.");
   expect(out).toMatch(new RegExp(`Put it into an account after signing in: reslope .*claim ${slug}`));
   for (const secret of [page.owner!, "edit-" + slug, "Anonymous publish"]) expect(text).not.toContain(secret);
