@@ -5,3 +5,11 @@
 		import /etc/caddy/routes.caddy
 	}
 }
+
+reslope.space, www.reslope.space, http://reslope.space, http://www.reslope.space {
+	redir https://reslope.dev{uri} 302
+}
+
+rslp.io, www.rslp.io, http://rslp.io, http://www.rslp.io {
+	redir https://reslope.dev{uri} 302
+}
