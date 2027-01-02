@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer, request as forward, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { pageFetch } from "./page-fetch.mts";
+import { pageFetch } from "../parts/page-fetch.mts";
 import { listen } from "./server.mts";
 
 export interface Call { method: string; path: string; query: string; headers: IncomingHttpHeaders; status?: number; cookies: string[]; body: string; at: number }
