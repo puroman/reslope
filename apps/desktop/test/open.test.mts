@@ -1038,7 +1038,7 @@ it("keeps Back in reach above a wide menu", async () => {
 
 it("asks before Back leaves a pending change to sharing", async () => {
   await go(acme, "/s/" + (await publish(acme, "Sharing")).slug);
-  await strips(...all);
+  await idle();
   await inStrip("share");
   await run(acme.view, `{
     const send = window.fetch;
