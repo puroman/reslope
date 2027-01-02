@@ -38,7 +38,7 @@ export const webhookHandlers = {
       const key = "whsec_" + secret(32), id = newWebhookId(), webhook: Webhook = { id, siteId: site.id, url, events: [...new Set(events)], secret: keepSecret(key, boxOf({ id, siteId: site.id })), ...by, createdAt: now, disabledAt: null, disabledReason: null };
       await insertWebhook(q, webhook);
       await ping(q, site.id, id, now);
-      await record({ site, target: id, after: { url, events: webhook.events } });
+      await record({ site, target: id, after: { host: new URL(url).host, events: webhook.events } });
       await tell(site.ownerId, `A webhook now sends news about "${site.title}" to ${new URL(url).host}.`, site.id);
       return { webhook: describeWebhook(webhook), secret: key, signature: "Reslope-Signature: t=<seconds>,v1=<hex>. v1 is the HMAC-SHA256 of \"<seconds>.<body>\" with this secret." };
     },
@@ -55,7 +55,7 @@ export const webhookHandlers = {
       const after: Webhook = { ...before, url: url ?? before.url, events: events ? [...new Set(events)] : before.events, ...(enabled === true && { disabledAt: null, disabledReason: null }) };
       await saveWebhook(q, after, byOf(context));
       if (enabled === false) await stopWebhook(q, id, "Switched off", now);
-      await record({ site, target: id, before: { url: before.url, events: before.events, enabled: before.disabledAt === null }, after: { url: after.url, events: after.events, ...(enabled !== undefined && { enabled }) } });
+      await record({ site, target: id, before: { host: new URL(before.url).host, events: before.events, enabled: before.disabledAt === null }, after: { host: new URL(after.url).host, events: after.events, ...(enabled !== undefined && { enabled }) } });
       return { webhook: describeWebhook(await webhookOf(q, site.id, id)) };
     },
   }),
@@ -63,7 +63,7 @@ export const webhookHandlers = {
     async run(context, { slug, webhook: id }) {
       const { q, record } = context, site = await openArtifact(context, slug, "publish", { lock: true }), { url } = await webhookOf(q, site.id, id);
       await deleteWebhook(q, id);
-      await record({ site, target: id, before: { url }, after: null });
+      await record({ site, target: id, before: { host: new URL(url).host }, after: null });
       return { deleted: true };
     },
   }),

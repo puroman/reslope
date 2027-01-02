@@ -109,7 +109,7 @@ INSERT INTO role_permissions SELECT role_id,'site.publish' FROM role_permissions
 INSERT INTO role_permissions VALUES ('site-admin','site.publish');
 CREATE TABLE hosted_sites_state (
   site_id TEXT PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE, generation BIGINT NOT NULL DEFAULT 0,
-  require_review INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0, cleared_version TEXT, cleared_at BIGINT);
+  require_review INTEGER, held INTEGER NOT NULL DEFAULT 0, cleared_version TEXT, cleared_at BIGINT);
 CREATE TABLE hosted_sites_domains (
   id TEXT PRIMARY KEY, pattern TEXT NOT NULL UNIQUE, tenant_id TEXT REFERENCES tenants(id) ON DELETE CASCADE,
   trust TEXT NOT NULL CHECK(trust IN ('pending','verified','suspended')), source TEXT NOT NULL DEFAULT 'dns' CHECK(source IN ('dns','local')),
@@ -170,7 +170,7 @@ CREATE TABLE hosted_sites_records (
 CREATE INDEX hosted_sites_records_published ON hosted_sites_records(site_id,collection,first_published_at) WHERE published_id IS NOT NULL;
 CREATE TABLE hosted_sites_revisions (
   id TEXT PRIMARY KEY, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, collection TEXT NOT NULL, record_id TEXT NOT NULL, number INTEGER NOT NULL,
-  data TEXT NOT NULL, slug TEXT, schema_version TEXT NOT NULL, user_id TEXT, credential_id TEXT, created_at BIGINT NOT NULL, published_at BIGINT, note TEXT,
+  data TEXT NOT NULL, slug TEXT, schema_version TEXT NOT NULL, translation_of TEXT, user_id TEXT, credential_id TEXT, created_at BIGINT NOT NULL, published_at BIGINT, note TEXT,
   UNIQUE(site_id,collection,record_id,number));
 CREATE TABLE hosted_sites_slugs (
   site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, collection TEXT NOT NULL, locale TEXT NOT NULL DEFAULT '', slug TEXT NOT NULL,

@@ -3,6 +3,7 @@ import { SiteError } from "@/lib/hosted-sites/errors";
 import { disableHost, hostOf } from "@/lib/hosted-sites/hosts";
 import { bump, isActivated } from "@/lib/hosted-sites/publishing";
 import { findRecord, revisionOf, unpublishRecord } from "@/lib/hosted-sites/records";
+import { assertApproved } from "@/lib/hosted-sites/reviews";
 import { toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { getSiteSharing } from "@/lib/main-link";
@@ -44,7 +45,7 @@ export function before(entries: Entry[], credential: string): { later: Entry } |
 }
 
 async function takeBack(context: Context, site: Site & { ownerId: string }, credential: string) {
-  const { q, now } = context, by = byOf(context), steps: Step[] = [], conflicts: Conflict[] = [], artifact = site.slug;
+  const { q, now, caller } = context, by = byOf(context), mine = caller?.userId === site.ownerId, steps: Step[] = [], conflicts: Conflict[] = [], artifact = site.slug;
   const entries = (await q("SELECT * FROM hosted_sites_publications WHERE site_id=$1 ORDER BY generation", [site.id]))
     .map((row): Entry => ({ id: String(row.id), at: Number(row.at), kind: String(row.kind), record: row.record_id as string | null, before: row.before_id as string | null, after: row.after_id as string | null, credentialId: row.credential_id as string | null }));
   const later = (target: string, { credentialId, at }: Entry) => conflicts.push({ artifact, target, reason: "changed_later", by: credentialId, at });
@@ -85,12 +86,14 @@ async function takeBack(context: Context, site: Site & { ownerId: string }, cred
     if (!found || !item) continue;
     if ("later" in found) { later(name, found.later); continue; }
     if (!found.now || item.publishedId !== found.now) continue;
-    const back = found.back, refused = back ? await attempt(q, "one_record", async () => publishOne(q, site, item, await revisionOf(q, key, back), { rules, decided: true, by, now })) : null;
+    const back = found.back, refused = back ? await attempt(q, "one_record", async () => publishOne(q, site, item, await revisionOf(q, key, back), { rules, decided: mine, by, now })) : null;
     if (!back || refused) await unpublishRecord(q, item, by, now);
     steps.push({ artifact, change: !back || refused ? "unpublish_record" : "rollback_record", target: name, before: found.now, after: refused ? null : back, ...(refused && { because: refused.message }) });
   }
   if (wanted === official) return { steps, conflicts };
   const back = wanted, refused = back ? await attempt(q, "the_version", async () => {
+    // The owner decides here and now. Anybody else needs the approval that the site asks for.
+    if (!mine) await assertApproved(q, site.id, "version:" + back);
     if (await isActivated(q, site.id)) await assertServable(q, site.id, back);
     else await assertRecordsFit(q, site.id, back, await versionRules(site.id, back));
     await setOfficial(context, site, back, undefined);

@@ -27,6 +27,12 @@ export type Caller = { credentialId: string; credentialName: string | null } & (
 
 const ended = () => new SiteError(401, "invalid_token", "This token has expired or was revoked.");
 
+/** The grant of a token that has expired or was revoked, for the log. */
+export async function formerGrant(request: Request): Promise<{ id: string; userId: string; name: string } | null> {
+  const secret = bearer(request.headers.get("authorization"), GRANT_PREFIX), [row] = secret ? await rbacQuery("SELECT id,user_id,name FROM hosted_sites_grants WHERE secret_hash=$1", [sha256hex(secret)]) : [];
+  return row ? { id: String(row.id), userId: String(row.user_id), name: String(row.name) } : null;
+}
+
 export async function resolveCaller(request: Request, now: number): Promise<Caller | null> {
   const header = request.headers.get("authorization");
   const secret = bearer(header, GRANT_PREFIX), managing = bearer(header, MANAGER_PREFIX);

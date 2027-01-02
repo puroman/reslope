@@ -95,7 +95,7 @@ export async function writeRecords(siteId: string, input: { writes?: readonly Do
             continue;
           }
           const { data, slug } = await checkData(rules, collection, document.data);
-          const revision = await saveDraft(q, key, item, { data, slug, locale: item?.locale ?? "", translationOf: item?.translationOf ?? null, schemaVersion: version }, by, now, keepDrafts());
+          const revision = await saveDraft(q, key, item, { data, slug, locale: item?.locale ?? "", schemaVersion: version }, by, now, keepDrafts());
           await recordAuthor(q, siteId, "revision:" + revision.id, session.id);
           result.push({ path, version: revision.number });
         }

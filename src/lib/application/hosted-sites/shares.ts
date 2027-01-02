@@ -4,7 +4,7 @@ import { assertOwnerMayLink } from "@/lib/guest";
 import { config } from "@/lib/config";
 import { createShare } from "@/lib/db-shares";
 import { conflict, invalid, missing } from "@/lib/hosted-sites/errors";
-import { bump } from "@/lib/hosted-sites/publishing";
+import { bump, pinReview } from "@/lib/hosted-sites/publishing";
 import { assertApproved } from "@/lib/hosted-sites/reviews";
 import { afterLinkChange, closeShare, findShare, linkChanged, liveShares, openShare, shareName, shareOf, shownVersion, whyClosed } from "@/lib/hosted-sites/shares";
 import { createId, toShareRow, type Row } from "@/lib/metadata-model";
@@ -86,6 +86,7 @@ export const shareHandlers = {
       }
       const shown = link?.versionId ?? site.officialVersionId!;
       if (shown !== version) throw conflict("version_mismatch", "The link shows another version now. Look at it and name it.", { version: shown });
+      await pinReview(q, site.id);
       await assertApproved(q, site.id, "version:" + version);
       await admitNewSite(q, site, version, now);
       const warnings = await checkPage(context, site, version), before = await shareOf(q, site.id, link?.id ?? null);

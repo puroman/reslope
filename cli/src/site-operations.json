@@ -757,7 +757,7 @@
  },
  {
   "name": "domain_restore",
-  "summary": "Trust a suspended domain again after a successful DNS check. Its host names return to their earlier state.",
+  "summary": "Trust a suspended domain again after a successful DNS check. One that a person suspended never comes back by itself. Its host names return to their earlier state.",
   "method": "POST",
   "path": "/api/v1/admin/domains/{domain}/restore",
   "cli": "admin domains restore",
@@ -782,7 +782,7 @@
  },
  {
   "name": "domain_remove",
-  "summary": "Remove a domain from the pool. Each of its host names goes offline and is unbound.",
+  "summary": "Remove a domain from the pool. Each of its host names goes offline and is unbound. Only an administrator of the server removes a suspended one.",
   "method": "DELETE",
   "path": "/api/v1/admin/domains/{domain}",
   "cli": "admin domains remove",
@@ -3408,7 +3408,7 @@
  },
  {
   "name": "media_update",
-  "summary": "Change the description of an object that is not published.",
+  "summary": "Change the description of an object that is not published. Not possible while the site needs approvals.",
   "method": "PATCH",
   "path": "/api/v1/artifacts/{slug}/site/media/{media}",
   "cli": "sites media update",
@@ -4974,7 +4974,7 @@
  },
  {
   "name": "host_unbind",
-  "summary": "Take a host name off the artifact. It can redirect to the main address for a while.",
+  "summary": "Take a host name off the artifact. It can redirect to the main address for a while, which only the owner's credentials can ask for.",
   "method": "DELETE",
   "path": "/api/v1/artifacts/{slug}/hosts/{hostname}",
   "cli": "sites unbind",

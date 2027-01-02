@@ -16,8 +16,10 @@ export const toImport = (row: Row): Import => ({
   userId: String(row.user_id), credentialId: String(row.credential_id), createdAt: Number(row.created_at), stoppedReason: row.stopped_reason as string | null, failures: Number(row.failures), lastAt: number(row.last_at),
   lastResult: row.last_result == null ? null : JSON.parse(String(row.last_result)),
 });
+/** The values of a query can be keys, so only their names are told. */
+export const shownUrl = (address: string) => { const url = new URL(address); for (const name of new Set(url.searchParams.keys())) url.searchParams.set(name, "…"); return decodeURI(url.href); };
 export const describeImport = ({ name, collection, origin, secret, every, nextAt, credentialId, createdAt, stoppedReason, lastAt, lastResult }: Import) =>
-  ({ name, collection, ...origin, hasKey: secret !== null, everyMinutes: every && every / 60_000, nextAt, stoppedReason, lastAt, lastResult, createdAt, credentialId });
+  ({ name, collection, ...origin, url: shownUrl(origin.url), hasKey: secret !== null, everyMinutes: every && every / 60_000, nextAt, stoppedReason, lastAt, lastResult, createdAt, credentialId });
 
 export const listImports = async (q: RbacQuery, siteId: string) => (await q("SELECT * FROM hosted_sites_imports WHERE site_id=$1 ORDER BY name", [siteId])).map(toImport);
 export async function findImport(q: RbacQuery, siteId: string, name: string, lock = "") {

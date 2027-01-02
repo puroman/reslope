@@ -3,7 +3,7 @@ import { createId, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { emit } from "./events";
 import { saveGrant, toGrant } from "./grants";
-import { notify } from "./ledger";
+import { notify, readSetting } from "./ledger";
 import { activatedSql } from "@/lib/sharing-sql";
 
 export interface By { userId: string | null; credentialId: string | null }
@@ -12,7 +12,11 @@ export interface SiteState { generation: number; requireReview: boolean; held: b
 export async function readState(q: RbacQuery, siteId: string): Promise<SiteState> {
   const [row] = await q(`SELECT st.generation,st.require_review,st.held,CASE WHEN ${activatedSql} THEN 1 ELSE 0 END AS activated
     FROM sites s LEFT JOIN hosted_sites_state st ON st.site_id=s.id WHERE s.id=$1`, [siteId]);
-  return { generation: Number(row?.generation ?? 0), requireReview: Number(row?.require_review ?? 0) === 1, held: Number(row?.held ?? 0) === 1, activated: Number(row?.activated) === 1 };
+  return { generation: Number(row?.generation ?? 0), requireReview: row?.require_review == null ? await readSetting(q, "requireReview", false) : Number(row.require_review) === 1, held: Number(row?.held ?? 0) === 1, activated: Number(row?.activated) === 1 };
+}
+/** The default of the server becomes the rule of the site when it is made or first goes online. Later its owner changes it. */
+export async function pinReview(q: RbacQuery, siteId: string) {
+  await q("INSERT INTO hosted_sites_state(site_id,require_review) VALUES($1,$2) ON CONFLICT(site_id) DO UPDATE SET require_review=COALESCE(hosted_sites_state.require_review,excluded.require_review)", [siteId, Number(await readSetting(q, "requireReview", false))]);
 }
 export const isActivated = async (q: RbacQuery, siteId: string) => (await readState(q, siteId)).activated;
 
@@ -61,6 +65,7 @@ export async function handOver(q: RbacQuery, site: { id: string; title: string; 
   await q("UPDATE hosted_sites_previews SET revoked_at=$2 WHERE site_id=$1 AND revoked_at IS NULL", [site.id, now]);
   await q("DELETE FROM hosted_sites_webhooks WHERE site_id=$1", [site.id]);
   await q("DELETE FROM hosted_sites_imports WHERE site_id=$1", [site.id]);
+  await q("DELETE FROM hosted_sites_bindings WHERE site_id=$1 AND state='redirect'", [site.id]);
   const active = await isActivated(q, site.id), hosts = await deactivate(q, site.id, "transferred", now);
   await q("UPDATE hosted_sites_reviews SET state='cancelled',decided_at=$2 WHERE site_id=$1 AND state IN ('waiting','approved')", [site.id, now]);
   for (const row of site.ownerId ? await q("SELECT * FROM hosted_sites_grants WHERE user_id=$1 AND revoked_at IS NULL", [site.ownerId]) : []) {

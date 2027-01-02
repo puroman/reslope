@@ -24,7 +24,7 @@ export async function contentOf(q: RbacQuery, site: Site) {
     content: {
       format: "reslope-site-content" as const, formatVersion: 1 as const,
       records: items.map(item => ({
-        collection: item.collection, id: item.id, state: item.state, locale: spokenLocale(rules, item.locale) || null, translationOf: item.translationOf, data: revisions.get(item.workingId)!.data,
+        collection: item.collection, id: item.id, state: item.state, locale: spokenLocale(rules, item.locale) || null, translationOf: revisions.get(item.workingId)!.translationOf, data: revisions.get(item.workingId)!.data,
         published: item.publishedId ? revisions.get(item.publishedId)!.data : null, firstPublishedAt: item.firstPublishedAt,
       })),
       redirects: (await q("SELECT collection,locale,slug,record_id FROM hosted_sites_slugs WHERE site_id=$1 AND redirect=1 ORDER BY collection,slug", [site.id])).map(row => ({ collection: String(row.collection), locale: spokenLocale(rules, String(row.locale)) || null, slug: String(row.slug), record: String(row.record_id) })),

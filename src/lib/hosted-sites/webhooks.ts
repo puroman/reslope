@@ -3,6 +3,7 @@ import { createId, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { missing } from "./errors";
 import type { By } from "./publishing";
+import { shownUrl } from "./imports";
 
 export interface Webhook {
   id: string;
@@ -22,7 +23,7 @@ export const toWebhook = (row: Row): Webhook => ({
   id: String(row.id), siteId: String(row.site_id), url: String(row.url), events: JSON.parse(String(row.events)), secret: String(row.secret), userId: String(row.user_id), credentialId: String(row.credential_id),
   createdAt: Number(row.created_at), disabledAt: number(row.disabled_at), disabledReason: row.disabled_reason as string | null,
 });
-export const describeWebhook = ({ id, url, events, credentialId, createdAt, disabledAt, disabledReason }: Webhook) => ({ id, url, events, enabled: disabledAt === null, disabledAt, disabledReason, createdAt, credentialId });
+export const describeWebhook = ({ id, url, events, credentialId, createdAt, disabledAt, disabledReason }: Webhook) => ({ id, url: shownUrl(url), events, enabled: disabledAt === null, disabledAt, disabledReason, createdAt, credentialId });
 
 export const listWebhooks = async (q: RbacQuery, siteId: string) => (await q("SELECT * FROM hosted_sites_webhooks WHERE site_id=$1 ORDER BY created_at,id", [siteId])).map(toWebhook);
 export async function webhookOf(q: RbacQuery, siteId: string, id: string, lock = ""): Promise<Webhook> {

@@ -65,6 +65,7 @@ shares a registrable domain with the app.
 - **Take it offline:** `reslope sites unpublish <slug>`, or `reslope sites disable <slug> <host>` for one name.
 - **Go back:** `reslope sites history <slug>` and `reslope sites rollback <slug> --version-id <version>`.
 - **Move the site to another name:** bind the new one with `--canonical`, then `reslope sites unbind <slug> <old> --redirect`.
+  Only the owner or a credential of theirs can leave a redirect. A new owner of the artifact gets none of the earlier ones.
 - A host name that served one artifact is never given to another one. An administrator can allow it
   with `reslope admin domains unlock-reuse`.
 
@@ -172,12 +173,15 @@ reslope sites records publish <slug> posts hello --revision <revision> --publish
   record are always public. A link to an older version of the site shows no field that became private since.
 - Every save is a revision. `records history`, `records restore` and `records rollback` go back.
 - When a published slug changes, `--redirect-old-slug` sends the old address to the new one.
+- `--translation-of` links the same record in several languages. Visitors see a changed link after the next publication.
 - **Pictures and documents:** `reslope sites media upload <slug> photo.jpg --alt "Our office"` returns an ID for
   an `asset` field, or for the address of a picture in Markdown. Pictures lose their metadata for visitors and get smaller sizes. An
   SVG needs a `viewBox`, or a width and a height. A `data:` picture in a record is refused.
+  Alternative text cannot change while the site needs approvals, because it is public at once. Upload the picture again instead.
 - **Everything at once:** `reslope sites content export` and `content import` move records and media between sites.
   A copy of an artifact does not take its records along.
 - **Another CMS:** `reslope sites imports set` reads a JSON API, once or every 5 minutes or more, and saves drafts.
+  Lists show the address without the values after `?`, which can hold a key.
   A [live artifact](LIVE-ARTIFACTS.md) connector that writes to a collection of the site saves drafts too.
 
 ## Before it is public
@@ -187,7 +191,8 @@ reslope sites records publish <slug> posts hello --revision <revision> --publish
 - **Comments on records:** `reslope sites comments create`, for people and agents who work on the site.
 - **Reviews are optional.** After `reslope sites policy set <slug> --require-review` nothing goes public until the
   owner, or another credential with `sites:review`, approves exactly that version or revision. Nobody can
-  approve their own work. Sites that are already online stay online.
+  approve their own work. Sites that are already online stay online. An artifact takes the default of the server when it first goes
+  online, and keeps it when that default changes.
 
 ## Shared pages without the reader
 

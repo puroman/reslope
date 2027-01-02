@@ -149,7 +149,7 @@ export const domainHandlers = {
   domain_suspend: handle("domain_suspend", {
     async run(context, { domain: name, reason }) {
       const { q, now, record } = context, domain = await existing(context, name, true);
-      await setTrust(q, domain, "suspended", now);
+      await setTrust(q, domain, "suspended", now, false);
       await record({ target: domain.pattern, before: { state: domain.trust }, after: { state: "suspended", reason } });
       await tellAdministrators(context, domain, `The domain ${domain.pattern} was suspended: ${reason}. Its host names are offline.`);
       return { domain: domainView((await findDomain(q, domain.pattern))!) };
@@ -174,7 +174,10 @@ export const domainHandlers = {
   }),
   domain_remove: handle("domain_remove", {
     async run(context, { domain: name }) {
-      const { q, now, record } = context, domain = await existing(context, name, true), hosts = await removeDomain(q, domain, now);
+      const { q, now, caller, record } = context, domain = await existing(context, name, true);
+      // Whoever adds it again would have the same proof, and the suspension would be gone.
+      if (domain.trust === "suspended" && !await administrator(caller!.userId!)) throw forbidden("domain_suspended", `${domain.pattern} is suspended. Only an administrator of this server can remove it.`);
+      const hosts = await removeDomain(q, domain, now);
       await record({ target: domain.pattern, before: { ...domainView(domain), hosts }, after: null });
       await tellAdministrators(context, domain, `The domain ${domain.pattern} was removed${hosts.length ? `, and with it ${hosts.join(", ")}` : ""}.`);
       return { removed: domain.pattern, hosts };

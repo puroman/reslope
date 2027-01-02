@@ -45,8 +45,10 @@ export async function insertDomain(q: RbacQuery, domain: Pick<Domain, "pattern" 
   return row ? toDomain(row) : null;
 }
 
-/** The most exact verified entry decides, also when it belongs to another workspace. A wildcard is more exact than a whole domain. */
+/** The most exact verified entry decides, also when it belongs to another workspace. A wildcard is more exact than a whole domain.
+ * A suspended entry closes everything below it, so nobody gets around it with a wider or a narrower one. */
 export function entryFor(domains: Domain[], host: string): Domain | null {
+  if (domains.some(({ trust, pattern }) => trust === "suspended" && covers(pattern, host, true))) return null;
   const fitting = domains.filter(({ trust, pattern, includeSubdomains }) => trust === "verified" && covers(pattern, host, includeSubdomains));
   const rank = ({ pattern }: Domain) => pattern === host ? Infinity : rootOf(pattern).length + (pattern.startsWith("*.") ? 0.5 : 0);
   return fitting.sort((a, b) => rank(b) - rank(a))[0] ?? null;
@@ -58,8 +60,9 @@ async function refresh(q: RbacQuery, domainId: string, event: "host.suspended" |
   for (const site of new Set(rows.map(row => String(row.site_id)))) await bump(q, site);
   for (const { site_id, host } of rows) await emit(q, String(site_id), event, { hostname: String(host) }, now);
 }
-/** The state of each host name stays as it was, so a restored domain serves again what its owners had switched on. */
-export async function setTrust(q: RbacQuery, { id }: Pick<Domain, "id">, trust: Domain["trust"], now: number) {
+/** The state of each host name stays as it was, so a restored domain serves again what its owners had switched on. What a person suspended does not come back by itself. */
+export async function setTrust(q: RbacQuery, { id }: Pick<Domain, "id">, trust: Domain["trust"], now: number, mayReturn = true) {
+  if (!mayReturn) await q("UPDATE hosted_sites_domains SET auto_restore=0 WHERE id=$1", [id]);
   await q("UPDATE hosted_sites_domains SET trust=$2,checked_at=$3,failures=0,verified_at=CASE WHEN $2='verified' THEN $3 ELSE verified_at END WHERE id=$1", [id, trust, now]);
   await refresh(q, id, trust === "verified" ? "host.restored" : "host.suspended", now);
 }

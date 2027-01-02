@@ -2,7 +2,7 @@
 import { conflict, forbidden, invalid, missing } from "@/lib/hosted-sites/errors";
 import { addNote, listNotes, noteOf, settleNote } from "@/lib/hosted-sites/notes";
 import { recordOf, revisionOf, setRecordState, type Data } from "@/lib/hosted-sites/records";
-import { askReview, decideReview, listReviews, withdrawReview, wroteOther, type Review } from "@/lib/hosted-sites/reviews";
+import { askReview, decideReview, findReview, listReviews, withdrawReview, wroteOther, type Review } from "@/lib/hosted-sites/reviews";
 import { versionExists } from "@/lib/site-content";
 import { versionManifest } from "@/lib/site-rules";
 import { getStorage } from "@/lib/storage";
@@ -76,18 +76,21 @@ export const reviewHandlers = {
       const { q } = context, { site } = await openForReview(context, slug, "drafts"), { item, revision } = await subjectOf(q, site, input);
       if (!item || !revision) return compareVersions(site.id, site.officialVersionId ?? null, input.version!);
       const live = item.publishedId ? await revisionOf(q, item, item.publishedId) : null;
-      return { live: live && { id: live.id, number: live.number, data: live.data }, proposed: { id: revision.id, number: revision.number, data: revision.data }, changed: compareFields(live?.data ?? null, revision.data) };
+      return { live: live && { id: live.id, number: live.number, data: live.data }, proposed: { id: revision.id, number: revision.number, data: revision.data }, changed: [...compareFields(live?.data ?? null, revision.data), ...((live?.translationOf ?? null) !== revision.translationOf ? [{ field: "translationOf", live: live?.translationOf ?? null, proposed: revision.translationOf }] : [])] };
     },
   }),
   review_decide: handle("review_decide", {
     async run(context, { slug, decision, note, ...input }) {
-      const { q, caller, now, record, notify } = context, { site, server } = await openForReview(context, slug, "owner", true), { name, label, target, item, revision } = await subjectOf(q, site, input, lockSuffix(true));
+      const { q, caller, now, record, notify } = context, { site, server, own } = await openForReview(context, slug, "owner", true), { name, label, target, item, revision } = await subjectOf(q, site, input, lockSuffix(true));
       // The management credential is the owner. A token can only answer for the work of somebody else.
       if (decision === "approve" && caller!.kind !== "manager") {
         const other = await wroteOther(q, site.id, name, caller!.credentialId);
         if (other === false || (other === null && !server)) throw forbidden(other === null ? "author_unknown" : "own_work", other === null ? "Nobody knows which credential wrote this, so the owner has to approve it with the management credential." : "This token wrote it, so another one has to approve it.");
       }
-      const review = await decideReview(q, site.id, name, decision === "approve" ? "approved" : "rejected", note ?? null, byOf(context), now);
+      // Somebody who only answers for the server lets a new site in. The approval that the site itself asks for stays open.
+      const asked = server && !own && decision === "approve" ? await findReview(q, site.id, name) : null;
+      if (server && !own && decision === "approve" && !asked) throw conflict("not_waiting", "Nobody asked for an approval of this version.");
+      const review = asked ? { ...asked, state: "approved" as const } : await decideReview(q, site.id, name, decision === "approve" ? "approved" : "rejected", note ?? null, byOf(context), now);
       if (decision === "reject" && item?.state === "review" && item.workingId === revision!.id) await setRecordState(q, item, "draft");
       if (server && name.startsWith("version:")) await decideNew(q, site.id, name.slice(8), decision === "approve");
       await record({ site, target, after: { [name.split(":")[0]]: name.split(":")[1], state: review.state } });

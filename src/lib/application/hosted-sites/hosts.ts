@@ -7,7 +7,7 @@ import { secret } from "@/lib/crypto";
 import { conflict, forbidden, invalid, missing } from "@/lib/hosted-sites/errors";
 import { entryFor, insertDomain, listDomains } from "@/lib/hosted-sites/domains";
 import { bindHost, disableHost, enableHost, hostOf, hostStateSql, makeCanonical, setStaging, toHost, unbindHost, whyOffline, type Host } from "@/lib/hosted-sites/hosts";
-import { readState } from "@/lib/hosted-sites/publishing";
+import { readState, pinReview } from "@/lib/hosted-sites/publishing";
 import { assertApproved } from "@/lib/hosted-sites/reviews";
 import { toSite, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
@@ -26,7 +26,9 @@ const DAY = 86_400_000;
 function hostName(value: string) {
   const host = value.includes(":") ? null : hostname(value), sites = config.hostedSites!;
   if (!host) throw invalid("invalid_hostname", `"${value}" is not a host name.`);
-  const reserved = classifyHost(sites, host) !== "site" || host === sites.defaults || (sites.defaults && covers("*." + sites.defaults, host) && RESERVED_NAMES.has(host.split(".")[0]))
+  // Names that look like another one, such as a Cyrillic "login", are left to domains that somebody proved.
+  if (sites.defaults && covers("*." + sites.defaults, host) && /(?:^|\.)xn--/.test(host)) throw invalid("reserved_hostname", `Below ${sites.defaults} a name has Latin letters, digits and hyphens only.`);
+  const reserved = classifyHost(sites, host) !== "site" || host === sites.defaults || (sites.defaults && covers("*." + sites.defaults, host) && RESERVED_NAMES.has(host.split(".").at(-1 - sites.defaults.split(".").length)!.replaceAll("-", "")))
     || [sites.share, sites.preview].some(domain => domain && sameSite(host, domain));
   if (reserved) throw invalid("reserved_hostname", `${host} is reserved by this server.`);
   return host;
@@ -82,6 +84,7 @@ async function switchOn(context: Context, site: Site & { ownerId: string }, host
   const warnings = await checkSameSite(q, host, acknowledged, now);
   if (!site.officialVersionId) throw conflict("no_official_version", "Publish a version first. Only the official version can be served.");
   if (site.officialVersionId !== version) throw conflict("version_mismatch", "The official version is another one now. Look at it and name it.", { officialVersion: site.officialVersionId });
+  await pinReview(q, site.id);
   await assertApproved(q, site.id, "version:" + version);
   await admitNewSite(q, site, version, now);
   const declared = await versionRules(site.id, version), by = { userId: caller!.userId!, credentialId: caller!.credentialId };
@@ -154,6 +157,9 @@ export const hostHandlers = {
     async run(context, { slug, hostname: name, redirect, redirectDays }) {
       const { q, caller, now, record, notify } = context, host = hostName(name), { site, owner } = await ownerOrAdministrator(context, slug, "sites:bind"), before = await hostOf(q, site.id, host);
       if (owner) requireHosts(caller, [host]);
+      // A redirect serves visitors, so it needs what switching the host name on needs.
+      if (redirect && !owner) throw forbidden("owner_required", "Only the owner of the artifact can let a host name redirect.");
+      if (redirect && before.state !== "on") requireScope(caller, "sites:unsandbox");
       const until = redirect ? now + redirectDays * DAY : null;
       await unbindHost(q, before, until);
       await record({ site, target: host, before: { state: before.state, canonical: before.canonical, version: before.approvedVersion }, after: until ? { redirectUntil: until } : null });

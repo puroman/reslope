@@ -12,6 +12,7 @@ export interface Item extends RecordKey {
   publishedId: string | null;
   /** Empty for a site with one language. */
   locale: string;
+  /** What visitors see, and the working one while nothing is published. */
   translationOf: string | null;
   /** When visitors first saw it, or the date that its author gave it. Lists are in this order. */
   firstPublishedAt: number | null;
@@ -24,6 +25,8 @@ export interface Revision {
   id: string; collection: string; recordId: string; number: number; data: Data; slug: string | null;
   /** The site version whose fields it was checked against. */
   schemaVersion: string;
+  /** What it translates. The record takes it over when the revision is published. */
+  translationOf: string | null;
   userId: string | null; credentialId: string | null; createdAt: number; publishedAt: number | null; note: string | null;
 }
 const number = (value: unknown) => value == null ? null : Number(value);
@@ -32,7 +35,7 @@ export const toItem = (row: Row): Item => ({
   locale: String(row.locale), translationOf: row.translation_of as string | null, firstPublishedAt: number(row.first_published_at), publishedAt: number(row.published_at), createdAt: Number(row.created_at), updatedAt: Number(row.updated_at),
 });
 export const toRevision = (row: Row): Revision => ({
-  id: String(row.id), collection: String(row.collection), recordId: String(row.record_id), number: Number(row.number), data: JSON.parse(String(row.data)) as Data, slug: row.slug as string | null, schemaVersion: String(row.schema_version),
+  id: String(row.id), collection: String(row.collection), recordId: String(row.record_id), number: Number(row.number), data: JSON.parse(String(row.data)) as Data, slug: row.slug as string | null, schemaVersion: String(row.schema_version), translationOf: row.translation_of as string | null,
   userId: row.user_id as string | null, credentialId: row.credential_id as string | null, createdAt: Number(row.created_at), publishedAt: number(row.published_at), note: row.note as string | null,
 });
 const ofRecord = "site_id=$1 AND collection=$2 AND record_id=$3", keys = ({ siteId, collection, id }: RecordKey) => [siteId, collection, id];
@@ -80,22 +83,23 @@ async function dropUnseenSlugs(q: RbacQuery, { siteId, collection, id }: RecordK
   }
 }
 
-export interface Draft { data: Data; slug: string | null; locale: string; translationOf: string | null; schemaVersion: string; note?: string | null }
+export interface Draft { data: Data; slug: string | null; locale: string; /** Left out, it stays as it is. */ translationOf?: string | null; schemaVersion: string; note?: string | null }
 /** Adds a working revision, and the record with its first one. What visitors see does not change. */
 export async function saveDraft(q: RbacQuery, key: RecordKey, item: Item | null, draft: Draft, by: By, now: number, history: number): Promise<Revision> {
   const id = createId("rev"), { siteId, collection, id: recordId } = key;
+  const translationOf = draft.translationOf !== undefined ? draft.translationOf : item ? (await revisionOf(q, key, item.workingId)).translationOf : null;
   if (item && item.locale !== draft.locale) throw conflict("locale_fixed", "A record keeps its language. Create a translation instead.");
   if (!item) {
     const made = await q(`INSERT INTO hosted_sites_records(site_id,collection,id,state,working_id,locale,translation_of,created_at,updated_at) VALUES($1,$2,$3,'draft',$4,$5,$6,$7,$7) ON CONFLICT DO NOTHING RETURNING id`,
-      [siteId, collection, recordId, id, draft.locale, draft.translationOf, now]);
+      [siteId, collection, recordId, id, draft.locale, translationOf, now]);
     if (!made.length) throw conflict("record_exists", `There is a record ${recordId} already.`);
   }
   await claimSlug(q, key, draft.locale, draft.slug);
   const [last] = await q(`SELECT MAX(number) AS number FROM hosted_sites_revisions WHERE ${ofRecord}`, keys(key));
-  const [row] = await q(`INSERT INTO hosted_sites_revisions(id,site_id,collection,record_id,number,data,slug,schema_version,user_id,credential_id,created_at,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-    [id, siteId, collection, recordId, Number(last?.number ?? 0) + 1, JSON.stringify(draft.data), draft.slug, draft.schemaVersion, by.userId, by.credentialId, now, draft.note ?? null]);
+  const [row] = await q(`INSERT INTO hosted_sites_revisions(id,site_id,collection,record_id,number,data,slug,schema_version,user_id,credential_id,created_at,note,translation_of) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+    [id, siteId, collection, recordId, Number(last?.number ?? 0) + 1, JSON.stringify(draft.data), draft.slug, draft.schemaVersion, by.userId, by.credentialId, now, draft.note ?? null, translationOf]);
   // A record that waits for a review starts again with its new text.
-  if (item) await q("UPDATE hosted_sites_records SET working_id=$4,state='draft',translation_of=$5,updated_at=$6 WHERE site_id=$1 AND collection=$2 AND id=$3", [...keys(key), id, draft.translationOf, now]);
+  if (item) await q("UPDATE hosted_sites_records SET working_id=$4,state='draft',translation_of=CASE WHEN published_id IS NULL THEN $5 ELSE translation_of END,updated_at=$6 WHERE site_id=$1 AND collection=$2 AND id=$3", [...keys(key), id, translationOf, now]);
   const published = item?.publishedId ? await revisionOf(q, key, item.publishedId) : null;
   await dropUnseenSlugs(q, key, [draft.slug, published?.slug ?? null]);
   await prune(q, key, history);
@@ -113,11 +117,13 @@ async function prune(q: RbacQuery, key: RecordKey, most: number) {
 export async function publishRevision(q: RbacQuery, item: Item, revision: Revision, { redirect = false, date }: { redirect?: boolean; date: number | null }, by: By, now: number) {
   const before = item.publishedId ? await revisionOf(q, item, item.publishedId) : null;
   await claimSlug(q, item, item.locale, revision.slug);
+  const group = revision.translationOf, [same] = group ? await q("SELECT id FROM hosted_sites_records WHERE site_id=$1 AND collection=$2 AND locale=$3 AND id<>$4 AND (id=$5 OR translation_of=$5)", [item.siteId, item.collection, item.locale, item.id, group]) : [];
+  if (same) throw conflict("translation_exists", `The record ${String(same.id)} is the translation into this language already.`, { record: same.id });
   await q("UPDATE hosted_sites_slugs SET redirect=0 WHERE site_id=$1 AND collection=$2 AND locale=$3 AND slug=$4", [item.siteId, item.collection, item.locale, revision.slug ?? ""]);
   if (before?.slug && before.slug !== revision.slug) await q("UPDATE hosted_sites_slugs SET redirect=$5 WHERE site_id=$1 AND collection=$2 AND locale=$3 AND slug=$4", [item.siteId, item.collection, item.locale, before.slug, Number(redirect)]);
   await q("UPDATE hosted_sites_revisions SET published_at=COALESCE(published_at,$2) WHERE id=$1", [revision.id, now]);
-  await q(`UPDATE hosted_sites_records SET published_id=$4,published_at=$5,first_published_at=COALESCE(CAST($6 AS BIGINT),first_published_at,$5),state=CASE WHEN working_id=$4 OR state='archived' THEN 'draft' ELSE state END WHERE site_id=$1 AND collection=$2 AND id=$3`,
-    [...keys(item), revision.id, now, date]);
+  await q(`UPDATE hosted_sites_records SET published_id=$4,translation_of=$7,published_at=$5,first_published_at=COALESCE(CAST($6 AS BIGINT),first_published_at,$5),state=CASE WHEN working_id=$4 OR state='archived' THEN 'draft' ELSE state END WHERE site_id=$1 AND collection=$2 AND id=$3`,
+    [...keys(item), revision.id, now, date, group]);
   await recordPublication(q, item.siteId, "record", { recordId: `${item.collection}/${item.id}`, before: item.publishedId, after: revision.id }, by, now);
 }
 export async function unpublishRecord(q: RbacQuery, item: Item, by: By, now: number, archived = false) {

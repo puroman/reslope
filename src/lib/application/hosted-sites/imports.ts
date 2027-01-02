@@ -4,7 +4,7 @@ import { config } from "@/lib/config";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { conflict, invalid, SiteError } from "@/lib/hosted-sites/errors";
 import { emit } from "@/lib/hosted-sites/events";
-import { claimImport, deleteImport, describeImport, findImport, importOf, itemsOf, listImports, saveImport, settleImport, stopImport, type Import, type Result } from "@/lib/hosted-sites/imports";
+import { claimImport, deleteImport, describeImport, findImport, importOf, itemsOf, listImports, saveImport, settleImport, stopImport, type Import, type Result, shownUrl } from "@/lib/hosted-sites/imports";
 import { notify } from "@/lib/hosted-sites/ledger";
 import { findRecord, revisionOf } from "@/lib/hosted-sites/records";
 import { keepSecret, openSecret } from "@/lib/kept-secret";
@@ -80,7 +80,7 @@ export const importHandlers = {
       // The key was given for one server, so it never goes to another one.
       const secret = key ? keepSecret(key, boxOf(site.id, name, url)) : before && new URL(before.origin.url).host === new URL(url).host ? before.secret : null;
       const saved = await saveImport(q, { siteId: site.id, name, collection, origin: { url, items, idField, fields, locale, header, prefix }, secret, every }, byOf(context), now);
-      await record({ site, target: name, before: before && { url: before.origin.url, collection: before.collection }, after: { url, collection, everyMinutes: every && every / 60_000, hasKey: secret !== null } });
+      await record({ site, target: name, before: before && { url: shownUrl(before.origin.url), collection: before.collection }, after: { url: shownUrl(url), collection, everyMinutes: every && every / 60_000, hasKey: secret !== null } });
       return { import: describeImport(saved) };
     },
   }),
@@ -105,7 +105,7 @@ export const importHandlers = {
     async run(context, { slug, import: name }) {
       const { q, record } = context, site = await openArtifact(context, slug, "write", { lock: true }), found = await importOf(q, site.id, name);
       await deleteImport(q, found);
-      await record({ site, target: name, before: { url: found.origin.url, collection: found.collection }, after: null });
+      await record({ site, target: name, before: { url: shownUrl(found.origin.url), collection: found.collection }, after: null });
       return { deleted: true };
     },
   }),

@@ -28,7 +28,7 @@ const short = (revision: Revision) => ({ id: revision.id, number: revision.numbe
 function view(rules: SiteRules, item: Item, revisions: ReadonlyMap<string, Revision>) {
   const working = revisions.get(item.workingId), live = item.publishedId ? revisions.get(item.publishedId) : undefined;
   return {
-    collection: item.collection, id: item.id, state: item.state, published: !!live, changed: !!live && live.id !== working?.id, locale: spokenLocale(rules, item.locale) || null, translationOf: item.translationOf,
+    collection: item.collection, id: item.id, state: item.state, published: !!live, changed: !!live && live.id !== working?.id, locale: spokenLocale(rules, item.locale) || null, translationOf: working?.translationOf ?? null,
     revision: working ? short(working) : null, publishedRevision: live ? short(live) : null, path: live ? addressOf(rules, item.collection, live.slug, item.locale) : null,
     firstPublishedAt: item.firstPublishedAt, publishedAt: item.publishedAt, createdAt: item.createdAt, updatedAt: item.updatedAt,
   };
@@ -52,7 +52,7 @@ async function related(context: Writer, site: Site, collection: string, id: stri
 export async function write(context: Writer, site: Owned, { version, rules }: { version: string; rules: SiteRules }, item: Item | null, input: { collection: string; id: string; data: Data; locale?: string; translationOf?: string | null; note?: string }) {
   const { q, now } = context, { data, slug } = await checkData(rules, input.collection, input.data), by = byOf(context);
   const locale = item && input.locale === undefined ? item.locale : localeFor(rules, input.locale);
-  const translationOf = input.translationOf === undefined ? item?.translationOf ?? null : await related(context, site, input.collection, input.id, locale, input.translationOf);
+  const translationOf = input.translationOf === undefined ? undefined : await related(context, site, input.collection, input.id, locale, input.translationOf);
   const revision = await saveDraft(q, { siteId: site.id, collection: input.collection, id: input.id }, item, { data, slug, locale, translationOf, schemaVersion: version, note: input.note }, by, now, keepDrafts());
   await recordAuthor(q, site.id, "revision:" + revision.id, by.credentialId);
   return revision;
@@ -64,7 +64,7 @@ const wanted = ({ publish, publishAt }: Publication) => publish === true || publ
 export async function openFor(context: Context, slug: string, publication: Publication) {
   if (!wanted(publication)) return openArtifact(context, slug, "write", { lock: true });
   requireScope(context.caller, "sites:publish");
-  if (!publication.publishAt) await context.spend("publishesPerHour");
+  await context.spend("publishesPerHour");
   await openArtifact(context, slug, "write");
   return openPublic(context, slug);
 }
@@ -294,14 +294,14 @@ export const recordHandlers = {
       const [copy] = await rbacQuery("SELECT documents FROM hosted_sites_data_moves WHERE site_id=$1 AND collection=$2 AND removed_at IS NULL AND documents>0", [site.id, collection]);
       if (!copy) throw missing("Copy");
       const { documents } = await getDataStore().exportCollection(site.id, collection, () => true);
-      for (let start = 0; start < documents.length; start += 50) await getDataStore().write(site.id, { updatedBy: caller!.userId!, writes: documents.slice(start, start + 50).map(({ path, version }) => ({ action: "delete" as const, path, if_version: version })) });
-      return documents.length;
+      return documents.map(({ path, version }) => ({ action: "delete" as const, path, if_version: version }));
     },
     async run(context, { slug, collection }, documents) {
       const site = await openArtifact(context, slug, "publish", { lock: true });
       await context.q("UPDATE hosted_sites_data_moves SET removed_at=$3 WHERE site_id=$1 AND collection=$2", [site.id, collection, context.now]);
-      await context.record({ site, target: collection, after: { removed: documents } });
-      return { removed: documents, collection };
+      await context.record({ site, target: collection, after: { removed: documents.length } });
+      context.after(async () => { for (let start = 0; start < documents.length; start += 50) await getDataStore().write(site.id, { updatedBy: context.caller!.userId!, writes: documents.slice(start, start + 50) }); });
+      return { removed: documents.length, collection };
     },
   }),
 };

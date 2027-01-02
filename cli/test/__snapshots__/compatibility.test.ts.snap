@@ -1086,10 +1086,13 @@ Commands:
   suspend [options] <domain>         Stop trusting a domain at once. Each of its
                                      host names goes offline.
   restore <domain>                   Trust a suspended domain again after a
-                                     successful DNS check. Its host names return
-                                     to their earlier state.
+                                     successful DNS check. One that a person
+                                     suspended never comes back by itself. Its
+                                     host names return to their earlier state.
   remove <domain>                    Remove a domain from the pool. Each of its
                                      host names goes offline and is unbound.
+                                     Only an administrator of the server removes
+                                     a suspended one.
   unlock-reuse [options] <hostname>  Let a host name that served another
                                      artifact be bound to this one, once, within
                                      24 hours.
@@ -1149,7 +1152,7 @@ Options:
   "reslope admin domains remove": "Usage: reslope admin domains remove [options] <domain>
 
 Remove a domain from the pool. Each of its host names goes offline and is
-unbound.
+unbound. Only an administrator of the server removes a suspended one.
 
 Arguments:
   domain      A domain such as example.com, or a pattern such as
@@ -1159,8 +1162,9 @@ Options:
   -h, --help  display help for command",
   "reslope admin domains restore": "Usage: reslope admin domains restore [options] <domain>
 
-Trust a suspended domain again after a successful DNS check. Its host names
-return to their earlier state.
+Trust a suspended domain again after a successful DNS check. One that a person
+suspended never comes back by itself. Its host names return to their earlier
+state.
 
 Arguments:
   domain      A domain such as example.com, or a pattern such as
@@ -3434,7 +3438,9 @@ Commands:
   host [options] <slug> <hostname>    Make a host name the main address, or turn
                                       it into a staging address and back.
   unbind [options] <slug> <hostname>  Take a host name off the artifact. It can
-                                      redirect to the main address for a while.
+                                      redirect to the main address for a while,
+                                      which only the owner's credentials can ask
+                                      for.
   enable [options] <slug> <hostname>  Serve the exact official version on this
                                       host name, without the sandbox of the app.
   disable <slug> <hostname>           Take a host name offline from the next
@@ -3794,7 +3800,7 @@ Commands:
   list [options] <slug>                    List the media store of a site.
   show <slug> <media>                      Show one object with its sizes and the published content that shows it.
   read [options] <slug> <media>            Read the file of an object as base64.
-  update [options] <slug> <media>          Change the description of an object that is not published.
+  update [options] <slug> <media>          Change the description of an object that is not published. Not possible while the site needs approvals.
   replace [options] <slug> <media> <file>  Add a new object in place of another. Content that names the old one keeps it until you change it.
   delete <slug> <media>                    Delete an object and its file. Published content must not show it any more.
   help [command]                           display help for command",
@@ -3857,7 +3863,8 @@ Options:
   -h, --help  display help for command",
   "reslope sites media update": "Usage: reslope sites media update [options] <slug> <media>
 
-Change the description of an object that is not published.
+Change the description of an object that is not published. Not possible while
+the site needs approvals.
 
 Arguments:
   slug           The artifact, by the last part of its address /s/<slug>.
@@ -4497,7 +4504,7 @@ Options:
   "reslope sites unbind": "Usage: reslope sites unbind [options] <slug> <hostname>
 
 Take a host name off the artifact. It can redirect to the main address for a
-while.
+while, which only the owner's credentials can ask for.
 
 Arguments:
   slug                     The artifact, by the last part of its address

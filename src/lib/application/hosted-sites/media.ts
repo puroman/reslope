@@ -2,7 +2,7 @@
 import { rbacQuery } from "@/lib/db";
 import { conflict, invalid } from "@/lib/hosted-sites/errors";
 import { addressOf, insertMedia, listMedia, livingUses, mediaById, type Media } from "@/lib/hosted-sites/media";
-import { bump } from "@/lib/hosted-sites/publishing";
+import { bump, readState } from "@/lib/hosted-sites/publishing";
 import { assertQuotaRoom } from "@/lib/quota";
 import { readMedia, removeMedia, storeMedia, type Draft } from "@/lib/site-media";
 import type { Site } from "@/lib/types";
@@ -57,6 +57,8 @@ export const mediaHandlers = {
       const { q } = context, site = await openArtifact(context, slug, "write", { lock: true }), before = await mediaById(q, site.id, id), uses = await livingUses(q, site.id, id);
       // Visitors see the description at once, so a change of it is a publication.
       if (uses.length && before.alt !== alt) throw conflict("media_in_use", "Published content shows this object. Replace it with a new one that has the new description, and publish that.", { usedBy: uses });
+      // An approval of a page or a record is also one of the words in it.
+      if (before.alt !== alt && (await readState(q, site.id)).requireReview) throw conflict("review_required", "This site needs approvals, so the description of an object stays as it was approved. Replace the object with a new one that has the new description.");
       await q("UPDATE hosted_sites_media SET alt=$3 WHERE site_id=$1 AND id=$2", [site.id, id, alt]);
       await context.record({ site, target: id, before: { alt: before.alt }, after: { alt } });
       return { media: view({ ...before, alt }, { usedBy: uses }) };

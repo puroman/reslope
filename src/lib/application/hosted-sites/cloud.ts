@@ -34,14 +34,14 @@ const reviewsNew = (q: RbacQuery) => readSetting(q, "reviewNewSites", false);
 /** Whether the caller answers for the server, and not for an artifact. */
 const answersForServer = async (caller: Caller | null) => config.cloud && caller?.kind === "grant" && caller.grant.scopes.includes("tenants:admin") && !!await administrator(caller.userId);
 /** For the review of a new site. Its owner and its team come in as everywhere else, and an administrator only while the site waits for its first publication. */
-export async function openForReview(context: Context, slug: string, right: Right, lock = false): Promise<{ site: Site; server: boolean }> {
+export async function openForReview(context: Context, slug: string, right: Right, lock = false): Promise<{ site: Site; server: boolean; /** Whether the caller also answers for the artifact. */ own: boolean }> {
   const { q, caller } = context, server = await answersForServer(caller), own = caller?.kind !== "grant" || caller.grant.scopes.some(scope => right === "owner" ? scope === "sites:review" : scope.startsWith("sites:"));
   let refused: unknown = forbidden("insufficient_scope", "This token also needs the scope \"sites:review\".", { scope: "sites:review" });
-  if (own) try { return { site: await openArtifact(context, slug, right, { lock }), server }; } catch (error) { refused = error; }
+  if (own) try { return { site: await openArtifact(context, slug, right, { lock }), server, own }; } catch (error) { refused = error; }
   if (!server || !await reviewsNew(q)) throw refused;
   const [row] = await q("SELECT * FROM sites WHERE slug=$1 AND deleted_at IS NULL" + lockSuffix(lock), [slug]);
   if (!row || (await clearance(q, String(row.id))).published) throw missing("New site");
-  return { site: toSite(row), server };
+  return { site: toSite(row), server, own: false };
 }
 export const decideNew = (q: RbacQuery, siteId: string, version: string, approved: boolean) => approveNew(q, siteId, approved ? version : null);
 /** Asked when a site goes online for the first time. Later versions follow the rules of the site itself. */

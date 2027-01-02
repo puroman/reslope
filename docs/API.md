@@ -348,8 +348,8 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `GET /api/v1/admin/domains` | List the domains of the pool with their DNS record, their state and their host names. | `domains:admin`, server administrator |
 | `POST /api/v1/admin/domains/<domain>/verify` | Look the DNS record up now and trust the domain if it is there. | `domains:admin`, server administrator |
 | `POST /api/v1/admin/domains/<domain>/suspend` | Stop trusting a domain at once. Each of its host names goes offline. | `domains:admin`, server administrator |
-| `POST /api/v1/admin/domains/<domain>/restore` | Trust a suspended domain again after a successful DNS check. Its host names return to their earlier state. | `domains:admin`, server administrator |
-| `DELETE /api/v1/admin/domains/<domain>` | Remove a domain from the pool. Each of its host names goes offline and is unbound. | `domains:admin`, server administrator |
+| `POST /api/v1/admin/domains/<domain>/restore` | Trust a suspended domain again after a successful DNS check. One that a person suspended never comes back by itself. Its host names return to their earlier state. | `domains:admin`, server administrator |
+| `DELETE /api/v1/admin/domains/<domain>` | Remove a domain from the pool. Each of its host names goes offline and is unbound. Only an administrator of the server removes a suspended one. | `domains:admin`, server administrator |
 | `POST /api/v1/admin/domains/hostnames/<hostname>/unlock-reuse` | Let a host name that served another artifact be bound to this one, once, within 24 hours. | `domains:admin` with `unlockHostnameReuse`, server administrator |
 | `GET /api/v1/admin/certificates/<hostname>` | Show the certificate that this server presents for a host name, before or after its DNS moves. | `domains:admin`, server administrator |
 | `POST /api/v1/admin/certificates/<hostname>` | Ask the web server in front for the certificate of a bound host name now, before its first visitor. | `domains:admin`, server administrator |
@@ -410,7 +410,7 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `GET /api/v1/artifacts/<slug>/site/media` | List the media store of a site. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/site/media/<media>` | Show one object with its sizes and the published content that shows it. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/site/media/<media>/content` | Read the file of an object as base64. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
-| `PATCH /api/v1/artifacts/<slug>/site/media/<media>` | Change the description of an object that is not published. | `sites:write`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/media/<media>` | Change the description of an object that is not published. Not possible while the site needs approvals. | `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/media/<media>/replace` | Add a new object in place of another. Content that names the old one keeps it until you change it. | `sites:write`, the owner in person |
 | `DELETE /api/v1/artifacts/<slug>/site/media/<media>` | Delete an object and its file. Published content must not show it any more. | `sites:write`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/site/content` | Read all records and the list of the media store as one JSON document, to copy or keep. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
@@ -440,7 +440,7 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `GET /api/v1/me/sites/domains` | List the domains whose host names you can bind. | `sites:bind`, `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts` | Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on. | `sites:bind`, `domains:admin`, the owner in person |
 | `PATCH /api/v1/artifacts/<slug>/hosts/<hostname>` | Make a host name the main address, or turn it into a staging address and back. | `sites:bind`, the owner in person |
-| `DELETE /api/v1/artifacts/<slug>/hosts/<hostname>` | Take a host name off the artifact. It can redirect to the main address for a while. | `sites:bind`, `domains:admin`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/hosts/<hostname>` | Take a host name off the artifact. It can redirect to the main address for a while, which only the owner's credentials can ask for. | `sites:bind`, `domains:admin`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts/<hostname>/enable` | Serve the exact official version on this host name, without the sandbox of the app. | `sites:unsandbox`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts/<hostname>/disable` | Take a host name offline from the next request. It stays bound. | `sites:unsandbox`, `domains:admin`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/public-shares` | List the links that anybody can open, and which of them are open on the share domain. | `sites:unsandbox`, `sites:publish`, `sites:write`, the owner in person |

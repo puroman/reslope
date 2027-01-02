@@ -5,7 +5,7 @@ import { rbacQuery } from "@/lib/db";
 import { conflict, forbidden, invalid, missing } from "@/lib/hosted-sites/errors";
 import { saveGrant } from "@/lib/hosted-sites/grants";
 import { readSetting } from "@/lib/hosted-sites/ledger";
-import { bump, isActivated, liveHosts, readState, recordPublication, setState } from "@/lib/hosted-sites/publishing";
+import { bump, isActivated, liveHosts, readState, recordPublication, setState, pinReview } from "@/lib/hosted-sites/publishing";
 import { assertApproved } from "@/lib/hosted-sites/reviews";
 import { changeMainLink, getSiteSharing } from "@/lib/main-link";
 import { recordOf, revisionOf, stateAt } from "@/lib/hosted-sites/records";
@@ -112,7 +112,7 @@ export const contentHandlers = {
       const { q, caller, request, record, now } = context;
       const { slug } = await commitSite(q, staged, title, credentialOf(caller), request), site = await reload(context, staged.siteId);
       if (caller!.kind === "grant") await saveGrant(q, { ...caller!.grant, artifacts: [...caller!.grant.artifacts, site.id] });
-      if (await readSetting(q, "requireReview", false)) await setState(q, site.id, "require_review", true);
+      await pinReview(q, site.id);
       await bump(q, site.id);
       await record({ site, target: staged.version.id, after: { slug, version: staged.version.id } });
       if (caller!.kind === "grant") await context.notify(site.ownerId, `The agent token "${caller!.credentialName}" created the site "${title}".`, site.id);

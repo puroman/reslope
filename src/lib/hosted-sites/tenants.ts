@@ -84,7 +84,7 @@ export const markPublished = (q: RbacQuery, siteId: string, now: number) =>
 export async function newSites(q: RbacQuery, limit: number, cursor: string) {
   const [at, id] = cursor.split(":");
   const rows = await q(`SELECT v.id,v.subject,v.asked_at,v.note,s.slug,s.title,s.tenant_id FROM hosted_sites_reviews v JOIN sites s ON s.id=v.site_id LEFT JOIN hosted_sites_state st ON st.site_id=s.id
-    WHERE v.state='waiting' AND v.subject LIKE 'version:%' AND st.cleared_at IS NULL AND s.deleted_at IS NULL AND s.taken_down_at IS NULL AND (v.asked_at>$1 OR (v.asked_at=$1 AND v.id>$2)) ORDER BY v.asked_at,v.id LIMIT ${Number(limit) + 1}`, [Number(at) || 0, id ?? ""]);
+    WHERE v.state='waiting' AND v.subject LIKE 'version:%' AND st.cleared_at IS NULL AND (st.cleared_version IS NULL OR v.subject<>'version:' || st.cleared_version) AND s.deleted_at IS NULL AND s.taken_down_at IS NULL AND (v.asked_at>$1 OR (v.asked_at=$1 AND v.id>$2)) ORDER BY v.asked_at,v.id LIMIT ${Number(limit) + 1}`, [Number(at) || 0, id ?? ""]);
   const last = rows.length > limit ? rows[limit - 1] : null;
   return { sites: rows.slice(0, limit).map(row => ({ slug: String(row.slug), title: String(row.title), workspace: String(row.tenant_id), version: String(row.subject).slice(8), askedAt: Number(row.asked_at), note: row.note as string | null })), nextCursor: last ? `${last.asked_at}:${last.id}` : null };
 }
