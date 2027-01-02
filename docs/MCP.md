@@ -107,6 +107,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
 | Use live data | `data_read`, `data_write`, `data_runtime`, `data_personal`, `connector_status`, `connector_run` |
+| [Administer a server](#administer-a-server) | `admin_read`, `admin_artifact_read`, `admin_settings_set`, `admin_maintenance`, `admin_preview_key_rotate`, `admin_tag_group`, `admin_user_update`, `admin_artifact_update`, `admin_artifact_access` |
 
 To read through a passcode, call `unlock` with it once, then pass the returned `unlock_proof` to the reading tools. For a separate link, pass its token as `share_token` too. The proof works for 12 hours, or until the passcode is replaced.
 
@@ -130,6 +131,17 @@ Clients that attach resources can read `reslope://guide`, `reslope://skill`, `re
 
 - **A created token** has no extra powers and ends no later than the token that made it. Its secret is in the answer of the tool, so the model and the client's history see it. To keep it out of both, use `reslope tokens create --out FILE`.
 - **`reslope_sign_out`** works with any personal token and ends only that one.
+
+### Administer a server
+
+The `admin_` tools follow the same rules as [`/api/v1/admin/…`](API.md) and [`reslope admin`](CLI-ADMIN.md). Connect with one of these:
+
+- the operator token
+- a personal token of an administrator of the server with the power `admin`, and `artifacts` for `admin_artifact_read` and `admin_artifact_access`. An administrator of a workspace can use those two for the artifacts in it, except to list versions or read files. [Ask for a token with powers](API.md#give-a-token-extra-powers).
+
+Signing in from the client (OAuth) gives no such power. Everybody sees the tools in the list, and the server refuses whoever may not use them.
+
+`admin_artifact_read` and `admin_artifact_access` need a `reason` each time. The server records it, and the owner of the artifact can read it. `admin_maintenance` with `reconcile` only counts unless `dry_run` is `false`.
 
 ### Templates
 

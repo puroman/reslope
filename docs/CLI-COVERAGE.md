@@ -290,7 +290,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` | `reslope_workspace_defaults` |
 | Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` | `reslope_workspace_defaults_set` |
 | See and set whether viewers may edit, or follow the server | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` | `reslope_workspace_defaults`, `reslope_workspace_defaults_set` |
-| Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
+| Check whether an identifier is free | server admin | `reslope workspace create --dry-run` | `reslope_admin_read` |
 | Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` | `reslope_workspace_create` |
 | Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` | `reslope_workspace_update` |
 
@@ -298,34 +298,34 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
-| Overview: accounts, artifacts, storage, warnings, runtime | server admin | `reslope admin status` |  |
-| Read the administrator log | server admin | `reslope admin log` |  |
-| Find accounts, with storage and workspaces | server admin | `reslope admin users list` |  |
-| Disable an account, with a reason | server admin | `reslope admin users disable --reason` |  |
-| Enable an account | server admin | `reslope admin users enable` |  |
-| Change an account's default workspace | server admin | `reslope admin users set-workspace` |  |
-| Find any artifact: live, taken down, deleted, anonymous | server admin | `reslope admin artifacts list --state --without-owner --owner` |  |
-| Take an artifact down, with a reason | server admin | `reslope admin artifacts take-down --reason` |  |
-| Bring a taken-down artifact back | server admin | `reslope admin artifacts restore` |  |
-| Delete any artifact, with a reason | server admin | `reslope admin artifacts delete --reason` |  |
-| Recover a deleted artifact | server admin | `reslope admin artifacts undelete` |  |
-| Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
-| Download any artifact with a recorded reason | server admin | `reslope admin artifacts export --reason --version-id --out` |  |
-| List the versions of any artifact with a recorded reason | server admin | `reslope admin artifacts versions --reason` |  |
-| See and change who can open any artifact with a recorded reason | server admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
-| Read the live settings and where each value comes from | server admin | `reslope admin config get`, `reslope admin export`, `reslope admin diff` |  |
-| Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset`, `reslope admin apply` |  |
-| See the age of the preview key | server admin | `reslope admin preview-key status` |  |
-| Replace the preview key | server admin | `reslope admin preview-key rotate` |  |
-| List tag groups with their labels | server admin | `reslope admin tag-groups list`, `reslope admin export`, `reslope admin diff` |  |
-| Add a tag group | server admin | `reslope admin tag-groups add`, `reslope admin apply` |  |
-| Remove a tag group | server admin | `reslope admin tag-groups remove`, `reslope admin apply --prune` |  |
-| Run maintenance: purge deleted | server admin | `reslope admin maintenance run` |  |
-| Run maintenance: expire unclaimed | server admin | `reslope admin maintenance run` |  |
-| Run maintenance: prune the audit log | server admin | `reslope admin maintenance run` |  |
-| Run maintenance: sweep uploads | server admin | `reslope admin maintenance run` |  |
-| Run maintenance: index text | server admin | `reslope admin maintenance run` |  |
-| Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` |  |
+| Overview: accounts, artifacts, storage, warnings, runtime | server admin | `reslope admin status` | `reslope_admin_read` |
+| Read the administrator log | server admin | `reslope admin log` | `reslope_admin_read` |
+| Find accounts, with storage and workspaces | server admin | `reslope admin users list` | `reslope_admin_read` |
+| Disable an account, with a reason | server admin | `reslope admin users disable --reason` | `reslope_admin_user_update` |
+| Enable an account | server admin | `reslope admin users enable` | `reslope_admin_user_update` |
+| Change an account's default workspace | server admin | `reslope admin users set-workspace` | `reslope_admin_user_update` |
+| Find any artifact: live, taken down, deleted, anonymous | server admin | `reslope admin artifacts list --state --without-owner --owner` | `reslope_admin_read` |
+| Take an artifact down, with a reason | server admin | `reslope admin artifacts take-down --reason` | `reslope_admin_artifact_update` |
+| Bring a taken-down artifact back | server admin | `reslope admin artifacts restore` | `reslope_admin_artifact_update` |
+| Delete any artifact, with a reason | server admin | `reslope admin artifacts delete --reason` | `reslope_admin_artifact_update` |
+| Recover a deleted artifact | server admin | `reslope admin artifacts undelete` | `reslope_admin_artifact_update` |
+| Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` | `reslope_admin_artifact_update` |
+| Download any artifact with a recorded reason | server admin | `reslope admin artifacts export --reason --version-id --out` | `reslope_admin_artifact_read` |
+| List the versions of any artifact with a recorded reason | server admin | `reslope admin artifacts versions --reason` | `reslope_admin_artifact_read` |
+| See and change who can open any artifact with a recorded reason | server admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` | `reslope_admin_artifact_read`, `reslope_admin_artifact_access` |
+| Read the live settings and where each value comes from | server admin | `reslope admin config get`, `reslope admin export`, `reslope admin diff` | `reslope_admin_read` |
+| Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset`, `reslope admin apply` | `reslope_admin_settings_set` |
+| See the age of the preview key | server admin | `reslope admin preview-key status` | `reslope_admin_read` |
+| Replace the preview key | server admin | `reslope admin preview-key rotate` | `reslope_admin_preview_key_rotate` |
+| List tag groups with their labels | server admin | `reslope admin tag-groups list`, `reslope admin export`, `reslope admin diff` | `reslope_admin_read` |
+| Add a tag group | server admin | `reslope admin tag-groups add`, `reslope admin apply` | `reslope_admin_tag_group` |
+| Remove a tag group | server admin | `reslope admin tag-groups remove`, `reslope admin apply --prune` | `reslope_admin_tag_group` |
+| Run maintenance: purge deleted | server admin | `reslope admin maintenance run` | `reslope_admin_maintenance` |
+| Run maintenance: expire unclaimed | server admin | `reslope admin maintenance run` | `reslope_admin_maintenance` |
+| Run maintenance: prune the audit log | server admin | `reslope admin maintenance run` | `reslope_admin_maintenance` |
+| Run maintenance: sweep uploads | server admin | `reslope admin maintenance run` | `reslope_admin_maintenance` |
+| Run maintenance: index text | server admin | `reslope admin maintenance run` | `reslope_admin_maintenance` |
+| Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` | `reslope_admin_maintenance` |
 | Check that the server is up and ready | server admin | `reslope server info --check` |  |
 
 ## Only in a browser

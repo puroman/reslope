@@ -2,20 +2,25 @@ import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { anonIdFromRequest } from "@/lib/anon";
 import { backgroundSession, backgroundPasscode, backgroundShare, bindBackgroundSession, bindBackgroundPasscode, bindBackgroundShare } from "@/lib/background-session";
 import { requestCookies } from "@/lib/http";
+import { managementReasonHeaders } from "@/lib/management-reason";
 import { requestBase } from "@/lib/public-base";
 import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
 
 type Arguments = {
   slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; messageId?: string; key?: string; name?: string; token?: string; account?: string;
   query?: Record<string, string | string[]>; raw?: BodyInit; body?: unknown;
+  /** Why an administrator looks at or changes somebody else's artifact. */
+  reason?: string;
 };
 /** `proof` also sends the anonymous cookie, and no other cookie: beside the credential, or in its place. */
 export type DispatchOptions = { http?: boolean; proof?: "beside" | "instead"; observe?: (response: Response) => void };
 export type Operation = keyof ReturnType<typeof routes>;
 
-function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token, account }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
+function routes({ slug, versionId, file, threadId, messageId, shareId, key, name, token, account }: Required<Omit<Arguments, "query" | "raw" | "body" | "reason">>) {
   const templates = "/api/v1/templates", template = templates + "/" + encodeURIComponent(slug);
   const item = "/api/v1/artifacts/" + encodeURIComponent(slug);
+  const admin = "/api/v1/admin", managed = `${admin}/artifacts/${encodeURIComponent(slug)}`;
+  const managedLink = `${managed}/shares/${encodeURIComponent(shareId)}`, role = `${managed}/bindings/${encodeURIComponent(key)}`;
   const thread = item + "/comments/" + encodeURIComponent(threadId);
   const workspace = "/api/v1/workspaces/" + encodeURIComponent(key);
   const message = thread + "/messages/" + encodeURIComponent(messageId);
@@ -181,6 +186,41 @@ function routes({ slug, versionId, file, threadId, messageId, shareId, key, name
     upload_commit: async () => ["POST", `/api/v1/uploads/${encodeURIComponent(versionId)}/commit`, (await import("./upload-commit")).POST] as const,
     upload_file: async () => ["PUT", `/api/v1/uploads/${encodeURIComponent(versionId)}/files/${file.split("/").map(encodeURIComponent).join("/")}`, (await import("./upload-file")).PUT] as const,
     upload_handoff: async () => ["POST", `/api/v1/uploads/${encodeURIComponent(versionId)}/handoff`, (await import("./upload-handoff")).POST] as const,
+    admin_log: async () => ["GET", `${admin}/log`, (await import("./account/admin-log")).GET] as const,
+    admin_overview: async () => ["GET", `${admin}/overview`, (await import("./account/admin-overview")).GET] as const,
+    admin_maintenance: async () => ["POST", `${admin}/maintenance`, (await import("./account/administration")).maintenance] as const,
+    admin_reconcile: async () => ["POST", `${admin}/reconcile`, (await import("./account/administration")).reconcile] as const,
+    admin_preview_key: async () => ["GET", `${admin}/preview-key`, (await import("./account/administration")).previewKey] as const,
+    admin_preview_key_rotate: async () => ["POST", `${admin}/preview-key`, (await import("./account/administration")).rotateKey] as const,
+    admin_settings: async () => ["GET", `${admin}/settings`, (await import("./account/admin-settings")).GET] as const,
+    admin_settings_set: async () => ["PUT", `${admin}/settings`, (await import("./account/admin-settings")).PUT] as const,
+    admin_tag_groups: async () => ["GET", `${admin}/tag-groups`, (await import("./account/admin-tag-groups")).GET] as const,
+    admin_tag_group_add: async () => ["POST", `${admin}/tag-groups`, (await import("./account/admin-tag-groups")).POST] as const,
+    admin_tag_group_remove: async () => ["DELETE", `${admin}/tag-groups`, (await import("./account/admin-tag-groups")).DELETE] as const,
+    admin_workspace_availability: async () => ["GET", `${admin}/workspaces/availability`, (await import("./account/organisations")).availability] as const,
+    admin_users: async () => ["GET", `${admin}/users`, (await import("./account/administration")).users] as const,
+    admin_user_update: async () => ["PATCH", `${admin}/users/${encodeURIComponent(key)}`, (await import("./account/administration")).updateUser] as const,
+    admin_user_workspace: async () => ["PATCH", `${admin}/users/${encodeURIComponent(key)}/workspace`, (await import("./account/organisations")).assign] as const,
+    admin_artifacts: async () => ["GET", `${admin}/artifacts`, (await import("./account/admin-sites")).GET] as const,
+    admin_artifact_update: async () => ["PATCH", managed, (await import("./account/admin-site")).PATCH] as const,
+    admin_artifact_delete: async () => ["DELETE", managed, (await import("./account/admin-site")).DELETE] as const,
+    admin_artifact_owner: async () => ["POST", `${managed}/owner`, (await import("./account/admin-site-owner")).POST] as const,
+    admin_artifact_files: async () => ["GET", `${managed}/download`, (await import("./account/admin-artifact")).files] as const,
+    admin_artifact_versions: async () => ["GET", `${managed}/versions`, (await import("./account/admin-artifact")).versions] as const,
+    admin_sharing: async () => ["GET", `${managed}/sharing`, (await import("./account/admin-artifact")).readSharing] as const,
+    admin_sharing_set: async () => ["PUT", `${managed}/sharing`, (await import("./account/admin-artifact")).changeSharing] as const,
+    admin_main_link: async () => ["GET", `${managed}/main-sharing`, (await import("./account/admin-artifact")).readMainLink] as const,
+    admin_main_link_set: async () => ["PUT", `${managed}/main-sharing`, (await import("./account/admin-artifact")).changeMainLink] as const,
+    admin_links: async () => ["GET", `${managed}/shares`, (await import("./account/admin-artifact")).listLinks] as const,
+    admin_link_create: async () => ["POST", `${managed}/shares`, (await import("./account/admin-artifact")).createLink] as const,
+    admin_link_update: async () => ["PATCH", managedLink, (await import("./account/admin-artifact")).changeLink] as const,
+    admin_link_revoke: async () => ["DELETE", managedLink, (await import("./account/admin-artifact")).revokeLink] as const,
+    admin_link_invite: async () => ["POST", `${managedLink}/grants`, (await import("./account/admin-artifact")).invite] as const,
+    admin_link_uninvite: async () => ["DELETE", `${managedLink}/grants`, (await import("./account/admin-artifact")).uninvite] as const,
+    admin_roles: async () => ["GET", `${managed}/bindings`, (await import("./account/admin-artifact")).listRoles] as const,
+    admin_role_give: async () => ["POST", `${managed}/bindings`, (await import("./account/admin-artifact")).giveRole] as const,
+    admin_role_change: async () => ["PATCH", role, (await import("./account/admin-artifact")).changeRole] as const,
+    admin_role_take: async () => ["DELETE", role, (await import("./account/admin-artifact")).takeRole] as const,
   } as const;
 }
 
@@ -236,6 +276,7 @@ export async function callApi(source: Request, op: Operation, args: Arguments = 
   const body = payload instanceof FormData ? await new Response(payload).blob() : payload;
   const request = apiRequest(source, route, method, body, options);
   if (payload instanceof FormData && body instanceof Blob) request.headers.set("content-length", String(body.size));
+  if (args.reason !== undefined) for (const [name, value] of Object.entries(managementReasonHeaders(args.reason))) request.headers.set(name, value);
   const response = await handle(request, { params: Promise.resolve({ ...params, id: key, workspaceId: key, relpath: file.split("/") }) });
   const result = await response.json();
   if (!response.ok) throw new ApplicationResponseError(response.status, result, Number(response.headers.get("retry-after")) || undefined);

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { recordAdminAction, requireAdmin, requireAdminWrite, tokenAdmin, type AdminActor } from "@/lib/admin";
 import { administering } from "@/lib/administered-site";
 import { errorResponse, json, privateJson } from "@/lib/api-http";
@@ -6,7 +7,8 @@ import * as invitations from "@/lib/application/share-grants";
 import * as mainLink from "@/lib/application/main-sharing";
 import * as shares from "@/lib/application/shares";
 import * as sharing from "@/lib/application/sharing";
-import { sentVersion, siteMissing, versionMissing } from "@/lib/application/source-export";
+import { CHUNK_BYTES } from "@/lib/application/staged-upload";
+import { sentVersion, siteMissing, versionFiles, versionMissing } from "@/lib/application/source-export";
 import { listBindings, mutateBinding } from "@/lib/authorization";
 import { rbacQuery } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
@@ -33,7 +35,7 @@ async function manager(session: Session): Promise<AdminActor | null> {
     ?? (await administersAnyTenant(userId) ? { kind: "user", userId, tokenId: personalTokenId(session) } : null);
 }
 
-function administered<Names extends string>(action: AdminAction, work: Work<Names | "slug">, held?: typeof manager) {
+function administered<Names extends string = never>(action: AdminAction, work: Work<Names | "slug">, held?: typeof manager) {
   return async (request: Request, context: Context<Names | "slug">): Promise<Response> => {
     try {
       checkRateLimit(request);
@@ -50,13 +52,23 @@ function administered<Names extends string>(action: AdminAction, work: Work<Name
     }
   };
 }
-const seen = <Names extends string>(work: Work<Names | "slug">) => administered<Names>("site.access_view", work, manager);
-const changed = <Names extends string>(work: Work<Names | "slug">) => administered<Names>("site.access_change", work, manager);
+const seen = <Names extends string = never>(work: Work<Names | "slug">) => administered<Names>("site.access_view", work, manager);
+const changed = <Names extends string = never>(work: Work<Names | "slug">) => administered<Names>("site.access_change", work, manager);
 
 /** The current version as it was uploaded, or the one that `version` names. */
 export const download = administered("site.download", async (request, _context, { slug }) => {
   const view = await getSiteView(slug, new URL(request.url).searchParams.get("version") || undefined);
   return view ? sentVersion(view.site, view.version) : versionMissing();
+});
+
+const part = z.object({
+  version: z.string().optional(), path: z.string().optional(),
+  offset: z.coerce.number().int().min(0).optional(), length: z.coerce.number().int().min(1).max(CHUNK_BYTES).optional(),
+}).refine(({ path, version, offset, length }) => path === undefined ? offset === undefined && length === undefined : !!version, "path needs version; offset and length need path");
+/** The same download for MCP, which takes no archive: the paths, then the bytes of one file at a time. */
+export const files = administered("site.download", async (request, _context, { slug }) => {
+  const { version, ...range } = part.parse(Object.fromEntries(new URL(request.url).searchParams)), view = await getSiteView(slug, version);
+  return view ? privateJson(await versionFiles(view.site, view.version, range)) : versionMissing();
 });
 
 /** So that `version` of a download can be chosen. */
