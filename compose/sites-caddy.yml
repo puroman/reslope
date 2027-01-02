@@ -2,6 +2,8 @@
 services:
   caddy:
     environment:
+      # The generated file depends on these. A change gives a new container, which reads it.
+      SITES_SETTINGS: "${RESLOPE_CLOUD:-} ${RESLOPE_CLOUD_DOMAIN:-} ${RESLOPE_DNS_PROVIDER:-} ${RESLOPE_DOMAIN:-} ${RESLOPE_PUBLIC_SHARE_DOMAIN:-} ${RESLOPE_REDIRECT_HOSTS:-} ${RESLOPE_SITES_DEFAULT_DOMAIN:-} ${RESLOPE_SITES_PREISSUE:-} ${RESLOPE_SITES_PREVIEW_DOMAIN:-} ${RESLOPE_SITES_TLS:-}"
       RESLOPE_SITES_ASK_TOKEN: ${RESLOPE_SITES_ASK_TOKEN:-}
       # Only Caddy gets the credential for the DNS.
       RESLOPE_DNS_API_TOKEN: ${RESLOPE_DNS_API_TOKEN:-}

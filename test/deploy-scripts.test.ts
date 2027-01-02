@@ -187,6 +187,15 @@ describe("sites", () => {
     expect(existsSync(at("deploy/generated"))).toBe(false);
   });
 
+  it("start the web servers in front again when a setting of their configuration changes", () => {
+    const names = new Set([...read("scripts/deploy/sites-config.sh").matchAll(/\$\{(RESLOPE_[A-Z_]+):?-/g)].map(([, name]) => name));
+    expect(names).toContain("RESLOPE_REDIRECT_HOSTS");
+    for (const file of ["compose/sites.yml", "compose/sites-caddy.yml"]) {
+      const settings = /SITES_SETTINGS: "(.*)"/.exec(read(file))?.[1];
+      for (const name of names) expect(settings, file).toContain(`\${${name}:-}`);
+    }
+  });
+
   it("write the proxy configuration at a start, with each optional domain only when it is set", () => {
     env(on + "RESLOPE_WITH_CADDY=on\n");
     expect(files()).toBe("docker-compose.yml compose/postgres.yml compose/caddy.yml compose/sites.yml compose/sites-caddy.yml");
