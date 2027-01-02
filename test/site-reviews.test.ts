@@ -72,6 +72,8 @@ describe("a second approval", () => {
   it("knows an app that is connected by all of its tokens, and refuses work whose author nobody knows", async () => {
     const owner = await account(), { site, reviewer } = await reviewed(owner), revision = await create(site, "one"), subject = { collection: "posts", record: "one", revision, decision: "approve" };
     await rbacQuery("UPDATE hosted_sites_grants SET connection_id='same' WHERE name IN ('Agent','Reviewer')");
+    await rbacQuery(`INSERT INTO oauth_tokens (id,kind,grant_id,user_id,client_id,client_name,scope,resource,grant_created_at,created_at,expires_at,absolute_expires_at)
+      SELECT 'same-token','refresh','same',user_id,'app','App','mcp','x',created_at,created_at,expires_at,expires_at FROM hosted_sites_grants WHERE name='Agent'`);
     const next = (await site.ask("PATCH", site.at + "/records/posts/one", { data: { title: "Two" } })).record.revision.id;
     expect(await code(reviewer, "POST", site.at + "/site-reviews", { ...subject, revision: next })).toBe("own_work");
     await rbacQuery("DELETE FROM hosted_sites_authors WHERE subject=$1", ["revision:" + revision]);
