@@ -80,10 +80,19 @@ export function readPage(html: string) {
   };
   return { html, document, root, head, inHead, about, noindex: /noindex/i.test(meta("robots") ?? ""), lang: root && text(attribute(root, "lang")) };
 }
-/** Puts the tags into the page and takes out the ones that they replace. Everything else stays as it was written. */
-export function withHead({ html, root, head, inHead, lang: written }: Reading, tags: string | null, lang: string): string {
+/** Puts the tags into the page and takes out the ones that they replace. Everything else stays as it was written. `icon` names the one that somebody set for the site. */
+export function withHead({ html, root, head, inHead, lang: written }: Reading, tags: string | null, lang: string, icon?: string): string {
   const cuts: { from: number; to: number; text: string }[] = [], start = root?.sourceCodeLocation?.startTag;
   if (start && !written && lang) cuts.push({ from: start.startOffset + 5, to: start.startOffset + 5, text: ` lang="${escapeHtml(lang)}"` });
+  const place = head?.sourceCodeLocation, last = inHead.filter(one => one.sourceCodeLocation).at(-1)?.sourceCodeLocation;
+  const at = place?.endTag?.startOffset ?? last?.endOffset ?? place?.startTag?.endOffset ?? start?.endOffset ?? /^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0;
+  if (icon) {
+    for (const one of inHead) {
+      const place = one.sourceCodeLocation;
+      if (place && one.tagName === "link" && attribute(one, "rel")?.toLowerCase().split(/\s+/).includes("icon")) cuts.push({ from: place.startOffset, to: place.endOffset, text: "" });
+    }
+    cuts.push({ from: at, to: at, text: tag("link", { rel: "icon", type: "image/png", href: `/favicon.ico?v=${icon}` }) + "\n" });
+  }
   if (tags !== null) {
     const keepsData = inHead.some(one => one.tagName === "script" && /ld\+json/i.test(attribute(one, "type") ?? "")), robots = /<meta name="robots"/.test(tags);
     for (const one of inHead) {
@@ -91,8 +100,6 @@ export function withHead({ html, root, head, inHead, lang: written }: Reading, t
       const replaced = one.tagName === "title" || (one.tagName === "meta" && (MANAGED.test(name) || (name === "robots" && robots))) || (one.tagName === "link" && (rel === "canonical" || (rel === "alternate" && attribute(one, "hreflang") !== undefined)));
       if (place && replaced) cuts.push({ from: place.startOffset, to: place.endOffset, text: "" });
     }
-    const place = head?.sourceCodeLocation, last = inHead.filter(one => one.sourceCodeLocation).at(-1)?.sourceCodeLocation;
-    const at = place?.endTag?.startOffset ?? last?.endOffset ?? place?.startTag?.endOffset ?? start?.endOffset ?? /^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0;
     // A page that describes itself to search engines keeps its own description.
     cuts.push({ from: at, to: at, text: `${keepsData ? tags.replace(/\n<script type="application\/ld\+json">.*?<\/script>/g, "") : tags}\n` });
   }

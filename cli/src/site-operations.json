@@ -2283,6 +2283,91 @@
   ]
  },
  {
+  "name": "site_icon_get",
+  "summary": "Show the icon of a site and where it comes from: the setting, the official version or this server.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/icon",
+  "cli": "sites icon show",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_icon_set",
+  "summary": "Set the icon of a site on all its addresses at once. It wins over the one in the version. Not possible while the site needs approvals.",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{slug}/site/icon",
+  "cli": "sites icon set",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "file": "content",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "content": {
+    "type": "string",
+    "minLength": 1,
+    "description": "A PNG, SVG, WebP or JPEG file of up to 2 MB as base64, best square."
+   }
+  },
+  "required": [
+   "slug",
+   "content"
+  ]
+ },
+ {
+  "name": "site_icon_remove",
+  "summary": "Remove the icon that was set. The site shows the one in its version again, or the icon of this server.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/icon",
+  "cli": "sites icon remove",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
   "name": "site_history",
   "summary": "List every change that visitors saw: versions, records and who published them.",
   "method": "GET",

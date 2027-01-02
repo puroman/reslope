@@ -356,7 +356,7 @@ apply on every instance, even with Sites off.
 The API first applies `0012-app-approval-end` to track when app approvals expire,
 then `0013-hosted-sites`. It adds the Sites tables and gives
 `site.publish` to the site administrator role and roles with `site.admins.manage`.
-Existing agent tokens gain no Sites scopes. Check [existing collection data](docs/SITES.md#records)
+Existing agent tokens gain no Sites scopes. `0014-site-icons` adds one more table. Check [existing collection data](docs/SITES.md#records)
 before declaring collections. Keep the app URL and existing sign-in callbacks unchanged.
 
 1. Set an HTTPS `RESLOPE_PUBLIC_URL`, and `RESLOPE_DOMAIN` to its host name.

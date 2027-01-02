@@ -52,6 +52,7 @@ test("private listener authenticates reads and isolates TLS decisions", async ()
     state: async () => ({ kind: "redirect", to: "www.example.dev" }),
     manifest: async (_host, version) => version === "v1" ? { rules: null, files: ["public/a.css"] } : null,
     media: async () => null,
+    icon: async () => null,
     plugins: async () => [],
     workspace: async () => null,
     count: async () => {},

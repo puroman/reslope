@@ -344,6 +344,9 @@ site owner | Compare a site with the website that it takes the place of: status,
 site owner | Make one exact version the official one | POST /api/v1/artifacts/{slug}/site/publish | sites publish | reslope_sites_write
 site owner | Clear the official version | POST /api/v1/artifacts/{slug}/site/unpublish | sites unpublish | reslope_sites_write
 site owner | Open the main link of a site to everybody, or close it | PUT /api/v1/artifacts/{slug}/site/access | sites access | reslope_sites_write
+site owner | Show the icon of a site and where it comes from: the setting, the official version or this server | GET /api/v1/artifacts/{slug}/site/icon | sites icon show | reslope_sites_read
+site owner | Set the icon of a site on all its addresses at once | PUT /api/v1/artifacts/{slug}/site/icon | sites icon set | reslope_sites_write
+site owner | Remove the icon that was set | DELETE /api/v1/artifacts/{slug}/site/icon | sites icon remove | reslope_sites_write
 site owner | List every change that visitors saw: versions, records and who published them | GET /api/v1/artifacts/{slug}/site/history | sites history | reslope_sites_read
 site owner | Go back to an earlier published version, and to the records of that moment if you ask for them | POST /api/v1/artifacts/{slug}/site/rollback | sites rollback | reslope_sites_write
 site owner | List the records of a site with their drafts and what is published | GET /api/v1/artifacts/{slug}/records | sites records list | reslope_sites_read

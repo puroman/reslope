@@ -18,13 +18,13 @@ export function shareName(bytes: Uint8Array) {
 
 /** Every condition for one share in one place. Visitors, the redirect of the app and the list for the owner use the same one. */
 export const shareStateSql = `SELECT h.*,s.slug,s.title,s.kind,s.owner_id,s.tenant_id,s.official_version_id,s.official_revision,s.draft,s.visibility,
-  COALESCE(st.generation,0) AS generation,COALESCE(st.held,0) AS held,COALESCE(ss.comments,0) AS main_comments,
+  COALESCE(st.generation,0) AS generation,COALESCE(st.held,0) AS held,COALESCE(ss.comments,0) AS main_comments,ic.hash AS icon,
   CASE WHEN s.deleted_at IS NULL AND s.taken_down_at IS NULL AND s.purged_at IS NULL THEN 1 ELSE 0 END AS present,
   CASE WHEN t.disabled_at IS NULL AND u.id IS NOT NULL AND u.disabled_at IS NULL THEN 1 ELSE 0 END AS account_active,
   CASE WHEN s.visibility IN ('public','unlisted') AND ${mainSharingActiveSql} THEN 1 ELSE 0 END AS open,
   l.policy AS link_policy,l.mode AS link_mode,l.version_id AS link_version,l.expires_at AS link_expires,l.revoked_at AS link_revoked,l.revision AS link_revision,l.token AS link_token
   FROM hosted_sites_shares h JOIN sites s ON s.id=h.site_id JOIN tenants t ON t.id=s.tenant_id LEFT JOIN users u ON u.id=s.owner_id
-  LEFT JOIN hosted_sites_state st ON st.site_id=s.id LEFT JOIN site_sharing_state ss ON ss.site_id=s.id LEFT JOIN site_shares l ON l.id=h.share_id`;
+  LEFT JOIN hosted_sites_state st ON st.site_id=s.id LEFT JOIN hosted_sites_icons ic ON ic.site_id=s.id LEFT JOIN site_sharing_state ss ON ss.site_id=s.id LEFT JOIN site_shares l ON l.id=h.share_id`;
 
 /** Empty when visitors can see the share. */
 export function whyClosed(row: Row, now: number): string[] {

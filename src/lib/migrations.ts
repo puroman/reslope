@@ -228,4 +228,10 @@ CREATE TABLE hosted_sites_traffic (tenant_id TEXT NOT NULL, month TEXT NOT NULL,
 CREATE TABLE hosted_sites_reports (
   id TEXT PRIMARY KEY, host TEXT NOT NULL, site_id TEXT, address TEXT NOT NULL, reason TEXT NOT NULL, contact TEXT, created_at BIGINT NOT NULL, closed_at BIGINT, closed_by TEXT, decision TEXT);`,
   },
+  {
+    // The icon that somebody set for a site, drawn as a small PNG. It wins over the one in the version.
+    id: "0014-site-icons",
+    sql: `CREATE TABLE hosted_sites_icons (
+  site_id TEXT PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE, picture TEXT NOT NULL, hash TEXT NOT NULL, user_id TEXT, credential_id TEXT, updated_at BIGINT NOT NULL);`,
+  },
 ];

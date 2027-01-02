@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { request as httpRequest } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -926,4 +927,29 @@ test("the shortcut reader rejects stale versions, substituted metadata and misma
   for (const suffix of ["?version=prior", "?share=private", "?icon=arbitrary", "/manifest.webmanifest?name=secret"]) {
     assert.equal((await fetch(address + suffix)).status, 404);
   }
+});
+
+test("a site without an icon shows the one of the app", async t => {
+  const api = await startFixtureApi(t, { apiPath: "/internal" }), asked: string[] = [];
+  const site = { kind: "site", site: "s", version: "v", generation: "1", host: "www.example.dev", canonical: null, staging: false, clear: false };
+  const internal = createServer((request, reply) => {
+    const path = new URL(request.url!, "http://api").pathname.split("/").pop()!, answer = { state: site, manifest: { rules: null, files: ["public/index.html"] } }[path];
+    asked.push(path);
+    reply.writeHead(answer ? 200 : 404).end(answer && JSON.stringify(answer));
+  });
+  await new Promise<void>(resolve => internal.listen(0, "127.0.0.1", resolve));
+  t.after(() => internal.close());
+  const web = await startWeb(t, api.apiUrl, { publicUrl: "https://app.example.test", env: {
+    RESLOPE_SITES: "on", RESLOPE_DOMAIN: "app.example.test", RESLOPE_INTERNAL_TOKEN: "internal", RESLOPE_INTERNAL_URL: `http://127.0.0.1:${(internal.address() as AddressInfo).port}`,
+  } });
+  const icon = (host: string) => new Promise<{ status?: number; type?: string; body: Buffer }>((resolve, reject) => {
+    httpRequest(web + "/favicon.ico", { headers: { host } }, reply => {
+      const chunks: Buffer[] = [];
+      reply.on("data", chunk => chunks.push(chunk)).on("end", () => resolve({ status: reply.statusCode, type: reply.headers["content-type"], body: Buffer.concat(chunks) }));
+    }).on("error", reject).end();
+  });
+  const own = await readFile(new URL("../../../public/favicon.ico", import.meta.url));
+  assert.deepEqual(await icon("www.example.dev"), { status: 200, type: "image/x-icon", body: own });
+  assert.deepEqual(await icon("app.example.test"), { status: 200, type: "image/x-icon", body: own });
+  assert.ok(asked.includes("icon"));
 });

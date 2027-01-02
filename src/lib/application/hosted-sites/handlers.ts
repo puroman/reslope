@@ -5,6 +5,7 @@ import { contentHandlers } from "./content";
 import { domainHandlers } from "./domains";
 import { grantHandlers } from "./grants";
 import { hostHandlers } from "./hosts";
+import { iconHandlers } from "./icons";
 import { importHandlers } from "./imports";
 import { managementHandlers } from "./management";
 import { mediaHandlers } from "./media";
@@ -17,4 +18,4 @@ import { transferHandlers } from "./transfer";
 import { webhookHandlers } from "./webhooks";
 import { pluginHandlers } from "./plugins";
 
-export const handlers = { ...managementHandlers, ...grantHandlers, ...domainHandlers, ...hostHandlers, ...shareHandlers, ...contentHandlers, ...compareHandlers, ...recordHandlers, ...mediaHandlers, ...transferHandlers, ...reviewHandlers, ...previewHandlers, ...recoveryHandlers, ...webhookHandlers, ...importHandlers, ...pluginHandlers, ...cloudHandlers };
+export const handlers = { ...managementHandlers, ...grantHandlers, ...domainHandlers, ...hostHandlers, ...shareHandlers, ...contentHandlers, ...iconHandlers, ...compareHandlers, ...recordHandlers, ...mediaHandlers, ...transferHandlers, ...reviewHandlers, ...previewHandlers, ...recoveryHandlers, ...webhookHandlers, ...importHandlers, ...pluginHandlers, ...cloudHandlers };

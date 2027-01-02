@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 23 | 0 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 121 | 0 | 0 |
-| **All** | 371 | 4 | 0 |
+| Sites on their own host names | 124 | 0 | 0 |
+| **All** | 374 | 4 | 0 |
 
 ## Signing in and accounts
 
@@ -392,6 +392,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Make one exact version the official one | site owner | `reslope sites publish` | `reslope_sites_write` |
 | Clear the official version | site owner | `reslope sites unpublish` | `reslope_sites_write` |
 | Open the main link of a site to everybody, or close it | site owner | `reslope sites access` | `reslope_sites_write` |
+| Show the icon of a site and where it comes from: the setting, the official version or this server | site owner | `reslope sites icon show` | `reslope_sites_read` |
+| Set the icon of a site on all its addresses at once | site owner | `reslope sites icon set` | `reslope_sites_write` |
+| Remove the icon that was set | site owner | `reslope sites icon remove` | `reslope_sites_write` |
 | List every change that visitors saw: versions, records and who published them | site owner | `reslope sites history` | `reslope_sites_read` |
 | Go back to an earlier published version, and to the records of that moment if you ask for them | site owner | `reslope sites rollback` | `reslope_sites_write` |
 | List the records of a site with their drafts and what is published | site owner | `reslope sites records list` | `reslope_sites_read` |

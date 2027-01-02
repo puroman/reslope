@@ -52,9 +52,12 @@ const front = ({ url, method }: Visitor) => url.split("?", 1)[0] === "/" ? new R
 } }) : unavailable(404);
 
 type Visitor = { method: string; url: string; headers: IncomingHttpHeaders; signal: AbortSignal };
+/** The icon of this server, for a site that has none. */
+export interface Icon { type: string; body: string | Uint8Array }
+const ICON = "/favicon.ico";
 type Live = Extract<HostState, { kind: "site" }>;
 
-export function siteHandler(config: SiteConfig, token: string, internal: string, get: (url: URL, options: RequestInit) => Promise<Response> = fetch) {
+export function siteHandler(config: SiteConfig, token: string, internal: string, get: (url: URL, options: RequestInit) => Promise<Response> = fetch, ownIcon?: () => Promise<Icon | undefined>) {
   const base = URL.parse(internal);
   if (!token || !base || !["http:", "https:"].includes(base.protocol) || base.username || base.password) {
     throw new Error("Sites requires a private API address and RESLOPE_INTERNAL_TOKEN");
@@ -107,17 +110,34 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
   }
   /** Makes a page once for everybody who asks for it meanwhile, so it does not end with the first of them. */
   async function made(state: Live, url: string, path: string, bar?: string): Promise<Page | null> {
-    const { site, version, generation, host, canonical, staging, share } = state, signal = AbortSignal.timeout(60_000);
+    const { site, version, generation, host, canonical, staging, share, icon } = state, signal = AbortSignal.timeout(60_000);
     const own = await manifestOf(state, signal), file = (path: string) => fileOf(state, path, signal);
     if (!own) return null;
     if (own.shared) return serveFiles(own.shared, file, { target: url, noindex: staging, bar });
-    const visit: Visit = { target: url, app: config.app, host: canonical ?? host, mirror: !!canonical && canonical !== host, noindex: staging, ...(share && { share: true, bar }) };
+    const visit: Visit = { target: url, app: config.app, host: canonical ?? host, mirror: !!canonical && canonical !== host, noindex: staging, icon, ...(share && { share: true, bar }) };
     return threads.run(site, "page", { key: `${site} ${version}`, visit }, {
       file, manifest: async () => own, records: query => recordsOf(state, query as RecordQuery, signal), plugins: names => pluginsOf(names, `${site} ${version} ${generation}`, signal),
     }).catch(error => {
       if (error instanceof StoppedError) { if (stopped.size >= 1000) stopped.clear(); stopped.set(path, Date.now() + 60_000); }
       throw error;
     });
+  }
+  /** The icon that somebody set or that the version names, else the one of this server. */
+  async function iconOf({ host, site, version, generation }: Live, signal: AbortSignal): Promise<Icon | undefined> {
+    const key = `${site} ${version} ${generation} icon`, known = files.get(key);
+    if (known) return { type: "image/png", body: known };
+    const answer = await given(await ask("icon", { host, version }, signal));
+    if (!answer) return ownIcon?.();
+    const body = new Uint8Array(await answer.arrayBuffer());
+    files.set(key, body, body.length + 200);
+    return { type: "image/png", body };
+  }
+  async function sendIcon(icon: Icon | undefined, visitor: Visitor, extra: Record<string, string>) {
+    if (!icon) return unavailable(404);
+    const etag = await tag(icon.type, icon.body), same = visitor.headers["if-none-match"]?.split(",").some(one => one.trim().replace(/^W\//, "") === etag);
+    return new Response(same || visitor.method === "HEAD" ? null : icon.body as BodyInit, { status: same ? 304 : 200, headers: {
+      "Content-Type": icon.type, ETag: etag, "Cache-Control": "public, max-age=0, no-cache", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; worker-src 'none'", ...extra,
+    } });
   }
   async function send(live: Live, page: Page, etag: string, visitor: Visitor) {
     const headers = new Headers({ ...page.headers, ETag: etag, ...(live.clear && CLEAR) });
@@ -174,9 +194,13 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     const file = async (path: string) => { const found = await given(await read({ session, read: "file", path })); return found && new Uint8Array(await found.arrayBuffer()); };
     const records = async (query: RecordQuery) => { const found = await given(await read({ session, read: "records", query })); return found && await found.json() as RecordAnswer; };
     // The same version has the same manifest, so a thread reads the rules once for all pages of a preview.
-    const key = Buffer.from(await digest(text)).toString("base64url"), page = await threads.run("preview " + host, "page", { key, visit: { target: url, app: config.app, host, noindex: true, preview: true } }, {
+    const key = Buffer.from(await digest(text)).toString("base64url"), page = await threads.run("preview " + host, "page", { key, visit: { target: url, app: config.app, host, noindex: true, preview: true, icon: manifest.icon } }, {
       file, manifest: async () => manifest, records: query => records(query as RecordQuery), plugins: names => pluginsOf(names, "", signal),
     }), headers = new Headers({ ...page.headers, ...PRIVATE, "Content-Security-Policy": page.headers["Content-Security-Policy"] ?? PRIVATE["Content-Security-Policy"] });
+    if (requestPath(url) === ICON && (manifest.icon || page.status === 404)) {
+      const found = await given(await read({ session, read: "icon" }));
+      return sendIcon(found ? { type: "image/png", body: new Uint8Array(await found.arrayBuffer()) } : await ownIcon?.(), visitor, PRIVATE);
+    }
     const path = page.file ?? page.media;
     if (path === undefined || path === null || head) return new Response(head ? null : page.body as BodyInit, { status: page.status, headers });
     const found = await read({ session, read: page.media ? "media" : "file", path }, visitor.headers.range);
@@ -239,6 +263,8 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
         const thread = asked.get("thread") ?? "";
         return new Response(null, { status: 302, headers: { Location: `${share.app}?comments=all${/^[\w-]{1,128}$/.test(thread) ? "&thread=" + thread : ""}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
       }
+      const icon = async () => sendIcon(await iconOf(state, signal), visitor, { ...(state.staging && { "X-Robots-Tag": "noindex, nofollow" }), ...(state.clear && CLEAR) });
+      if (state.icon && requestPath(url) === ICON) return await icon();
       const bar = share?.app && share.comments ? share.app + "?comments=all" : undefined;
       // The generation moves with every change that visitors can see, so an old page is never found again.
       const path = [state.site, state.generation, host, requestPath(url) ?? ""].join("\0"), read = reads.get(path), known = read && pages.get(path + "\0" + questionOf(url, read));
@@ -251,6 +277,7 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
       // What a plugin said is for the one who asked.
       if (others && page?.once) page = await make();
       if (!page) return unavailable(404);
+      if (page.status === 404 && requestPath(url) === ICON) return await icon();
       if (page.status !== 200) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers: { ...page.headers, ...(state.clear && CLEAR) } });
       const etag = page.file || page.media ? await tag(page.media ?? state.version, page.file ?? "", JSON.stringify(page.headers)) : await tag(page.body!, JSON.stringify(page.headers));
       if (!page.once) {
