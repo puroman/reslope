@@ -38,7 +38,7 @@ export function AppAccess({ panel, controller }: { panel: SharePanelData; contro
     if (!await confirm({
       title: invite ? t("Revoke app access for {email}?", { email: invite.email }) : t("Leave this app?"),
       description: invite ? t("The invitation stops working. Existing records and any separate permissions stay in place.")
-        : t("Your invitation will stop working. Your records will remain and past scores can stay visible. Export, unshare or delete them before leaving. Any separate permissions stay in place."),
+        : t("Your invitation will stop working. Your records will remain. Previously shared summaries may remain visible. Export, unshare or delete them before leaving. Any separate permissions stay in place."),
       confirmLabel: invite ? t("Revoke access") : t("Leave app"), danger: true,
     }) || controller.isWriting()) return;
     try {

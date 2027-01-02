@@ -14,7 +14,7 @@ const dates = () => {
 };
 const form = $("#workout");
 const sample = !window.reslope;
-let db, alerts, me = "sample", journal, local, members = [], logs = [], imports = [];
+let db, alerts, me = "sample", journal, local, members = [], logs = [];
 let active, operation, rosterReady = false, checking = false, working = false, lastDraft = Promise.resolve();
 const scores = new Map(), watching = new Map();
 function valid(a) {
@@ -106,17 +106,6 @@ function render() {
     return el;
   }));
   if (!logs.length) $("#history").append(node("p","Your activities will appear here."));
-  const incoming = imports.filter(a => !logs.some(entry=>entry.id===a.id));
-  $("#imports").hidden = !incoming.length;
-  $("#incoming").replaceChildren(...incoming.map(item=>{
-    const add = control(item.day + " · " + item.sport + " · " + item.minutes + " min", () => {
-      loadActivity(item);
-      changed();
-      form.scrollIntoView();
-    });
-    add.disabled = !!active?.dirty;
-    return add;
-  }));
 }
 function countdown() {
   const left = Math.max(0, Math.ceil(((active?.until || 0)-Date.now())/1000));
@@ -172,7 +161,7 @@ $("#complete").onclick = () => {
   const set = exercise();
   active.sets.push(set);
   active.until = Date.now() + Number(set.seconds)*1000;
-  if (Number(set.seconds)>0) alerts?.schedule({kind:"rest", id:"rest", at:active.until}).catch(()=>{});
+  if (Number(set.seconds)>0) alerts?.schedule({kind:"timer", id:"rest", at:active.until}).catch(()=>{});
   drawSets();
   changed();
 };
@@ -192,7 +181,7 @@ $("#cancel").onclick = async () => {
 function blocked(state) {
   working = state;
   $("fieldset").disabled = state;
-  for (const area of ["#history","#incoming","#remove"]) $(area).inert = state;
+  for (const area of ["#history","#remove"]) $(area).inert = state;
 }
 async function saved(removing) {
   operation = undefined;
@@ -362,14 +351,6 @@ async function start() {
     if (!s.metadata?.hasPendingWrites) { logs = entries(s); render(); }
   },failed);
   db.collection("profile").limit(40).onSnapshot(roster,failed);
-  db.doc("data/users/"+me+"/wearables").onSnapshot(s=>{
-    const data = s.data()?.activities;
-    imports = Array.isArray(data) ? data.filter(a=>Number.isFinite(Date.parse(a?.start))).map(a=>({
-      id:a.id,sport:Array.from($("#sport").options).some(o=>o.value===a.sport) ? a.sport : "Other",
-      day:date(Date.parse(a.start)),minutes:a.minutes,
-    })).filter(a=>typeof a.id==="string" && valid(a)) : [];
-    render();
-  },failed);
   operation = draft?.operation;
   blocked(!!operation);
   if (operation) await submit(true, true);

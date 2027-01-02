@@ -1,5 +1,5 @@
 import { dataRuntimeRequest, runtimePublishRequest } from "@reslope/contracts/artifact-data-http";
-import { dataRuntimeProtocol, downloadLimits, validateDownload, type AlertRequest, type AlertStatus, type RuntimeAction, type RuntimeCapability, type RuntimeReply, type RuntimeResult, type RuntimeRpcError } from "@reslope/contracts/artifact-data-runtime";
+import { ALERT_KINDS, dataRuntimeProtocol, downloadLimits, validateDownload, type AlertRequest, type AlertStatus, type RuntimeAction, type RuntimeCapability, type RuntimeReply, type RuntimeResult, type RuntimeRpcError } from "@reslope/contracts/artifact-data-runtime";
 import { commentComposerTargetSchema, type CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { z } from "zod";
@@ -10,7 +10,7 @@ const alertId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const alertRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
   z.strictObject({ action: z.literal("cancel"), id: alertId }),
-  z.strictObject({ action: z.literal("schedule"), id: alertId, kind: z.enum(["rest", "group", "reminder"]), at: z.int().positive() }),
+  z.strictObject({ action: z.literal("schedule"), id: alertId, kind: z.enum(ALERT_KINDS), at: z.int().positive() }),
 ]);
 const composerRequest = z.strictObject({ target: commentComposerTargetSchema.optional() });
 const { writeTimeoutMs, connectorTimeoutMs } = dataRuntimeProtocol;

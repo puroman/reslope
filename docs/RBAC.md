@@ -55,8 +55,8 @@ Membership lasts until revoked or left. Removing someone from the workspace alon
 end a separate invitation.
 
 A manager can revoke an invitation or membership in **Share**. **Stop all sharing** ends both.
-A participant can choose **Share → Leave app**. The old invitation stops working. Records remain,
-including any previously shared scores. Export, unshare or delete them before leaving.
+A participant can choose **Share → Leave app**. The old invitation stops working. Records remain.
+Previously shared summaries may remain visible. Export, unshare or delete them before leaving.
 
 The CLI offers `reslope access app invite SLUG EMAIL`, `list SLUG`, `revoke SLUG INVITE_ID`,
 `join ADDRESS` and `leave SLUG` under the same command. [HTTP operations](API.md#use-a-private-app)

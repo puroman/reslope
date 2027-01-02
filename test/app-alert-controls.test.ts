@@ -25,9 +25,9 @@ it("changes only the chosen type, offers pending cancellation and asks for syste
     const inputs = [...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
     expect(inputs.map(input => input.checked)).toEqual([false, false, false, false]);
     await act(async () => inputs[0].click());
-    expect(store.read().settings).toEqual({ rest: true, group: false, reminder: false, background: false });
+    expect(store.read().settings).toEqual({ timer: true, group: false, reminder: false, background: false });
     await act(async () => {
-      await store.call("v1", { action: "schedule", id: "opaque", kind: "rest", at: Date.now() + 60000 }, new AbortController().signal);
+      await store.call("v1", { action: "schedule", id: "opaque", kind: "timer", at: Date.now() + 60000 }, new AbortController().signal);
     });
     expect(document.body.textContent).toContain("Scheduled alerts");
     expect(document.body.textContent).not.toContain("opaque");
@@ -39,7 +39,7 @@ it("changes only the chosen type, offers pending cancellation and asks for syste
     expect(store.read().settings.background).toBe(false);
     expect(document.body.textContent).toContain("You can still see alerts in the app.");
     await act(async () => inputs[0].click());
-    expect(store.read().settings.rest).toBe(false);
+    expect(store.read().settings.timer).toBe(false);
   } finally {
     await act(async () => root.unmount());
   }

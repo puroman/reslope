@@ -28,9 +28,9 @@ it("uses the mounted shortcut worker without asking for permission at delivery",
   vi.stubGlobal("Notification", { requestPermission, permission: "granted" });
   expect(await enableBackground(mount)).toBe(true);
   expect(register).toHaveBeenCalledWith("/base/launch/offline.js", { scope: "/base/launch/" });
-  expect(await showBackground(mount, "Rest timer finished")).toBe(true);
+  expect(await showBackground(mount, "Timer finished")).toBe(true);
   expect(getRegistration).toHaveBeenCalledWith("/base/launch/");
-  expect(showNotification).toHaveBeenCalledWith("Reslope", { body: "Rest timer finished" });
+  expect(showNotification).toHaveBeenCalledWith("Reslope", { body: "Timer finished" });
   expect(requestPermission).toHaveBeenCalledOnce();
   vi.stubGlobal("Notification", { requestPermission, permission: "denied" });
   expect(await showBackground(mount, "App reminder")).toBe(false);

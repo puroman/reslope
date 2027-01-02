@@ -53,7 +53,6 @@ Up to 64 rules can change this for a path and everything below it:
 - `self` as a level means: only that person, at the default level.
 - A rule beside a `{self}` rule, such as `votes` beside `votes/{self}`, must set both actions.
 - `data/users/<id>` is always private to that person. No rule can open it.
-  The reader keeps [wearable imports](WEARABLES.md) in `data/users/<id>/wearables`.
 - When someone opens an older version, its rules and the current rules both apply. The stricter one wins.
 
 A document you may not read looks like one that does not exist.
@@ -77,15 +76,15 @@ To offer sharing, declare the private collection, destination and exact top-leve
     "rules": [
       { "path": "", "read": "interact", "write": "owner" },
       { "path": "data/users/{self}", "read": "self", "write": "self" },
-      { "path": "scores/{self}", "write": "interact" }
+      { "path": "summaries/{self}", "write": "interact" }
     ],
-    "sharing": [{ "collection": "activities", "target": "scores", "fields": ["sport", "day", "minutes"] }]
+    "sharing": [{ "collection": "entries", "target": "summaries", "fields": ["category", "day", "minutes"] }]
   }
 }
 ```
 
-- A record at `data/users/<viewerId>/private/activities/<id>` starts private. Use an opaque record ID.
-  The reader previews the values and the destination `scores/<viewerId>/activities/<id>`. People who can
+- A record at `data/users/<viewerId>/private/entries/<id>` starts private. Use an opaque record ID.
+  The reader previews the values and the destination `summaries/<viewerId>/entries/<id>`. People who can
   read that destination see both IDs, the summary, and normal document metadata. Choose read rules
   for the intended audience. In this example the reader must have at least `interact` access.
 - The server copies only the declared strings, numbers and booleans after the person confirms the
@@ -134,33 +133,33 @@ documents, or up to 1,000 with `limit`. Continue with `cursor`.
 ## Named actions
 
 Give a chat agent a small set of operations to discover. For example, this declaration lets
-each signed-in member record a workout, look it up by ID and page through their own history.
-Save the JSON as `workouts.json` and publish with `--capabilities workouts.json`.
+each signed-in member record an entry, look it up by ID and page through their own history.
+Save the JSON as `actions.json` and publish with `--capabilities actions.json`.
 
 ```json
 {
   "db": {
     "actions": {
-      "logWorkout": {
-        "description": "Record one private workout.",
+      "addEntry": {
+        "description": "Record one private entry.",
         "operation": "create",
-        "path": "data/users/{self}/private/activities/{id}",
+        "path": "data/users/{self}/private/entries/{id}",
         "input": {
           "id": { "type": "string" },
-          "sport": { "type": "string", "enum": ["Run", "Walk"] },
+          "category": { "type": "string", "enum": ["Meeting", "Focus"] },
           "day": { "type": "string", "format": "date" },
           "minutes": { "type": "integer", "min": 1, "max": 1440 },
           "note": { "type": "string", "optional": true, "maxLength": 500 }
         }
       },
-      "getWorkout": {
+      "getEntry": {
         "operation": "get",
-        "path": "data/users/{self}/private/activities/{id}",
+        "path": "data/users/{self}/private/entries/{id}",
         "input": { "id": { "type": "string" } }
       },
-      "getProgress": {
+      "listEntries": {
         "operation": "list",
-        "path": "data/users/{self}/private/activities"
+        "path": "data/users/{self}/private/entries"
       }
     }
   }
@@ -169,10 +168,10 @@ Save the JSON as `workouts.json` and publish with `--capabilities workouts.json`
 
 ```sh
 reslope actions ls SLUG
-reslope actions run SLUG logWorkout --operation-key run-42 \
-  --input '{"id":"run-42","sport":"Run","day":"2026-12-28","minutes":23}'
-reslope actions run SLUG getWorkout --input '{"id":"run-42"}'
-reslope actions run SLUG getProgress --limit 20
+reslope actions run SLUG addEntry --operation-key entry-42 \
+  --input '{"id":"entry-42","category":"Focus","day":"2026-12-28","minutes":23}'
+reslope actions run SLUG getEntry --input '{"id":"entry-42"}'
+reslope actions run SLUG listEntries --limit 20
 ```
 
 Use `reslope_actions_list` with `slug` over MCP or `GET /api/v1/artifacts/<slug>/actions`.
@@ -183,7 +182,7 @@ in the served and current versions. A change or removal makes the old action una
 
 Call `reslope_action_run` with `slug`, `name`, `input` and, for a create, `operation_key`.
 HTTP uses `POST /api/v1/artifacts/<slug>/actions/run` with a JSON body such as
-`{"name":"getWorkout","input":{"id":"run-42"}}`. Send the create key in `Idempotency-Key`.
+`{"name":"getEntry","input":{"id":"entry-42"}}`. Send the create key in `Idempotency-Key`.
 Choose 1–256 printable ASCII characters without spaces. Retry with the **same ID, input and key**
 within 24 hours. Receipts are scoped to the artifact, action and caller. A different input with
 the same key fails, and a new key cannot overwrite a document. Reads need no key.
