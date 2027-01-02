@@ -1,11 +1,12 @@
 {
   "name": "reslope",
+  "mcpName": "io.github.puroman/reslope",
   "version": "0.6.6",
   "description": "Publish, review and revise reports and sites on a self-hosted Reslope workspace from the terminal or an MCP client",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/puroman/reslope.git",
+    "url": "git+https://github.com/puroman/reslope.git",
     "directory": "cli"
   },
   "homepage": "https://github.com/puroman/reslope/tree/main/cli#readme",
@@ -27,7 +28,7 @@
   },
   "files": [
     "bin",
-    "dist",
+    "dist/**/*.js",
     "examples",
     "src/mcp-tools.json",
     "README.md",
@@ -36,10 +37,11 @@
     "NOTICE"
   ],
   "engines": {
+    "node": ">=22.12.0",
     "bun": ">=1.5.0"
   },
   "scripts": {
-    "build": "bun --bun tsc -p tsconfig.json",
+    "build": "bun -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && bun --bun tsc -p tsconfig.json",
     "typecheck": "bun --bun tsc -p tsconfig.json --noEmit",
     "test": "bun --bun vitest run",
     "prepack": "bun run build && bun ../scripts/runtime-notices.mjs cli"
@@ -48,12 +50,12 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^15.0.0",
     "fflate": "^0.8.3",
+    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.5.0",
     "typescript": "7.1.2",
     "vitest": "^5.0.0"
-  },
-  "private": true
+  }
 }

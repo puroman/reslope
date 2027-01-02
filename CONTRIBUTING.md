@@ -184,7 +184,10 @@ bun test --timeout 300000 ./test/migration/images/standalone.test.mts
 
 `bun test` runs the `node:test` suites in `*.test.mts`, and Vitest runs `*.test.ts`. Built-in
 modules keep their `node:` names, which Bun implements. The API uses `Bun.serve` and `Bun.SQL`,
-with `pg` for event notifications. A test in `test/bun-only.test.ts` keeps Node.js and npm out.
+with `pg` for event notifications. The guard in `test/bun-only.test.ts` keeps development scripts on Bun.
+The CLI also ships as JavaScript for Node.js 22.12+. To test the npm package locally,
+build it from `cli/` with `npm pack --pack-destination "$tmp"` after setting `tmp=$(mktemp -d)`.
+Run `node test/packed-mcp.mjs "$tmp"/reslope-*.tgz` there to check stdio discovery.
 The patch in `patches/` lets Puppeteer parse its own selectors, because Bun escapes `¶` in a
 regular expression's `source`. Remove it when either project fixes this.
 

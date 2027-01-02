@@ -6,11 +6,12 @@ const read = (path: string) => readFileSync(path, "utf8");
 const tracked = (...patterns: string[]) => execFileSync("git", ["ls-files", "--", ...patterns], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
 const manifests = tracked("package.json", "*/package.json").map(path => ({ path, ...JSON.parse(read(path)) }));
 
-it("runs every script, image and workflow with Bun", () => {
+it("uses Bun for development, images and CI outside npm distribution", () => {
   const retired = /(?:^|[\s"'`;&|(])(?:node|npm|npx|yarn|pnpm)(?=\s+[-\w./$"']|"\s*,)|setup-node|\bnode:\d/;
   const commands = [
     ...manifests.flatMap(({ path, scripts = {} }) => Object.entries(scripts).map(([name, command]) => `${path} ${name}: ${command}`)),
     ...tracked("Dockerfile", "Makefile", "docker-compose.yml", "compose", ".github/workflows", "*.sh", "scripts/*.mjs")
+      .filter(path => path !== ".github/workflows/publish-cli.yml")
       .flatMap(path => read(path).split("\n").filter(line => !line.trimStart().startsWith("#")).map(line => `${path}: ${line.trim()}`)),
   ];
   expect(commands.filter(line => retired.test(line))).toEqual([]);
@@ -37,6 +38,6 @@ it("limits the linter's threads", () => {
   expect(manifests.find(({ path }) => path === "package.json")!.scripts.lint).toMatch(/^bun lint --threads=\d+ /);
 });
 
-it("ignores configuration in the folder where someone runs the CLI", () => {
-  expect(read("cli/bin/reslope.js").split("\n")[0]).toBe("#!/usr/bin/env -S bun --no-env-file --config=/dev/null");
+it("uses Node for the npm executable so it ignores local Bun config", () => {
+  expect(read("cli/bin/reslope.js").split("\n")[0]).toBe("#!/usr/bin/env node");
 });

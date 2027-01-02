@@ -10,6 +10,7 @@ first. Neither pushes nor PRs to `dev` start CI.
 | Local library of the desktop app | PRs into `main` matching [desktop paths](../.github/workflows/desktop-postgres.yml), dispatch and reusable calls |
 | Desktop app on macOS | PRs into `main` changing packaging or desktop workflows, and dispatch |
 | Desktop app for a release | Version tags (`v*`) and manual dispatch |
+| Publish CLI and MCP server | Matching stable version tags or manual dispatch from `main` |
 | Test failure issues | Reports failed push runs on `main` |
 | Issue hygiene | Issue and comment events, weekly schedule and manual dispatch |
 | Promote dev | Every six hours at minute 17 UTC or manually from `main` |
@@ -18,6 +19,17 @@ Opening, reopening, updating the head or retargeting a PR into `main` runs
 the applicable checks. Title and body edits skip the jobs in an isolated
 concurrency group. Their skipped gate is called `metadata-only`, so those
 edits cannot replace a `ci-pass` result or cancel a running check.
+
+## Publish the CLI and MCP server
+
+Keep both versions in `server.json` in sync with `cli/package.json`. The release tag must be
+`v` followed by that version. After publication is approved, set the repository Actions secret
+`NPM_TOKEN` to an npm granular write token allowed to publish `reslope` non-interactively.
+Use the matching release tag or run **Publish CLI and MCP server** on `main` once.
+The workflow checks the packed CLI and stdio tools, publishes that tarball with provenance,
+then registers `io.github.puroman/reslope` using GitHub OIDC. No Registry secret is needed.
+If only registration fails, retry the failed job after checking npm availability.
+The same npm version cannot be published twice.
 
 ## Merging into main
 
@@ -60,6 +72,7 @@ The static job checks this section before installing dependencies.
 | [Desktop app for a release](../.github/workflows/desktop-release.yml) | `push` tags `v*`<br>`workflow_dispatch` | `check` → `ubuntu-24.04`<br>`build` → `./.github/workflows/desktop-postgres.yml` (runners `${{ needs.check.outputs.release != 'true' && '["macos-15"]' \|\| '' }}`)<br>`sign` → `macos-15`<br>`gather` → `ubuntu-24.04`<br>`draft` → `ubuntu-24.04` | — |
 | [Issue hygiene](../.github/workflows/issue-hygiene.yml) | `issues` types `opened`, `reopened`, `transferred`, `edited`, `labeled`, `unlabeled`, `milestoned`, `demilestoned`, `closed`<br>`issue_comment` types `created`, `edited`<br>cron `0 6 * * 1`<br>`workflow_dispatch` | `hygiene` → `ubuntu-latest` | — |
 | [Promote dev](../.github/workflows/promote.yml) | cron `17 */6 * * *`<br>`workflow_dispatch` | `promote` → `ubuntu-24.04` | — |
+| [Publish CLI and MCP server](../.github/workflows/publish-cli.yml) | `push` tags `v[0-9]+.[0-9]+.[0-9]+`<br>`workflow_dispatch` | `npm` → `ubuntu-24.04`<br>`registry` → `ubuntu-24.04` | — |
 | [Test failure issues](../.github/workflows/test-failure-issues.yml) | `workflow_run` workflows `Check`, `Desktop app on macOS`, `Local library of the desktop app`<br>types `completed`<br>branches `main` | `report` → `ubuntu-latest` | — |
 
 [Dependabot](../.github/dependabot.yml)
