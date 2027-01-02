@@ -1,4 +1,5 @@
 import { BRAND_COLOR, BRAND_MARK, markColor, type InstanceLook } from "@reslope/client";
+import { useTheme } from "expo-router/react-navigation";
 import Svg, { Path } from "react-native-svg";
 import { useColors } from "@/theme";
 import { Image, View, type ImageProps } from "react-native";
@@ -10,15 +11,15 @@ export const Picture = ({ address, ...more }: Omit<ImageProps, "source"> & { add
 /** The app's own mark, as `scripts/brand-assets.mjs` draws it. */
 export const Mark = ({ className }: { className: string }) => <Image source={require("../../assets/shortcuts/reslope.png")} accessible={false} className={className} />;
 
-/** A checked path over the accent of this server, also in the list of accounts. */
-export function ServerMark({ look, large }: { look: InstanceLook; large?: boolean }) {
+/** The mark of a server in its accent, as in its browser icon. A server without a look of its own has the mark of Reslope. */
+export function ServerMark({ look = {}, large }: { look?: InstanceLook; large?: boolean }) {
   const size = large ? 24 : 16;
-  const mark = look.mark ?? BRAND_MARK, ink = useColors()["on-light"];
+  const mark = look.mark ?? BRAND_MARK, colors = useColors(), { dark } = useTheme();
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
-      className={`${large ? "size-11" : "size-7"} items-center justify-center rounded-full`} style={{ backgroundColor: markColor(look.color ?? BRAND_COLOR) }}>
+      className={`${large ? "size-11" : "size-7"} items-center justify-center rounded-full`} style={{ backgroundColor: colors[dark ? "bg-active" : "on-light"] }}>
       <Svg width={size} height={size} viewBox="0 0 24 24">
-        {typeof mark === "string" ? <Path d={mark} fill={ink} /> : mark.map(({ path, color }) => <Path key={path} d={path} fill={color} />)}
+        {typeof mark === "string" ? <Path d={mark} fill={markColor(look.color ?? BRAND_COLOR)} /> : mark.map(({ path, color }) => <Path key={path} d={path} fill={color} />)}
       </Svg>
     </View>
   );

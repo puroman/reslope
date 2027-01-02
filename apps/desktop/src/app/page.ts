@@ -337,7 +337,7 @@ function signInLook() {
 
 function signInScreen() {
   const look = signInLook();
-  const symbol = look && Object.keys(look).length ? serverMark(look) : glyph("globe");
+  const symbol = look ? serverMark(look) : glyph("globe");
   const back = button(t("Cancel"), "btn ghost", () => go(null));
   const now = signingIn();
   if (!now) {
@@ -583,7 +583,7 @@ const screens = {
 /** A server with its accounts. */
 function serverSection(accounts: Account[]) {
   const [first] = accounts, { id, name, address } = first;
-  return h("section", {}, h("div", { class: "sec" }, marked() && who({ ...first, shared: false }), h("div", {}, h("h3", {}, name), h("p", {}, address)),
+  return h("section", {}, h("div", { class: "sec" }, who(first), h("div", {}, h("h3", {}, name), h("p", {}, address)),
     h("button", { type: "button", class: "btn sm", "aria-label": t("Add account on {address}", { address }), click: () => void signIn(() => app.addAccount(id), first, true) }, icon("user-plus"), t("Add account"))),
   h("div", { class: "rows" }, ...accounts.map(entry => {
     const { id, account, title, signedIn, saved } = entry;
@@ -631,9 +631,8 @@ function serverMark({ color = BRAND_COLOR, mark: path }: InstanceLook) {
   return tile;
 }
 
-const who = ({ here, name, account, shared, look }: Account) => look ? serverMark(look) : h("i", { class: "who", "aria-hidden": "true" }, here ? icon("laptop", 14) : [...shared && account || name][0]?.toUpperCase());
-/** One server with a look gives all of them a mark, so that their names start at one line. */
-const marked = () => state.servers.some(({ look }) => look);
+/** A server without a look of its own has the mark of Reslope. */
+const who = ({ here, look }: Account) => here ? h("i", { class: "who", "aria-hidden": "true", "data-here": true }, icon("laptop", 14)) : serverMark(look ?? {});
 /** The server and its menu are in the sidebar. Without one the bar has nothing about them, except a sign on the button that opens it. */
 const away = () => Boolean(state.reader || state.rail === "closed");
 /** The version that waits, if there is one. */
@@ -696,18 +695,17 @@ function switcher() {
   const key = state.mac ? "⌘" : "Ctrl+";
   const item = (name: string, label: string, click: () => void, hint?: string) =>
     h("button", { type: "button", role: "menuitem", click }, icon(name), h("span", {}, label), hint && h("kbd", {}, hint));
-  const marks = marked();
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
     ...state.servers.flatMap((server, index, list) => {
       const { id, name, address, account, title, shared, current } = server;
       const twin = list.some(other => other.name === name && other.address !== address), about = address !== name && h("small", { class: twin && "whole" }, address);
       return [
         // A server with several accounts stands once above them.
-        shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),
+        shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, who(server), h("b", {}, name), about),
         h("button", { type: "button", class: shared ? "conn under" : "conn", role: "menuitemradio", "data-id": id, "aria-checked": String(current), "aria-label": shared && title, title: inFull(server),
           click: () => openServer(id) },
-        icon("check", 16, current ? "on" : "off"), marks && who(server), h("span", { class: "what" }, h("span", { class: "line" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]), h("i", { class: "news" })),
-        index < 9 && h("kbd", {}, key + (index + 1))),
+        !shared && who(server), h("span", { class: "what" }, h("span", { class: "line" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]), h("i", { class: "news" })),
+        current ? icon("check", 16, "on") : index < 9 && h("kbd", {}, key + (index + 1))),
       ];
     }),
     state.servers.length > 0 && h("hr"),

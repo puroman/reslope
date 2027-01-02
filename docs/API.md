@@ -14,7 +14,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 ### What a server can do
 
-`GET /api/v1/instance` includes the public `displayName` and, only where they differ from Reslope's defaults, `color` (six-digit `#rrggbb`), `theme` (`neutral`, `warm` or `cool`) and `mark` (one filled SVG path in a 24 by 24 box). Clients validate each value independently and generate the colors locally. [Server settings](../SELFHOST.md#give-the-server-its-own-look) include an example.
+`GET /api/v1/instance` includes the public `displayName` and, only where they differ from Reslope's defaults, `color` (six-digit `#rrggbb`), `theme` (`neutral`, `warm` or `cool`) and `mark` (one filled SVG path in a 24 by 24 box). A build with its own `identity.json` sends all three. Clients validate each value independently and generate the colors locally. [Server settings](../SELFHOST.md#give-the-server-its-own-look) include an example.
 
 `GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
 

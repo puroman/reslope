@@ -5,7 +5,6 @@ import type { ComponentProps } from "react";
 import { Platform, Pressable, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollToTopGuard } from "react-native-screens/experimental";
-import type { Library } from "@/data";
 import { t } from "@/i18n";
 import { useColors } from "@/theme";
 import { Filled } from "./button";
@@ -13,7 +12,6 @@ import { isDark } from "./contrast";
 import { headerMenu, type HeaderMenu } from "./header-menu";
 import { icons, type IconName } from "./icons";
 import { Icon } from "./icon";
-import { useServerIcon } from "./identity";
 import { ServerMark } from "./picture";
 import { Surface } from "./surface";
 
@@ -22,7 +20,7 @@ type ButtonIcon = ComponentProps<typeof Stack.Toolbar.Button>["icon"];
 interface HeaderProps {
   title: string;
   /** A menu in place of the way back and the title, on a screen that has nothing before it. */
-  menu?: { library: Library; look?: InstanceLook; about: string; hideTitle: boolean; onPress: () => void };
+  menu?: { look?: InstanceLook; about: string; hideTitle: boolean; onPress: () => void };
   /** A button to close the page, in place of the way back. */
   onCancel?: () => void;
   /** What finishes the page, beside Cancel. Only on an iPhone: Android has it below, as a button of the page. */
@@ -41,9 +39,8 @@ interface HeaderProps {
 }
 
 /** The system toolbar supplies the iPhone's glass, just like the bell on the right. */
-function ServerButton({ library, look, about, onPress }: NonNullable<HeaderProps["menu"]>) {
-  const { name, color, tint } = useServerIcon(library);
-  if (look && Platform.OS === "ios") return (
+function ServerButton({ look, about, onPress }: NonNullable<HeaderProps["menu"]>) {
+  if (Platform.OS === "ios") return (
     <Stack.Toolbar placement="left">
       <Stack.Toolbar.View>
         <ScrollToTopGuard>
@@ -54,15 +51,10 @@ function ServerButton({ library, look, about, onPress }: NonNullable<HeaderProps
       </Stack.Toolbar.View>
     </Stack.Toolbar>
   );
-  if (Platform.OS === "ios") return (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button icon={icons[name] as ButtonIcon} tintColor={tint} accessibilityLabel={about} onPress={onPress} />
-    </Stack.Toolbar>
-  );
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={about} onPress={onPress} className="mr-3 size-11 items-center justify-center active:opacity-60">
       <Surface flat />
-      {look ? <ServerMark look={look} /> : <Icon name={name} size={24} color={color} />}
+      <ServerMark look={look} />
     </Pressable>
   );
 }
