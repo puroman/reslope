@@ -1,3 +1,5 @@
+import base64
+import json
 import subprocess
 import unittest
 from unittest.mock import call, patch
@@ -16,8 +18,17 @@ class PromotionTests(unittest.TestCase):
         self.jobs = []
         self.pulls = [self.pr]
         self.ahead = 1
+        self.files = {
+            "package.json": dict(version="1.2.3"),
+            "cli/package.json": dict(version="1.2.3", name="cli", mcpName="server"),
+            "server.json": dict(version="1.2.3", name="server", packages=[dict(version="1.2.3", identifier="cli")]),
+        }
 
         def api(path, *args):
+            if path.startswith("contents/"):
+                self.assertTrue(path.endswith("?ref=abc"))
+                file = self.files[path.removeprefix("contents/").removesuffix("?ref=abc")]
+                return dict(content=base64.b64encode(json.dumps(file).encode()).decode())
             if path.startswith("compare/"):
                 return dict(ahead_by=self.ahead)
             if path.startswith("pulls?"):
@@ -35,6 +46,14 @@ class PromotionTests(unittest.TestCase):
 
         self.api = self.enterContext(patch.object(promote, "api", side_effect=api))
         self.gh = self.enterContext(patch.object(promote, "gh"))
+
+    def test_version_drift_blocks_dispatch_and_merge(self):
+        for field in [*self.files.values(), self.files["server.json"]["packages"][0]]:
+            field["version"] = "1.2.4"
+            with self.assertRaisesRegex(SystemExit, "differs from package.json"):
+                promote.promote()
+            field["version"] = "1.2.3"
+            self.gh.assert_not_called()
 
     def test_no_changes(self):
         self.ahead = 0

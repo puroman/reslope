@@ -6,6 +6,17 @@ import { test } from "node:test";
 const load = async name => Bun.YAML.parse(await Bun.file(`.github/workflows/${name}.yml`).text());
 const check = await load("check");
 
+test("publishing requires manual dispatch from main and environment approval", async () => {
+  const workflow = await load("publish-cli");
+  assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
+  assert.equal(workflow.permissions["id-token"], "write");
+  assert.match(workflow.jobs.npm.if, /github.ref == 'refs\/heads\/main'/);
+  assert.equal(workflow.jobs.registry.needs, "npm");
+  for (const job of Object.values(workflow.jobs)) assert.equal(job.environment, "npm-publish");
+  assert.doesNotMatch(JSON.stringify(workflow), /NPM_TOKEN|NODE_AUTH_TOKEN/);
+  assert.deepEqual((await load("release-versions")).on.pull_request.branches, ["dev", "main"]);
+});
+
 test("automatic CI only targets main and retargets run the same jobs", async () => {
   for (const name of ["check", "design", "desktop-postgres", "desktop-mac"]) {
     const workflow = await load(name);

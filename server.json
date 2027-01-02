@@ -2,18 +2,39 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.puroman/reslope",
   "description": "Publish, review and revise pages and reports on your own Reslope instance.",
-  "repository": { "url": "https://github.com/puroman/reslope", "source": "github" },
+  "repository": {
+    "url": "https://github.com/puroman/reslope",
+    "source": "github"
+  },
   "version": "0.6.6",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "reslope",
       "version": "0.6.6",
-      "transport": { "type": "stdio" },
-      "packageArguments": [{ "type": "positional", "value": "mcp" }],
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
       "environmentVariables": [
-        { "name": "RESLOPE_URL", "description": "Your Reslope base URL without /mcp", "isRequired": true, "format": "string" },
-        { "name": "RESLOPE_TOKEN", "description": "Personal token from Settings → Apps and tokens", "isRequired": true, "isSecret": true, "format": "string" }
+        {
+          "name": "RESLOPE_URL",
+          "description": "Your Reslope base URL without /mcp",
+          "isRequired": true,
+          "format": "string"
+        },
+        {
+          "name": "RESLOPE_TOKEN",
+          "description": "Personal token from Settings → Apps and tokens",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        }
       ]
     }
   ]

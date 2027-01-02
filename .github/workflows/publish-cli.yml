@@ -1,7 +1,5 @@
 name: Publish CLI and MCP server
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,7 +7,8 @@ permissions:
 concurrency: publish-cli
 jobs:
   npm:
-    if: github.repository == 'puroman/reslope' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
+    if: github.repository == 'puroman/reslope' && github.ref == 'refs/heads/main'
+    environment: npm-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -19,16 +18,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
-      - name: Check release metadata
-        run: |
-          version=$(jq -r .version cli/package.json)
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
-          jq -e --slurpfile cli cli/package.json '
-            .name == $cli[0].mcpName and .version == $cli[0].version and
-            .packages[0].identifier == $cli[0].name and .packages[0].version == .version
-          ' server.json
+          node-version: 24
+      - run: npm install --global npm@11.21.3
+      - run: python3 -B .github/scripts/release_versions.py
+      - run: bun scripts/release-manifests.mts
       - run: bun install --cwd cli --frozen-lockfile
       - name: Pack and test the npm executable
         working-directory: cli
@@ -40,19 +33,18 @@ jobs:
           node "$GITHUB_WORKSPACE/cli/test/packed-mcp.mjs" "$package"
       - name: Publish the tested tarball
         working-directory: cli
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          test -n "$NODE_AUTH_TOKEN" || { echo "::error::Set NPM_TOKEN before publishing"; exit 1; }
-          npm publish "$RUNNER_TEMP"/reslope-*.tgz --access public --provenance
+        run: npm publish "$RUNNER_TEMP"/reslope-*.tgz --access public --provenance
   registry:
     needs: npm
+    environment: npm-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun scripts/release-manifests.mts
       - name: Verify and install mcp-publisher v1.8.1
         run: |
           curl -fsSL --retry 3 https://github.com/modelcontextprotocol/registry/releases/download/v1.8.1/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
