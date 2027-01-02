@@ -254,7 +254,7 @@ it("builds with free computers and pinned actions, and gives Apple's credentials
     // One reference per secret. Only the decryption step is reused across jobs.
     assert.deepEqual([...text.matchAll(/\bsecrets\b[^\s}]*/g)].map(([word]) => word), release ? ["DESKTOP_TRANSFER_KEY", ...secrets].map(secret => "secrets." + secret) : [], name);
     for (const [image, digest] of text.matchAll(/\bubuntu:[\w.]+(@sha256:[0-9a-f]{64})?/g)) assert.ok(digest, `${name}: ${image}`);
-    for (const [runner] of text.matchAll(/\b(ubuntu|macos|windows)-[\w.-]+/g)) assert.ok(["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"].includes(runner), `${name}: ${runner}`);
+    for (const [runner] of text.matchAll(/(?<!\/)\b(ubuntu|macos|windows)-[\w.-]+/g)) assert.ok(["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "windows-2022"].includes(runner), `${name}: ${runner}`);
     for (const [title, job] of Object.entries(jobs)) {
       // Only the last job may write, and it runs nothing from the repository.
       const writes = release && title === "draft", signs = release && title === "sign";

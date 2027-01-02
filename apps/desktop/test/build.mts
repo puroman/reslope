@@ -6,7 +6,7 @@ import { build } from "../build.mjs";
 let desktop: Promise<void> | undefined;
 let apiBuilt = false;
 export async function buildDesktop() {
-  await (desktop ??= build());
+  await (desktop ??= build().then(() => {}));
 }
 
 export async function buildWithApi() {

@@ -40,7 +40,7 @@ Publish interactive apps, pages, reports, decks, and documents from **ChatGPT, C
 
 ### Desktop app
 
-[Download the latest release](https://github.com/puroman/reslope/releases/latest) for macOS (Apple silicon) or Linux (`.deb` for Debian 12+ and Ubuntu 22.04+). See [desktop app setup](./apps/desktop/README.md) to run from source or connect a server.
+[Download the latest release](https://github.com/puroman/reslope/releases/latest) for macOS (Apple silicon), Windows 10 or later (x64) or Linux (`.deb` for Debian 12+ and Ubuntu 22.04+). See [desktop app setup](./apps/desktop/README.md) to run from source or connect a server.
 
 ### Self-host
 

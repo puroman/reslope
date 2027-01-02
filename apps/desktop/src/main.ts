@@ -92,8 +92,8 @@ const startAgain = (link?: string) => app.relaunch({ args: wordsAgain(process.ar
 const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" }, versions: { type: "string" } }, strict: false });
 
 async function start() {
-  // The packed app has the parts of a library inside. From the source, only a switch says where some are.
-  const parts = app.isPackaged ? join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
+  // The packed app has the parts of a library inside, except on Windows, where there are none yet. From the source, only a switch says where some are.
+  const parts = app.isPackaged ? process.platform !== "win32" && join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
   // The same for the list of versions. An app that is run from its disk image or from the downloads cannot be replaced.
   const versions = app.isPackaged ? releases + "/latest/download/releases.json" : typeof values.versions === "string" && values.versions, replaceable = mac && app.isInApplicationsFolder();
   if (parts) keepNamesHere();

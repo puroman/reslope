@@ -1,14 +1,15 @@
 /**
- * Makes what people download from the app that package.mjs has made: a disk image and a ZIP for macOS, a .deb for Debian and Ubuntu. They are in apps/desktop/package/dist/installers.
- * Only tools of the system do that: hdiutil and ditto, or dpkg-deb.
+ * Makes what people download from the app that package.mjs has made: a disk image and a ZIP for macOS, an installer for Windows, a .deb for Debian and Ubuntu. They are in apps/desktop/package/dist/installers.
+ * Only tools of the system do that: hdiutil and ditto, or dpkg-deb. On Windows it is NSIS.
  */
 import { execFileSync } from "node:child_process";
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 import { checkApp, forMac } from "./mac.mjs";
+import { forWindows } from "./windows.mjs";
 
-const root = resolve(import.meta.dirname, "../../.."), dist = join(import.meta.dirname, "dist"), mac = process.platform === "darwin";
+const root = resolve(import.meta.dirname, "../../.."), dist = join(import.meta.dirname, "dist");
 const run = (command, ...values) => execFileSync(command, values, { stdio: ["ignore", "ignore", "inherit"] });
 export const linuxHome = "/usr/lib/reslope";
 
@@ -115,7 +116,7 @@ export async function installers() {
   await mkdir(out, { recursive: true });
   const work = await mkdtemp(join(dist, "work-"));
   try {
-    await (mac ? forMac : deb)(folder, work, out, version);
+    await ({ darwin: forMac, win32: forWindows }[process.platform] ?? deb)(folder, work, out, version);
   } catch (error) {
     await rm(out, { recursive: true, force: true });
     throw error;

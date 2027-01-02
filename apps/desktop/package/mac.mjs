@@ -7,7 +7,7 @@ const run = (command, ...values) => execFileSync(command, values, { stdio: ["ign
 
 /** Where the programs and files of a packed app are. */
 export const inside = folder => ({
-  program: join(folder, process.platform === "darwin" ? "Reslope.app/Contents/MacOS/Reslope" : "reslope"),
+  program: join(folder, { darwin: "Reslope.app/Contents/MacOS/Reslope", win32: "Reslope.exe" }[process.platform] ?? "reslope"),
   resources: join(folder, process.platform === "darwin" ? "Reslope.app/Contents/Resources" : "resources"),
 });
 
@@ -29,6 +29,6 @@ export async function forMac(folder, work, out, version) {
 
 /** An older app would get the name of this version. */
 export async function checkApp(folder, version) {
-  const made = await readFile(join(inside(folder).resources, "local/version.json"), "utf8").then(JSON.parse, () => null);
-  if (made?.release !== version) throw Error(`The packed app ${made ? `has version ${made.release}, not ${version}` : "is not there"}. Run this first: bun run --cwd apps/desktop package`);
+  const made = await readFile(join(inside(folder).resources, process.platform === "win32" ? "version.json" : "local/version.json"), "utf8").then(JSON.parse, () => null);
+  if (made?.release !== version) throw Error(`The packed app ${made ? `has version ${made.release}, not ${version}` : "is not there"}. Run this first: bun run --cwd apps/desktop package${process.platform === "win32" ? ":windows" : ""}`);
 }

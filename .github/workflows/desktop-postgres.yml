@@ -1,5 +1,5 @@
 name: Local library of the desktop app
-# Not on every push. The Linux builds run when their own files change, the one for macOS when the packaging does (desktop-mac.yml), and all of them for a release (desktop-release.yml).
+# Not on every push. The builds for Linux and Windows run when their own files change, the one for macOS when the packaging does (desktop-mac.yml), and all of them for a release (desktop-release.yml).
 run-name: >-
   ${{ github.event.action == 'edited' && !github.event.changes.base && 'Metadata only' ||
       github.event_name == 'pull_request' && format('PR #{0} into main', github.event.number) ||
@@ -45,14 +45,17 @@ jobs:
     if: github.event.action != 'edited' || github.event.changes.base != null
     strategy:
       matrix:
-        # The standard macOS runner is free for a public repository. The larger ones, with "large" in the name, never are.
+        # The standard macOS runner is free for a public repository. The larger ones, with "large" in the name, never are. Newer images of Windows have no NSIS.
         runner: >-
           ${{ fromJSON(inputs.runners ||
-              inputs.commit && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]' ||
-              '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
+              inputs.commit && '["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2022", "macos-15"]' ||
+              '["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2022"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
+      # Otherwise Git changes the ends of lines there, and the app gets other files than elsewhere.
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Empty, except for a release.
@@ -78,7 +81,8 @@ jobs:
         run: bun run --cwd apps/desktop postgres && bun run --cwd apps/desktop keeper
       - run: bun install --frozen-lockfile
       # Everything that the app needs for a library on this computer, and the server from it.
-      - run: bun run --cwd apps/desktop parts
+      - if: runner.os != 'Windows'
+        run: bun run --cwd apps/desktop parts
       # The app's side of it: each program is killed, and the app itself starts and quits.
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:local && xvfb-run -a bun run --cwd apps/desktop package
@@ -111,17 +115,34 @@ jobs:
           ditto "$RUNNER_TEMP/image/Reslope.app" /Applications/Reslope.app
           hdiutil detach -quiet "$RUNNER_TEMP/image"
           (cd apps/desktop && bun test --timeout 60000 ./package/installed.test.mts)
+      # The app for Windows has no library on this computer yet, so nothing of the above is built for it.
+      - if: runner.os == 'Windows'
+        run: bun run --cwd apps/desktop package:windows
+      - if: runner.os == 'Windows'
+        name: Make real shortcuts with Electron
+        env:
+          RESLOPE_WINDOWS_ELECTRON: ${{ github.workspace }}\node_modules\electron\dist\electron.exe
+        run: bun test --timeout 60000 ./apps/desktop/test/windows-shortcut.test.mts
+      - if: runner.os == 'Windows'
+        name: Install the app for Windows, start it and remove it
+        run: |
+          bun run --cwd apps/desktop installers:windows
+          cd apps/desktop
+          bun test --timeout 120000 ./package/windows.test.mts
       - if: failure() && runner.os == 'macOS'
         name: Say which programs crashed
         run: bun apps/desktop/test/crashes.mjs package.json
       # Only the release workflow passes a commit. Tests alone keep no installers.
       - if: inputs.commit != ''
         name: Encrypt the tested files for the next job
+        shell: bash
         env:
           RECIPIENT: ${{ vars.DESKTOP_TRANSFER_PUBLIC_KEY }}
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             bash apps/desktop/package/encrypt.sh apps/desktop/package/dist/installers/*.zip
+          elif [ "$RUNNER_OS" = Windows ]; then
+            bash apps/desktop/package/encrypt.sh apps/desktop/package/dist/installers/*.exe
           else
             bash apps/desktop/package/encrypt.sh apps/desktop/package/dist/installers/*.deb
           fi

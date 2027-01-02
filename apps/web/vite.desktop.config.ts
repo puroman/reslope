@@ -6,7 +6,8 @@ import { THEME_INIT_SCRIPT } from "@reslope/ui/theme";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite";
 
-const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+/** Vite names modules with / on Windows too. */
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
 const desktop = at("src/desktop/");
 /** Modules that need the web server or another host, and what the desktop app has in their place. */
 const replacements = new Map([
