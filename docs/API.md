@@ -353,6 +353,13 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `POST /api/v1/admin/domains/hostnames/<hostname>/unlock-reuse` | Let a host name that served another artifact be bound to this one, once, within 24 hours. | `domains:admin` with `unlockHostnameReuse`, server administrator |
 | `GET /api/v1/admin/certificates/<hostname>` | Show the certificate that this server presents for a host name, before or after its DNS moves. | `domains:admin`, server administrator |
 | `POST /api/v1/admin/certificates/<hostname>` | Ask the web server in front for the certificate of a bound host name now, before its first visitor. | `domains:admin`, server administrator |
+| `GET /api/v1/admin/sites-plugins` | List the plugins of this server with what each may do and which sites use it. | `plugins:admin`, server administrator |
+| `GET /api/v1/admin/sites-plugins/<plugin>` | Show one plugin with its settings and its code. | `plugins:admin`, server administrator |
+| `POST /api/v1/admin/sites-plugins` | Install a plugin or a new version of it from one JavaScript file. It does nothing until it is enabled. A new version that asks for more is switched off again. | `plugins:admin`, server administrator |
+| `POST /api/v1/admin/sites-plugins/<plugin>/enable` | Let sites use a plugin, and allow exactly what it asks for. | `plugins:admin`, server administrator |
+| `POST /api/v1/admin/sites-plugins/<plugin>/disable` | Switch a plugin off on every site at once. Its settings stay. | `plugins:admin`, server administrator |
+| `PATCH /api/v1/admin/sites-plugins/<plugin>` | Change settings of a plugin. Null puts one back to its default. | `plugins:admin`, server administrator |
+| `DELETE /api/v1/admin/sites-plugins/<plugin>` | Remove a plugin with its settings. | `plugins:admin`, server administrator |
 | `GET /api/v1/me/sites` | List your sites with their host names, what each serves, and why one is offline. | `sites:write`, `sites:publish`, `sites:bind`, `sites:unsandbox`, `sites:preview`, `sites:review`, management credential |
 | `GET /api/v1/sites/rules-schema` | Read the JSON Schema of reslope.site.json, the file with the rules of a site. | no account |
 | `POST /api/v1/sites` | Create a site from your files, or from a small starter. It is private and has no host name yet. | `sites:write`, the owner in person |
@@ -405,6 +412,16 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `GET /api/v1/artifacts/<slug>/site/previews` | List the previews of a site that can still be used. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/site/previews/<preview>/page` | Read one page of a preview as visitors would get it: its status, its headers and its text. | `sites:preview`, the owner in person |
 | `DELETE /api/v1/artifacts/<slug>/site/previews/<preview>` | End a preview at once. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/webhooks` | Send signed messages about a site to an HTTPS address. The secret for the signature is shown once. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/webhooks` | List the webhooks of a site. | `sites:write`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/webhooks/<webhook>` | Change the address or the events of a webhook, or switch it off and on. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/webhooks/<webhook>` | Delete a webhook and its log. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/webhooks/<webhook>/deliveries` | Read what was sent to a webhook and how it answered. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/webhooks/<webhook>/deliveries/<delivery>` | Send one message again. | `sites:write`, the owner in person |
+| `PUT /api/v1/artifacts/<slug>/site/imports/<import>` | Read records from the JSON API of another CMS into a collection, as drafts. This saves where they come from. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/imports` | List the imports of a site and how each one ended last. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/imports/<import>/run` | Import now. What changed becomes a new draft, and nothing is published or deleted. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/imports/<import>` | Forget an import and its key. The records stay. | `sites:write`, the owner in person |
 | `GET /api/v1/me/sites/domains` | List the domains whose host names you can bind. | `sites:bind`, `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts` | Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on. | `sites:bind`, `domains:admin`, the owner in person |
 | `PATCH /api/v1/artifacts/<slug>/hosts/<hostname>` | Make a host name the main address, or turn it into a staging address and back. | `sites:bind`, the owner in person |

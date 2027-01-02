@@ -2,6 +2,7 @@
 import { GRANT_LIMITS, type GrantLimit } from "@reslope/contracts/site-operations";
 import { createId, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
+import { emitLogged } from "./events";
 
 export type Interface = "mcp" | "cli" | "http" | "web" | "scheduler";
 export interface AuditEntry {
@@ -28,6 +29,7 @@ export async function writeAudit(q: RbacQuery, entry: AuditEntry, now: number) {
   await q(`INSERT INTO hosted_sites_audit(id,at,user_id,owner_id,credential_id,credential_name,via,action,site_id,target,before_state,after_state,result,counted,request_id)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [createId("sau"), now, entry.userId, entry.ownerId, entry.credentialId, entry.credentialName, entry.via,
     entry.action, entry.siteId ?? null, entry.target ?? null, brief(entry.before), brief(entry.after), entry.result, entry.counted ?? null, entry.requestId]);
+  if (entry.result === "done") await emitLogged(q, entry, now);
 }
 
 /** When the next one fits, or null while there is room. The audit log is the counter, so the two cannot disagree. */

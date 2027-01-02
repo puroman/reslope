@@ -228,6 +228,8 @@ Package	Version	Declared license	Lockfile
 @isaacs/ttlcache	1.4.1	ISC	workspace
 @jest/schemas	29.6.3	MIT	workspace
 @jest/types	29.6.3	MIT	workspace
+@jitl/quickjs-ffi-types	0.32.0	MIT	workspace
+@jitl/quickjs-singlefile-mjs-release-sync	0.32.0	MIT	workspace
 @jridgewell/gen-mapping	0.3.13	MIT	workspace
 @jridgewell/remapping	2.3.5	MIT	workspace
 @jridgewell/resolve-uri	3.1.3	MIT	cli
@@ -1110,6 +1112,7 @@ qs	6.17.2	BSD-3-Clause	cli
 qs	6.17.2	BSD-3-Clause	workspace
 query-selector-shadow-dom	1.0.1	MIT	workspace
 queue-microtask	1.2.3	MIT	workspace
+quickjs-emscripten-core	0.32.0	MIT	workspace
 range-parser	1.2.1	MIT	workspace
 range-parser	1.3.0	MIT	cli
 range-parser	1.3.0	MIT	workspace

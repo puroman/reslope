@@ -52,6 +52,7 @@ test("private listener authenticates reads and isolates TLS decisions", async ()
     state: async () => ({ kind: "redirect", to: "www.example.dev" }),
     manifest: async (_host, version) => version === "v1" ? { rules: null, files: ["public/a.css"] } : null,
     media: async () => null,
+    plugins: async () => [],
     records: async (_host, version) => version === "v1" ? { items: [], total: 0 } : null,
     file: async (_host, version, path, range) => version !== "v1" ? null : range === "bytes=90-" ? { bytes: null, total: 12 } : { bytes: new TextEncoder().encode(path), ...(range && { part: [0, 11] as [number, number], total: 12 }) },
   }, { open: async () => null, read: async () => null });

@@ -59,7 +59,7 @@ export async function recordDocuments(site: Site, names: Iterable<string>, edito
   return result;
 }
 
-export async function writeRecords(siteId: string, input: { writes?: readonly DocumentWrite[]; acquire?: DocumentAcquire; requireVersion?: boolean }, session: Session, authorize: (q: RbacQuery) => Promise<void>): Promise<DataWriteResult> {
+export async function writeRecords(siteId: string, input: { writes?: readonly DocumentWrite[]; acquire?: DocumentAcquire; requireVersion?: boolean }, session: Pick<Session, "id" | "userId">, authorize: (q: RbacQuery) => Promise<void>): Promise<DataWriteResult> {
   const { writes } = input, refuse = (message: string) => { throw new DocumentEngineError("invalid_argument", message); };
   if (!writes) return refuse("Records have no leases. Send the version that you read with each write instead.");
   const names = new Set(writes.map(({ path }) => top(path)));
@@ -94,7 +94,7 @@ export async function writeRecords(siteId: string, input: { writes?: readonly Do
             result.push({ path, version: before.find(one => one.id === id)?.version ?? 0 });
             continue;
           }
-          const { data, slug } = checkData(rules, collection, document.data);
+          const { data, slug } = await checkData(rules, collection, document.data);
           const revision = await saveDraft(q, key, item, { data, slug, locale: item?.locale ?? "", translationOf: item?.translationOf ?? null, schemaVersion: version }, by, now, keepDrafts());
           await recordAuthor(q, siteId, "revision:" + revision.id, session.id);
           result.push({ path, version: revision.number });

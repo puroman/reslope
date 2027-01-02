@@ -303,6 +303,13 @@ server admin | Remove a domain from the pool | DELETE /api/v1/admin/domains/{dom
 server admin | Let a host name that served another artifact be bound to this one, once, within 24 hours | POST /api/v1/admin/domains/hostnames/{hostname}/unlock-reuse | admin domains unlock-reuse | reslope_sites_write
 server admin | Show the certificate that this server presents for a host name, before or after its DNS moves | GET /api/v1/admin/certificates/{hostname} | admin domains certificate | reslope_sites_read
 server admin | Ask the web server in front for the certificate of a bound host name now, before its first visitor | POST /api/v1/admin/certificates/{hostname} | admin domains issue-certificate | reslope_sites_write
+server admin | List the plugins of this server with what each may do and which sites use it | GET /api/v1/admin/sites-plugins | admin plugins list | reslope_sites_read
+server admin | Show one plugin with its settings and its code | GET /api/v1/admin/sites-plugins/{plugin} | admin plugins show | reslope_sites_read
+server admin | Install a plugin or a new version of it from one JavaScript file | POST /api/v1/admin/sites-plugins | admin plugins install | reslope_sites_write
+server admin | Let sites use a plugin, and allow exactly what it asks for | POST /api/v1/admin/sites-plugins/{plugin}/enable | admin plugins enable | reslope_sites_write
+server admin | Switch a plugin off on every site at once | POST /api/v1/admin/sites-plugins/{plugin}/disable | admin plugins disable | reslope_sites_write
+server admin | Change settings of a plugin | PATCH /api/v1/admin/sites-plugins/{plugin} | admin plugins configure | reslope_sites_write
+server admin | Remove a plugin with its settings | DELETE /api/v1/admin/sites-plugins/{plugin} | admin plugins remove | reslope_sites_write
 site owner | List your sites with their host names, what each serves, and why one is offline | GET /api/v1/me/sites | sites list | reslope_sites_read
 anyone | Read the JSON Schema of reslope.site.json, the file with the rules of a site | GET /api/v1/sites/rules-schema | sites schema | reslope_sites_read
 site owner | Create a site from your files, or from a small starter | POST /api/v1/sites | sites create | reslope_sites_write
@@ -355,6 +362,16 @@ site owner | Make a private preview of drafts | POST /api/v1/artifacts/{slug}/si
 site owner | List the previews of a site that can still be used | GET /api/v1/artifacts/{slug}/site/previews | sites previews list | reslope_sites_read
 site owner | Read one page of a preview as visitors would get it: its status, its headers and its text | GET /api/v1/artifacts/{slug}/site/previews/{preview}/page | sites previews page | reslope_sites_read
 site owner | End a preview at once | DELETE /api/v1/artifacts/{slug}/site/previews/{preview} | sites previews revoke | reslope_sites_write
+site owner | Send signed messages about a site to an HTTPS address | POST /api/v1/artifacts/{slug}/site/webhooks | sites webhooks create | reslope_sites_write
+site owner | List the webhooks of a site | GET /api/v1/artifacts/{slug}/site/webhooks | sites webhooks list | reslope_sites_read
+site owner | Change the address or the events of a webhook, or switch it off and on | PATCH /api/v1/artifacts/{slug}/site/webhooks/{webhook} | sites webhooks update | reslope_sites_write
+site owner | Delete a webhook and its log | DELETE /api/v1/artifacts/{slug}/site/webhooks/{webhook} | sites webhooks delete | reslope_sites_write
+site owner | Read what was sent to a webhook and how it answered | GET /api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries | sites webhooks deliveries | reslope_sites_read
+site owner | Send one message again | POST /api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries/{delivery} | sites webhooks redeliver | reslope_sites_write
+site owner | Read records from the JSON API of another CMS into a collection, as drafts | PUT /api/v1/artifacts/{slug}/site/imports/{import} | sites imports set | reslope_sites_write
+site owner | List the imports of a site and how each one ended last | GET /api/v1/artifacts/{slug}/site/imports | sites imports list | reslope_sites_read
+site owner | Import now | POST /api/v1/artifacts/{slug}/site/imports/{import}/run | sites imports run | reslope_sites_write
+site owner | Forget an import and its key | DELETE /api/v1/artifacts/{slug}/site/imports/{import} | sites imports delete | reslope_sites_write
 site owner | List the domains whose host names you can bind | GET /api/v1/me/sites/domains | sites domains | reslope_sites_read
 site owner | Bind a host name from a verified domain to your artifact | POST /api/v1/artifacts/{slug}/hosts | sites bind | reslope_sites_write
 site owner | Make a host name the main address, or turn it into a staging address and back | PATCH /api/v1/artifacts/{slug}/hosts/{hostname} | sites host | reslope_sites_write

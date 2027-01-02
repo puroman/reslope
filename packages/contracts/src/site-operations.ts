@@ -1,5 +1,8 @@
 // Every capability of Sites, once. The HTTP routes, the MCP tools and the commands of the CLI are made from this list, so none of them can have less.
 import { z } from "zod";
+import { SITE_EVENTS } from "./site-plugins";
+
+export { SITE_EVENTS, type SiteEvent } from "./site-plugins";
 
 export const SITE_SCOPES = ["sites:write", "sites:publish", "sites:bind", "sites:unsandbox", "sites:preview", "sites:review",
   "domains:admin", "plugins:admin", "tenants:admin"] as const;
@@ -98,6 +101,14 @@ const subject = {
 };
 const comment = id.describe("The ID of the comment.");
 const preview = id.describe("The ID of the preview.");
+const webhook = id.describe("The ID of the webhook.");
+const events = z.array(z.enum(SITE_EVENTS)).min(1).max(SITE_EVENTS.length);
+const destination = z.string().trim().max(2000).regex(/^https:\/\//, "starts with https://");
+const importName = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/, "may have lowercase letters, digits and hyphens").describe("Your name for the import, such as blog.");
+/** Where a value stands in the JSON of somebody else, such as data.title or items.0.name. */
+const jsonPath = z.string().trim().min(1).max(300);
+const every = z.string().regex(/^[1-9][0-9]{0,3}(m|h|d)$/).describe("How often to import by itself, such as 15m, 6h or 1d. Without it only import_run does.");
+const plugin = text(40).describe("The name of the plugin.");
 const drafts = ["sites:write", "sites:publish", "sites:preview", "sites:review"] as const;
 
 const limits = z.strictObject(Object.fromEntries(Object.entries(GRANT_LIMITS).map(([name, { most }]) => [name, z.number().int().min(0).max(most).optional()])));
@@ -187,6 +198,22 @@ export const siteOperations = define(
     summary: "Show the certificate that this server presents for a host name, before or after its DNS moves.", input: z.strictObject({ hostname }), scopes: ["domains:admin"], person: "admin" },
   { name: "certificate_issue", method: "POST", path: "/api/v1/admin/certificates/{hostname}", cli: "admin domains issue-certificate",
     summary: "Ask the web server in front for the certificate of a bound host name now, before its first visitor.", input: z.strictObject({ hostname }), scopes: ["domains:admin"], person: "admin" },
+  { name: "plugin_list", method: "GET", path: "/api/v1/admin/sites-plugins", cli: "admin plugins list",
+    summary: "List the plugins of this server with what each may do and which sites use it.", input: z.strictObject({}), scopes: ["plugins:admin"], person: "admin" },
+  { name: "plugin_get", method: "GET", path: "/api/v1/admin/sites-plugins/{plugin}", cli: "admin plugins show",
+    summary: "Show one plugin with its settings and its code.", input: z.strictObject({ plugin }), scopes: ["plugins:admin"], person: "admin" },
+  { name: "plugin_install", method: "POST", path: "/api/v1/admin/sites-plugins", cli: "admin plugins install",
+    summary: "Install a plugin or a new version of it from one JavaScript file. It does nothing until it is enabled. A new version that asks for more is switched off again.",
+    input: z.strictObject({ code: z.string().min(1).max(256 * 1024).describe("The code of the plugin. It exports its manifest as plugin.") }), scopes: ["plugins:admin"], person: "admin", file: "code" },
+  { name: "plugin_enable", method: "POST", path: "/api/v1/admin/sites-plugins/{plugin}/enable", cli: "admin plugins enable",
+    summary: "Let sites use a plugin, and allow exactly what it asks for.",
+    input: z.strictObject({ plugin, allow: z.array(text(300)).max(30).default([]).describe("Everything that its manifest asks for: files, records, and network:<host> for each host name.") }), scopes: ["plugins:admin"], person: "admin" },
+  { name: "plugin_disable", method: "POST", path: "/api/v1/admin/sites-plugins/{plugin}/disable", cli: "admin plugins disable",
+    summary: "Switch a plugin off on every site at once. Its settings stay.", input: z.strictObject({ plugin }), scopes: ["plugins:admin"], person: "admin", destructive: true },
+  { name: "plugin_configure", method: "PATCH", path: "/api/v1/admin/sites-plugins/{plugin}", cli: "admin plugins configure",
+    summary: "Change settings of a plugin. Null puts one back to its default.", input: z.strictObject({ plugin, settings: z.record(z.string().max(64), z.union([z.string().max(8000), z.number(), z.boolean(), z.null()])).describe("The settings as JSON, such as {\"color\": \"red\"}.") }), scopes: ["plugins:admin"], person: "admin" },
+  { name: "plugin_remove", method: "DELETE", path: "/api/v1/admin/sites-plugins/{plugin}", cli: "admin plugins remove",
+    summary: "Remove a plugin with its settings.", input: z.strictObject({ plugin }), scopes: ["plugins:admin"], person: "admin", destructive: true },
   { name: "site_list", method: "GET", path: "/api/v1/me/sites", cli: "sites list",
     summary: "List your sites with their host names, what each serves, and why one is offline.", input: z.strictObject({ slug: slug.optional() }),
     scopes: ["sites:write", "sites:publish", "sites:bind", "sites:unsandbox", "sites:preview", "sites:review"], person: "member", managed: true },
@@ -332,6 +359,34 @@ export const siteOperations = define(
     summary: "Read one page of a preview as visitors would get it: its status, its headers and its text.", input: z.strictObject({ slug, preview, path: z.string().regex(/^\//, "starts with /").max(2000).default("/").describe("The address on the site, such as /blog/hello.") }), scopes: ["sites:preview"], person: "member", prints: "text" },
   { name: "preview_revoke", method: "DELETE", path: "/api/v1/artifacts/{slug}/site/previews/{preview}", cli: "sites previews revoke",
     summary: "End a preview at once.", input: z.strictObject({ slug, preview }), scopes: drafts, person: "member", destructive: true },
+  { name: "webhook_create", method: "POST", path: "/api/v1/artifacts/{slug}/site/webhooks", cli: "sites webhooks create",
+    summary: "Send signed messages about a site to an HTTPS address. The secret for the signature is shown once.",
+    input: z.strictObject({ slug, url: destination.describe("The address, such as https://example.com/hooks/reslope."), events: events.default([...SITE_EVENTS]).describe("What to send. The default is everything.") }),
+    scopes: ["sites:write"], person: "member", secret: "secret" },
+  { name: "webhook_list", method: "GET", path: "/api/v1/artifacts/{slug}/site/webhooks", cli: "sites webhooks list",
+    summary: "List the webhooks of a site.", input: z.strictObject({ slug }), scopes: ["sites:write"], person: "member" },
+  { name: "webhook_update", method: "PATCH", path: "/api/v1/artifacts/{slug}/site/webhooks/{webhook}", cli: "sites webhooks update",
+    summary: "Change the address or the events of a webhook, or switch it off and on.", input: z.strictObject({ slug, webhook, url: destination.optional(), events: events.optional(), enabled: z.boolean().optional() }), scopes: ["sites:write"], person: "member" },
+  { name: "webhook_delete", method: "DELETE", path: "/api/v1/artifacts/{slug}/site/webhooks/{webhook}", cli: "sites webhooks delete",
+    summary: "Delete a webhook and its log.", input: z.strictObject({ slug, webhook }), scopes: ["sites:write"], person: "member", destructive: true },
+  { name: "webhook_deliveries", method: "GET", path: "/api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries", cli: "sites webhooks deliveries",
+    summary: "Read what was sent to a webhook and how it answered.", input: z.strictObject({ slug, webhook, state: z.enum(["waiting", "sent", "failed"]).optional(), limit, cursor }), scopes: ["sites:write"], person: "member" },
+  { name: "webhook_redeliver", method: "POST", path: "/api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries/{delivery}", cli: "sites webhooks redeliver",
+    summary: "Send one message again.", input: z.strictObject({ slug, webhook, delivery: id.describe("The ID of the delivery.") }), scopes: ["sites:write"], person: "member" },
+  { name: "import_set", method: "PUT", path: "/api/v1/artifacts/{slug}/site/imports/{import}", cli: "sites imports set",
+    summary: "Read records from the JSON API of another CMS into a collection, as drafts. This saves where they come from.",
+    input: z.strictObject({ slug, import: importName, url: destination.describe("The address that answers with JSON. It is only read."), collection,
+      items: jsonPath.optional().describe("Where the list stands in the answer, such as data.posts. Without it the answer itself is the list."),
+      idField: jsonPath.default("id").describe("Where each item has its ID."), fields: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/), jsonPath).describe("The fields of the record and where each item has them, such as {\"title\": \"attributes.title\"}."),
+      locale: locale.optional(), header: z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/).default("Authorization").describe("The header that carries the key."), prefix: z.string().regex(/^[ -~]{0,50}$/).default("Bearer ").describe("What stands before the key."),
+      key: z.string().trim().min(1).max(8000).optional().describe("The key of the other CMS, if it needs one. It is never shown again. Without it the earlier key stays while the host name does."), every: every.optional() }),
+    scopes: ["sites:write"], person: "member", file: "key" },
+  { name: "import_list", method: "GET", path: "/api/v1/artifacts/{slug}/site/imports", cli: "sites imports list",
+    summary: "List the imports of a site and how each one ended last.", input: z.strictObject({ slug }), scopes: ["sites:write"], person: "member" },
+  { name: "import_run", method: "POST", path: "/api/v1/artifacts/{slug}/site/imports/{import}/run", cli: "sites imports run",
+    summary: "Import now. What changed becomes a new draft, and nothing is published or deleted.", input: z.strictObject({ slug, import: importName }), scopes: ["sites:write"], person: "member" },
+  { name: "import_delete", method: "DELETE", path: "/api/v1/artifacts/{slug}/site/imports/{import}", cli: "sites imports delete",
+    summary: "Forget an import and its key. The records stay.", input: z.strictObject({ slug, import: importName }), scopes: ["sites:write"], person: "member", destructive: true },
   { name: "site_domains", method: "GET", path: "/api/v1/me/sites/domains", cli: "sites domains",
     summary: "List the domains whose host names you can bind.", input: z.strictObject({}), scopes: ["sites:bind", "sites:write"], person: "member" },
   { name: "host_bind", method: "POST", path: "/api/v1/artifacts/{slug}/hosts", cli: "sites bind",

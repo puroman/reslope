@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 82 | 0 | 0 |
-| **All** | 321 | 9 | 0 |
+| Sites on their own host names | 99 | 0 | 0 |
+| **All** | 338 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -351,6 +351,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Let a host name that served another artifact be bound to this one, once, within 24 hours | server admin | `reslope admin domains unlock-reuse` | `reslope_sites_write` |
 | Show the certificate that this server presents for a host name, before or after its DNS moves | server admin | `reslope admin domains certificate` | `reslope_sites_read` |
 | Ask the web server in front for the certificate of a bound host name now, before its first visitor | server admin | `reslope admin domains issue-certificate` | `reslope_sites_write` |
+| List the plugins of this server with what each may do and which sites use it | server admin | `reslope admin plugins list` | `reslope_sites_read` |
+| Show one plugin with its settings and its code | server admin | `reslope admin plugins show` | `reslope_sites_read` |
+| Install a plugin or a new version of it from one JavaScript file | server admin | `reslope admin plugins install` | `reslope_sites_write` |
+| Let sites use a plugin, and allow exactly what it asks for | server admin | `reslope admin plugins enable` | `reslope_sites_write` |
+| Switch a plugin off on every site at once | server admin | `reslope admin plugins disable` | `reslope_sites_write` |
+| Change settings of a plugin | server admin | `reslope admin plugins configure` | `reslope_sites_write` |
+| Remove a plugin with its settings | server admin | `reslope admin plugins remove` | `reslope_sites_write` |
 | List your sites with their host names, what each serves, and why one is offline | site owner | `reslope sites list` | `reslope_sites_read` |
 | Read the JSON Schema of reslope.site.json, the file with the rules of a site | anyone | `reslope sites schema` | `reslope_sites_read` |
 | Create a site from your files, or from a small starter | site owner | `reslope sites create` | `reslope_sites_write` |
@@ -403,6 +410,16 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List the previews of a site that can still be used | site owner | `reslope sites previews list` | `reslope_sites_read` |
 | Read one page of a preview as visitors would get it: its status, its headers and its text | site owner | `reslope sites previews page` | `reslope_sites_read` |
 | End a preview at once | site owner | `reslope sites previews revoke` | `reslope_sites_write` |
+| Send signed messages about a site to an HTTPS address | site owner | `reslope sites webhooks create` | `reslope_sites_write` |
+| List the webhooks of a site | site owner | `reslope sites webhooks list` | `reslope_sites_read` |
+| Change the address or the events of a webhook, or switch it off and on | site owner | `reslope sites webhooks update` | `reslope_sites_write` |
+| Delete a webhook and its log | site owner | `reslope sites webhooks delete` | `reslope_sites_write` |
+| Read what was sent to a webhook and how it answered | site owner | `reslope sites webhooks deliveries` | `reslope_sites_read` |
+| Send one message again | site owner | `reslope sites webhooks redeliver` | `reslope_sites_write` |
+| Read records from the JSON API of another CMS into a collection, as drafts | site owner | `reslope sites imports set` | `reslope_sites_write` |
+| List the imports of a site and how each one ended last | site owner | `reslope sites imports list` | `reslope_sites_read` |
+| Import now | site owner | `reslope sites imports run` | `reslope_sites_write` |
+| Forget an import and its key | site owner | `reslope sites imports delete` | `reslope_sites_write` |
 | List the domains whose host names you can bind | site owner | `reslope sites domains` | `reslope_sites_read` |
 | Bind a host name from a verified domain to your artifact | site owner | `reslope sites bind` | `reslope_sites_write` |
 | Make a host name the main address, or turn it into a staging address and back | site owner | `reslope sites host` | `reslope_sites_write` |

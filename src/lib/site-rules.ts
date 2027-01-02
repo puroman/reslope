@@ -4,9 +4,9 @@ import { invalid } from "@/lib/hosted-sites/errors";
 import { makeCanonical } from "@/lib/hosted-sites/hosts";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { getStorage } from "@/lib/storage";
-import { addressOf, assetsOf, checkRecord, checkTemplates, isMedia, jsonSchema, readRules, RULES_FILE, relocateStyles, serve, servesFile, spokenLocale, starter, storedLocale, typeOf, type SiteRules } from "@reslope/sites";
+import { addressOf, assetsOf, checkRecord, checkTemplates, isMedia, jsonSchema, PluginError, readPlugin, readRules, RULES_FILE, relocateStyles, runningPlugin, serve, servesFile, spokenLocale, starter, storedLocale, typeOf, type InstalledPlugin, type SiteRules } from "@reslope/sites";
 
-export { addressOf, assetsOf, checkRecord, isMedia, jsonSchema, relocateStyles, RULES_FILE, serve, servesFile, spokenLocale, starter, storedLocale, typeOf, type SiteRules };
+export { addressOf, assetsOf, checkRecord, isMedia, jsonSchema, PluginError, readPlugin, relocateStyles, RULES_FILE, runningPlugin, serve, servesFile, spokenLocale, starter, storedLocale, typeOf, type InstalledPlugin, type SiteRules };
 const app = () => config.hostedSites?.app;
 
 function checkRules(source: string | null, files: Iterable<string>): SiteRules {

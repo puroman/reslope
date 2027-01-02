@@ -31,6 +31,8 @@ interface SafeFetchOptions {
   timeoutMs?: number;
   maxBytes?: number;
   acceptStatuses?: readonly number[];
+  /** Also a host on a private network. Only for one that the operator of the server named. */
+  allowPrivate?: boolean;
 }
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -154,16 +156,40 @@ async function readBody(response: IncomingResponse, maxBytes: number, signal: Ab
   return Buffer.concat(chunks);
 }
 
+const refuse = () => new SafeFetchError("host", "The outbound URL must use the allowed public HTTPS host and port");
+
+function checkedHost(url: URL, allowPrivate = false) {
+  const host = normalizedHost(url.hostname);
+  if (url.protocol !== "https:" || url.username || url.password || url.port === "0" || isIP(host) || host.startsWith("[")
+      || (!allowPrivate && (!host.includes(".") || /\.(localhost|local|internal|home\.arpa)$/.test(host)))) throw refuse();
+  return host;
+}
+
+async function resolveHost(host: string, allowPrivate = false): Promise<LookupAddress[]> {
+  const forTest = process.env.NODE_ENV === "test" ? testTransport?.lookup : undefined;
+  let resolved: { address: string }[];
+  try {
+    resolved = await (forTest ? forTest(host) : lookup(host, { all: true }));
+  } catch {
+    throw new SafeFetchError("dns", "The outbound host could not be resolved");
+  }
+  const addresses = resolved.map(({ address }) => allowPrivate ? { address, family: isIP(address) } : publicAddress(address));
+  if (!addresses.length || !addresses.every((address) => address !== null)) throw refuse();
+  return addresses;
+}
+
+/** Tells early that an address can never be reached. Each request checks it again. */
+export async function checkDestination(target: string, allowPrivate = false): Promise<URL> {
+  const url = URL.parse(target);
+  if (!url) throw refuse();
+  await resolveHost(checkedHost(url, allowPrivate), allowPrivate);
+  return url;
+}
+
 export async function safeFetch(target: string | URL, options: SafeFetchOptions): Promise<Response> {
   const url = new URL(target);
-  const host = normalizedHost(url.hostname);
-  const port = Number(url.port || 443);
-  const refuse = () => new SafeFetchError("host", "The outbound URL must use the allowed public HTTPS host and port");
-  if (url.protocol !== "https:" || host !== normalizedHost(options.allowedHost) || url.username || url.password
-      || port === 0 || port !== (options.allowedPort ?? 443)
-      || isIP(host) || host.startsWith("[") || !host.includes(".") || /\.(localhost|local|internal|home\.arpa)$/.test(host)) {
-    throw refuse();
-  }
+  const host = checkedHost(url, options.allowPrivate);
+  if (host !== normalizedHost(options.allowedHost) || Number(url.port || 443) !== (options.allowedPort ?? 443)) throw refuse();
 
   const timeoutMs = Math.min(options.timeoutMs ?? TIMEOUT_MS, TIMEOUT_MS);
   const maxBytes = Math.min(options.maxBytes ?? MAX_BYTES, MAX_BYTES);
@@ -176,19 +202,10 @@ export async function safeFetch(target: string | URL, options: SafeFetchOptions)
     timer = setTimeout(() => reject(new SafeFetchError(phase, "Outbound request deadline exceeded")), timeoutMs);
   });
 
-  const { fetch: fetchForTest, lookup: lookupForTest } = (process.env.NODE_ENV === "test" && testTransport) || {};
-  const resolveHost = async () => {
-    try {
-      return await (lookupForTest ? lookupForTest(host) : lookup(host, { all: true }));
-    } catch {
-      throw new SafeFetchError("dns", "The outbound host could not be resolved");
-    }
-  };
+  const { fetch: fetchForTest } = (process.env.NODE_ENV === "test" && testTransport) || {};
   let response: IncomingResponse | undefined;
   try {
-    const resolved = await Promise.race([resolveHost(), deadline]);
-    const addresses = resolved.map(({ address }) => publicAddress(address));
-    if (!addresses.length || !addresses.every((address) => address !== null)) throw refuse();
+    const addresses = await Promise.race([resolveHost(host, options.allowPrivate), deadline]);
 
     const init = { method: options.method, headers: options.headers, body: options.body, signal, redirect: "error" as const };
     try {

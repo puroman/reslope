@@ -1,6 +1,7 @@
 // The published state of a site and what follows from a change to it. Each function works inside the transaction of its caller.
 import { createId, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
+import { emit } from "./events";
 import { saveGrant, toGrant } from "./grants";
 import { notify } from "./ledger";
 import { activatedSql } from "@/lib/sharing-sql";
@@ -33,6 +34,10 @@ export async function liveHosts(q: RbacQuery, siteId: string): Promise<string[]>
 export async function recordPublication(q: RbacQuery, siteId: string, kind: "version" | "record" | "sharing", change: { recordId?: string; before: string | null; after: string | null }, by: By, now: number) {
   await q(`INSERT INTO hosted_sites_publications(id,site_id,at,kind,record_id,before_id,after_id,user_id,credential_id,generation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [createId("spb"), siteId, now, kind, change.recordId ?? null, change.before, change.after, by.userId, by.credentialId, await bump(q, siteId)]);
+  const on = change.after !== null, [collection, ...rest] = (change.recordId ?? "").split("/");
+  if (kind === "sharing") await emit(q, siteId, "site.access", { audience: change.after }, now);
+  else if (kind === "version") await emit(q, siteId, on ? "site.published" : "site.unpublished", { version: change.after ?? change.before }, now);
+  else await emit(q, siteId, on ? "record.published" : "record.unpublished", { collection, record: rest.join("/"), revision: change.after ?? change.before }, now);
 }
 
 /** Lets the host names that are on follow the official version. Without this call they stop serving, so a path that forgets it can never publish. */
@@ -46,6 +51,7 @@ export async function deactivate(q: RbacQuery, siteId: string, reason: string, n
   const hosts = await q("UPDATE hosted_sites_bindings SET state='off',activated_by=NULL,activated_at=NULL,activated_with=NULL,approved_version=NULL,approved_revision=NULL WHERE site_id=$1 AND state='on' RETURNING host", [siteId]);
   await q("UPDATE hosted_sites_shares SET revoked_at=$2,revoked_reason=$3 WHERE site_id=$1 AND revoked_at IS NULL", [siteId, now, reason]);
   await bump(q, siteId);
+  for (const { host } of hosts) await emit(q, siteId, "host.disabled", { hostname: String(host) }, now);
   return hosts.map((row: Row) => String(row.host));
 }
 
@@ -53,6 +59,8 @@ export async function deactivate(q: RbacQuery, siteId: string, reason: string, n
 export async function handOver(q: RbacQuery, site: { id: string; title: string; ownerId?: string | null }, to: string, now: number) {
   await q("UPDATE hosted_sites_schedules SET state='cancelled',reason='transferred',decided_at=$2 WHERE site_id=$1 AND state='waiting'", [site.id, now]);
   await q("UPDATE hosted_sites_previews SET revoked_at=$2 WHERE site_id=$1 AND revoked_at IS NULL", [site.id, now]);
+  await q("DELETE FROM hosted_sites_webhooks WHERE site_id=$1", [site.id]);
+  await q("DELETE FROM hosted_sites_imports WHERE site_id=$1", [site.id]);
   const active = await isActivated(q, site.id), hosts = await deactivate(q, site.id, "transferred", now);
   await q("UPDATE hosted_sites_reviews SET state='cancelled',decided_at=$2 WHERE site_id=$1 AND state IN ('waiting','approved')", [site.id, now]);
   for (const row of site.ownerId ? await q("SELECT * FROM hosted_sites_grants WHERE user_id=$1 AND revoked_at IS NULL", [site.ownerId]) : []) {

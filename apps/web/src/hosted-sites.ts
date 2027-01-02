@@ -1,6 +1,6 @@
 // Serves the host names of sites and of previews. This process knows no account: it asks the API which version a host name shows, at every request, and keeps what never changes.
 import { classifyHost, hostname, type HostState, type RecordAnswer, type RecordQuery, type SiteConfig, type SiteManifest } from "@reslope/contracts/hosted-sites";
-import { digest, questionOf, readRules, serve, type Page, type SiteRules } from "@reslope/sites";
+import { digest, questionOf, readRules, runningPlugin, serve, type InstalledPlugin, type Page, type SiteRules } from "@reslope/sites";
 import type { IncomingHttpHeaders } from "node:http";
 
 const CLEAR = { "Clear-Site-Data": "\"cache\", \"cookies\", \"storage\"" };
@@ -86,6 +86,19 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     const answer = await given(await ask("records", { host, version, query: JSON.stringify(query) }, signal));
     return answer && await answer.json() as RecordAnswer;
   }
+  /** The plugins that the rules name and the server allows. A change of one moves the generation of each site that uses it. */
+  const plugins = recent<InstalledPlugin[]>(16 * MB);
+  async function pluginsOf(names: string[], key: string, source: { file(path: string): Promise<Uint8Array | null>; records(query: RecordQuery): Promise<RecordAnswer | null> }, signal: AbortSignal) {
+    if (!names.length) return [];
+    let found = plugins.get(key);
+    if (!found) {
+      const text = await (await given(await ask("plugins", { names: names.join(",") }, signal)))!.text();
+      found = JSON.parse(text) as InstalledPlugin[];
+      if (key) plugins.set(key, found, text.length * 2);
+    }
+    const access = { file: async (path: string) => { const body = await source.file(path); return body && new TextDecoder().decode(body); }, records: (query: unknown) => source.records(query as RecordQuery) };
+    return found.map(plugin => runningPlugin(plugin, access));
+  }
   async function send(live: Live, page: Page, etag: string, visitor: Visitor) {
     const headers = new Headers({ ...page.headers, ETag: etag, ...(live.clear && CLEAR) });
     const asked = visitor.headers["if-none-match"];
@@ -141,7 +154,8 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     if ("issues" in result) throw new Error("The rules of the version are not valid");
     const file = async (path: string) => { const found = await given(await read({ session, read: "file", path })); return found && new Uint8Array(await found.arrayBuffer()); };
     const records = async (query: RecordQuery) => { const found = await given(await read({ session, read: "records", query })); return found && await found.json() as RecordAnswer; };
-    const page = await serve(result.rules, { file, records, modified }, { target: url, app: config.app, host, noindex: true, preview: true }), headers = new Headers({ ...page.headers, ...PRIVATE, "Content-Security-Policy": page.headers["Content-Security-Policy"] ?? PRIVATE["Content-Security-Policy"] });
+    const own = await pluginsOf(result.rules.plugins, "", { file, records }, signal);
+    const page = await serve(result.rules, { file, records, modified }, { target: url, app: config.app, host, noindex: true, preview: true }, own), headers = new Headers({ ...page.headers, ...PRIVATE, "Content-Security-Policy": page.headers["Content-Security-Policy"] ?? PRIVATE["Content-Security-Policy"] });
     const path = page.file ?? page.media;
     if (path === undefined || path === null || head) return new Response(head ? null : page.body as BodyInit, { status: page.status, headers });
     const found = await read({ session, read: page.media ? "media" : "file", path }, visitor.headers.range);
@@ -175,10 +189,10 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
       const own = await rulesOf(state, signal);
       if (!own) return unavailable(404);
       const source = { file: (path: string) => fileOf(state, path, signal), records: (query: RecordQuery) => recordsOf(state, query, signal), modified: own.modified };
-      const page = await serve(own.rules, source, { target: url, app: config.app, host: state.canonical ?? host, mirror: !!state.canonical && state.canonical !== host, noindex: state.staging });
+      const page = await serve(own.rules, source, { target: url, app: config.app, host: state.canonical ?? host, mirror: !!state.canonical && state.canonical !== host, noindex: state.staging }, await pluginsOf(own.rules.plugins, `${state.site} ${state.version} ${state.generation}`, source, signal));
       if (page.status !== 200) return new Response(visitor.method === "HEAD" ? null : page.body as BodyInit, { status: page.status, headers: { ...page.headers, ...(state.clear && CLEAR) } });
       const etag = page.file || page.media ? await tag(page.media ?? state.version, page.file ?? "", JSON.stringify(page.headers)) : await tag(page.body!, JSON.stringify(page.headers));
-      pages.set(key, { page, etag }, (page.body?.length ?? 0) + 1000);
+      if (!page.once) pages.set(key, { page, etag }, (page.body?.length ?? 0) + 1000);
       return await send(state, page, etag, visitor);
     } catch (error) {
       if (!signal.aborted) console.error("[sites]", host, (error as Error).name, (error as Error).message.slice(0, 200));

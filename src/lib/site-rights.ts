@@ -2,8 +2,10 @@
 import { administrator } from "@/lib/admin";
 import { forbidden } from "@/lib/hosted-sites/errors";
 import { coversHost, grantOfConnection, liveGrant, type Grant } from "@/lib/hosted-sites/grants";
-import { accountSiteRole, memberRole } from "@/lib/rbac-access";
-import type { ResourceRole } from "@/lib/rbac";
+import { accountSiteRole, memberRole, tenantActive } from "@/lib/rbac-access";
+import type { Permission, ResourceRole } from "@/lib/rbac";
+import type { SiteScope } from "@reslope/contracts/site-operations";
+import { toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { databaseRoleAllows } from "@/lib/role-bindings";
 import type { Session, Site } from "@/lib/types";
@@ -39,4 +41,13 @@ export async function assertPublisher(q: RbacQuery, site: Site, credential: Cred
     if (open.length) return refuse("The token does not cover every host name that serves this artifact.", { hostnames: open });
   }
   if (!await databaseRoleAllows(await roleOf(site, credential.userId), "site.publish")) return refuse("Only the owner or an administrator of this artifact can publish it.");
+}
+
+/** Work that goes on without its person, such as a webhook: the artifact, while the account has the right and its token still holds one of the scopes. */
+export async function standing(q: RbacQuery, siteId: string, { userId, credentialId }: { userId: string; credentialId: string }, right: Permission, scopes: readonly SiteScope[], now = Date.now()): Promise<Site | null> {
+  const [row] = await q("SELECT * FROM sites WHERE id=$1 AND deleted_at IS NULL AND taken_down_at IS NULL", [siteId]), site = row && toSite(row);
+  if (!site || !await tenantActive(site.tenantId) || !await databaseRoleAllows(await roleOf(site, userId), right)) return null;
+  if (!/^(?:pt|oat|agt):/.test(credentialId)) return site;
+  const grant = await grantBehind(q, { id: credentialId, userId }, now);
+  return grant?.artifacts.includes(siteId) && scopes.some(scope => grant.scopes.includes(scope)) ? site : null;
 }

@@ -3,6 +3,7 @@ import { requestPath, typeOf } from "./files";
 import { read, relocate, styleHashes } from "./html";
 import { generate, headOfFile, numberOf, renderTemplate, type Place, type Source } from "./pages";
 import { hashedName, policyOf, SVG_POLICY } from "./policy";
+import type { RunningPlugin } from "./plugins";
 import { indexed, resolve } from "./resolve";
 import type { SiteRules } from "./rules";
 import { readPage, withHead } from "./seo";
@@ -31,7 +32,11 @@ export interface Page {
   file: string | null;
   /** The address below /_media/ of an object that the caller sends. */
   media?: string;
+  /** A plugin answered a question of this visitor, or it failed. The next visitor gets a fresh answer. */
+  once?: boolean;
 }
+/** A hook of a plugin. Sites makes its own feeds, lists and heads behind the same one, before any plugin is asked. */
+export type SiteHooks = Pick<RunningPlugin, "name" | "routes" | "renders" | "route" | "render">;
 
 const REVALIDATE = "public, max-age=0, no-cache", HTML = "text/html; charset=utf-8", MOST_HTML = 5 * 1024 * 1024;
 const age = (seconds: number) => seconds ? `public, max-age=${seconds}` : REVALIDATE;
@@ -43,7 +48,7 @@ export function questionOf(target: string): string {
   return [number ?? "none", size && /^\d{1,3}$/.test(size) ? size : "", locale ? locale.slice(0, 20) : ""].join(" ");
 }
 
-export async function serve(rules: SiteRules, source: Source, visit: Visit): Promise<Page> {
+export async function serve(rules: SiteRules, source: Source, visit: Visit, plugins: SiteHooks[] = []): Promise<Page> {
   const path = requestPath(visit.target), answer = path === null ? { kind: "missing" as const } : resolve(rules, path), query = new URLSearchParams(visit.target.split("#", 1)[0].split("?", 2)[1] ?? "");
   const closed = visit.noindex || !!visit.preview, place: Place = { rules, source, origin: `https://${visit.host}`, noindex: closed };
   const headers = (type: string, cache: string, noindex = false): Record<string, string> => ({
@@ -54,8 +59,15 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit): Pro
     ...(rules.headers["Permissions-Policy"] && { "Permissions-Policy": rules.headers["Permissions-Policy"] }),
     ...(closed ? { "X-Robots-Tag": "noindex, nofollow" } : noindex || (path !== null && !indexed(rules, path)) ? { "X-Robots-Tag": "noindex" } : {}),
   });
+  const about = { name: rules.site.name ?? null, host: visit.host, language: rules.site.locales?.default ?? rules.site.language ?? null, preview: !!visit.preview };
+  // Plugins change the text of a page and nothing else. The headers, with the hashes of its styles, are made from what they return.
   const html = async (text: string, cache: string, status = 200, noindex = false): Promise<Page> => {
-    const placed = visit.base ? relocate(text, visit.base) : text, result = { status, headers: headers(HTML, cache, noindex), body: encode(placed), file: null };
+    let once = false;
+    for (const plugin of plugins) {
+      if (!plugin.renders || text.length > MOST_HTML) continue;
+      try { text = await plugin.render({ path: path ?? "/", html: text, site: about }); } catch (error) { once = true; console.error("[sites] plugin", plugin.name, (error as Error).message); }
+    }
+    const placed = visit.base ? relocate(text, visit.base) : text, result: Page = { status, headers: headers(HTML, once ? REVALIDATE : cache, noindex), body: encode(placed), file: null, ...(once && { once }) };
     if (rules.inlineStyles === "hashes") result.headers["Content-Security-Policy"] = policy(rules, visit.app, await styleHashes(read(placed)));
     return result;
   };
@@ -76,7 +88,13 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit): Pro
       return redirect(answer.to + (query < 0 || answer.to.includes("?") ? "" : visit.target.slice(query).split("#")[0]), answer.status);
     }
     case "gone": return absent(410);
-    case "missing": return absent(404);
+    case "missing": {
+      // Only an address that the site leaves empty goes to a plugin.
+      const plugin = path === null ? undefined : plugins.find(({ routes }) => routes.includes(path)), made = await plugin?.route({ path: path!, query: Object.fromEntries([...query].slice(0, 50)), site: about });
+      if (!made) return absent(404);
+      const page = made.type === "text/html" ? await html(made.body, REVALIDATE) : { status: 200, headers: headers(`${made.type}; charset=utf-8`, REVALIDATE), body: encode(made.body), file: null } as Page;
+      return query.size ? { ...page, once: true } : page;
+    }
     case "media": {
       // It stops with the last publication that shows it, so a browser always asks again.
       const type = typeOf(answer.path), result: Page = { status: 200, headers: headers(type, REVALIDATE), body: null, file: null, media: answer.path };

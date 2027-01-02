@@ -151,7 +151,7 @@ export const domainHandlers = {
   }),
   domain_remove: handle("domain_remove", {
     async run(context, { domain: name }) {
-      const { q, record } = context, domain = await existing(q, name, true), hosts = await removeDomain(q, domain);
+      const { q, now, record } = context, domain = await existing(q, name, true), hosts = await removeDomain(q, domain, now);
       await record({ target: domain.pattern, before: { ...domainView(domain), hosts }, after: null });
       await tellAdministrators(context, domain, `The domain ${domain.pattern} was removed${hosts.length ? `, and with it ${hosts.join(", ")}` : ""}.`);
       return { removed: domain.pattern, hosts };

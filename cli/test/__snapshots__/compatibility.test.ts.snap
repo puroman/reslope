@@ -615,6 +615,7 @@ Commands:
   grants                  The agent tokens of every account
   sites-policy            More about sites-policy
   domains                 The domains of this server for sites
+  plugins                 The plugins of this server for sites
   help [command]          display help for command",
   "reslope admin apply": "Usage: reslope admin apply [options] <file>
 
@@ -1279,6 +1280,94 @@ prune-audit: The setting auditRetentionDays decides. Older entries are removed f
 sweep-uploads: Uploads that began more than 6 hours ago and were never published lose their files for good. No setting decides this.
 backfill-text: The search reads the text of artifacts that it does not know yet. Nothing is removed.
 reconcile: Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs. Pictures of comments that nobody can see any more go too, also those uploaded for a comment that was not sent within 7 days. The preview does not count them. No setting decides this.",
+  "reslope admin plugins": "Usage: reslope admin plugins [options] [command]
+
+The plugins of this server for sites
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  list                          List the plugins of this server with what each
+                                may do and which sites use it.
+  show <plugin>                 Show one plugin with its settings and its code.
+  install <file>                Install a plugin or a new version of it from one
+                                JavaScript file. It does nothing until it is
+                                enabled. A new version that asks for more is
+                                switched off again.
+  enable [options] <plugin>     Let sites use a plugin, and allow exactly what
+                                it asks for.
+  disable <plugin>              Switch a plugin off on every site at once. Its
+                                settings stay.
+  configure [options] <plugin>  Change settings of a plugin. Null puts one back
+                                to its default.
+  remove <plugin>               Remove a plugin with its settings.
+  help [command]                display help for command",
+  "reslope admin plugins configure": "Usage: reslope admin plugins configure [options] <plugin>
+
+Change settings of a plugin. Null puts one back to its default.
+
+Arguments:
+  plugin              The name of the plugin.
+
+Options:
+  --settings <value>  The settings as JSON, such as {"color": "red"}.
+  -h, --help          display help for command",
+  "reslope admin plugins disable": "Usage: reslope admin plugins disable [options] <plugin>
+
+Switch a plugin off on every site at once. Its settings stay.
+
+Arguments:
+  plugin      The name of the plugin.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins enable": "Usage: reslope admin plugins enable [options] <plugin>
+
+Let sites use a plugin, and allow exactly what it asks for.
+
+Arguments:
+  plugin           The name of the plugin.
+
+Options:
+  --allow <value>  Everything that its manifest asks for: files, records, and
+                   network:<host> for each host name.
+  -h, --help       display help for command",
+  "reslope admin plugins install": "Usage: reslope admin plugins install [options] <file>
+
+Install a plugin or a new version of it from one JavaScript file. It does
+nothing until it is enabled. A new version that asks for more is switched off
+again.
+
+Arguments:
+  file        the file to send; - reads standard input
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins list": "Usage: reslope admin plugins list [options]
+
+List the plugins of this server with what each may do and which sites use it.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins remove": "Usage: reslope admin plugins remove [options] <plugin>
+
+Remove a plugin with its settings.
+
+Arguments:
+  plugin      The name of the plugin.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins show": "Usage: reslope admin plugins show [options] <plugin>
+
+Show one plugin with its settings and its code.
+
+Arguments:
+  plugin      The name of the plugin.
+
+Options:
+  -h, --help  display help for command",
   "reslope admin preview-key": "Usage: reslope admin preview-key [options] [command]
 
 See the age of the key behind the addresses of previews, and replace it
@@ -3124,6 +3213,9 @@ Commands:
   reviews                             More about reviews
   comments                            More about comments
   previews                            More about previews
+  webhooks                            Signed messages about a site to your own
+                                      address
+  imports                             Records from the JSON API of another CMS
   domains                             List the domains whose host names you can
                                       bind.
   bind [options] <slug>               Bind a host name from a verified domain to
@@ -3398,6 +3490,79 @@ Options:
   --staging       staging
   --no-staging    the opposite
   -h, --help      display help for command",
+  "reslope sites imports": "Usage: reslope sites imports [options] [command]
+
+Records from the JSON API of another CMS
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  set [options] <slug> <import> [file]  Read records from the JSON API of
+                                        another CMS into a collection, as
+                                        drafts. This saves where they come from.
+  list <slug>                           List the imports of a site and how each
+                                        one ended last.
+  run <slug> <import>                   Import now. What changed becomes a new
+                                        draft, and nothing is published or
+                                        deleted.
+  delete <slug> <import>                Forget an import and its key. The
+                                        records stay.
+  help [command]                        display help for command",
+  "reslope sites imports delete": "Usage: reslope sites imports delete [options] <slug> <import>
+
+Forget an import and its key. The records stay.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  import      Your name for the import, such as blog.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites imports list": "Usage: reslope sites imports list [options] <slug>
+
+List the imports of a site and how each one ended last.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites imports run": "Usage: reslope sites imports run [options] <slug> <import>
+
+Import now. What changed becomes a new draft, and nothing is published or
+deleted.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  import      Your name for the import, such as blog.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites imports set": "Usage: reslope sites imports set [options] <slug> <import> [file]
+
+Read records from the JSON API of another CMS into a collection, as drafts. This
+saves where they come from.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+  import                Your name for the import, such as blog.
+  file                  the file to send; - reads standard input
+
+Options:
+  --url <value>         The address that answers with JSON. It is only read.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --items <value>       Where the list stands in the answer, such as data.posts.
+                        Without it the answer itself is the list.
+  --id-field <value>    Where each item has its ID.
+  --fields <value>      The fields of the record and where each item has them,
+                        such as {"title": "attributes.title"}.
+  --locale <value>      A language of the site. The default is its main one.
+  --header <value>      The header that carries the key.
+  --prefix <value>      What stands before the key.
+  --every <value>       How often to import by itself, such as 15m, 6h or 1d.
+                        Without it only import_run does.
+  -h, --help            display help for command",
   "reslope sites list": "Usage: reslope sites list [options]
 
 List your sites with their host names, what each serves, and why one is offline.
@@ -4070,6 +4235,105 @@ Options:
   --version-id <value>  The default is the latest version.
   --delete <value>      delete
   -h, --help            display help for command",
+  "reslope sites webhooks": "Usage: reslope sites webhooks [options] [command]
+
+Signed messages about a site to your own address
+
+Options:
+  -h, --help                             display help for command
+
+Commands:
+  create [options] <slug>                Send signed messages about a site to an HTTPS address. The secret for the signature is shown once.
+  list <slug>                            List the webhooks of a site.
+  update [options] <slug> <webhook>      Change the address or the events of a webhook, or switch it off and on.
+  delete <slug> <webhook>                Delete a webhook and its log.
+  deliveries [options] <slug> <webhook>  Read what was sent to a webhook and how it answered.
+  redeliver <slug> <webhook> <delivery>  Send one message again.
+  help [command]                         display help for command",
+  "reslope sites webhooks create": "Usage: reslope sites webhooks create [options] <slug>
+
+Send signed messages about a site to an HTTPS address. The secret for the
+signature is shown once.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --url <value>     The address, such as https://example.com/hooks/reslope.
+  --events <value>  What to send. The default is everything. (site.published,
+                    site.unpublished, site.rolled_back, site.access,
+                    record.published, record.unpublished, record.rolled_back,
+                    record.scheduled, record.unscheduled, host.bound,
+                    host.updated, host.enabled, host.disabled, host.unbound,
+                    host.suspended, host.restored, review.requested,
+                    review.withdrawn, review.decided, comment.created,
+                    comment.resolved, import.finished)
+  --out <file>      write the secret to this new file, readable only by you,
+                    instead of showing it
+  -h, --help        display help for command",
+  "reslope sites webhooks delete": "Usage: reslope sites webhooks delete [options] <slug> <webhook>
+
+Delete a webhook and its log.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  webhook     The ID of the webhook.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites webhooks deliveries": "Usage: reslope sites webhooks deliveries [options] <slug> <webhook>
+
+Read what was sent to a webhook and how it answered.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  webhook           The ID of the webhook.
+
+Options:
+  --state <value>   state (waiting, sent, failed)
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites webhooks list": "Usage: reslope sites webhooks list [options] <slug>
+
+List the webhooks of a site.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites webhooks redeliver": "Usage: reslope sites webhooks redeliver [options] <slug> <webhook> <delivery>
+
+Send one message again.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  webhook     The ID of the webhook.
+  delivery    The ID of the delivery.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites webhooks update": "Usage: reslope sites webhooks update [options] <slug> <webhook>
+
+Change the address or the events of a webhook, or switch it off and on.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  webhook           The ID of the webhook.
+
+Options:
+  --url <value>     url
+  --events <value>  events (site.published, site.unpublished, site.rolled_back,
+                    site.access, record.published, record.unpublished,
+                    record.rolled_back, record.scheduled, record.unscheduled,
+                    host.bound, host.updated, host.enabled, host.disabled,
+                    host.unbound, host.suspended, host.restored,
+                    review.requested, review.withdrawn, review.decided,
+                    comment.created, comment.resolved, import.finished)
+  --enabled         enabled
+  --no-enabled      the opposite
+  -h, --help        display help for command",
   "reslope skill": "Usage: reslope skill [options]
 
 Print the platform's publishing guide for agents (/for-agents.md)

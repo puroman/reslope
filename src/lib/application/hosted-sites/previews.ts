@@ -13,6 +13,7 @@ import { createId, toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { tenantActive } from "@/lib/rbac-access";
 import { versionExists } from "@/lib/site-content";
+import { pagePlugins } from "@/lib/site-plugins";
 import { readFile, readObject, readRecords } from "@/lib/site-reading";
 import { GRANT_SESSION, roleOf } from "@/lib/site-rights";
 import { serve, typeOf, versionManifest, versionRules } from "@/lib/site-rules";
@@ -68,7 +69,8 @@ export const draftPreviews = {
 /** One page as the site would answer it. `base` is where it stands in the sandbox of the app. */
 export async function draftPage(drafts: DraftContents, target: string, base?: string) {
   const rules = await versionRules(drafts.site, drafts.version), { app } = config.hostedSites!;
-  return serve(rules, { file: async path => (await drafts.file(path))?.bytes ?? null, records: drafts.records, modified: (await drafts.manifest()).createdAt }, { target, app, host: rules.site.canonicalHost ?? app, noindex: true, preview: true, base });
+  const source = { file: async (path: string) => (await drafts.file(path))?.bytes ?? null, records: drafts.records, modified: (await drafts.manifest()).createdAt };
+  return serve(rules, source, { target, app, host: rules.site.canonicalHost ?? app, noindex: true, preview: true, base }, await pagePlugins(rules.plugins, source));
 }
 
 const view = ({ id, host, version, choice, createdAt, linkUntil, expiresAt, opened, credentialId }: Preview) =>

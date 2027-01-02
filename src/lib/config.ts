@@ -103,6 +103,8 @@ export const config = {
   get siteTlsAddress() { return text("SITES_TLS_ADDRESS") || "caddy:443"; },
   get cloud() { return lower("CLOUD") === "on"; },
   get hostedSites() { return siteConfig(process.env); },
+  /** Host names on a private network that webhooks, imports and plugins may reach. Reslope Cloud has none. */
+  get privateDestinations(): ReadonlySet<string> { return new Set(this.cloud ? [] : text("PRIVATE_DESTINATIONS").toLowerCase().split(",").map(host => host.trim()).filter(Boolean)); },
   get localMode() { return local; },
   get createPolicy() { return defaults.createPolicy; },
   get anonymousSites() { return defaults.anonymousSites; },

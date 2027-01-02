@@ -196,8 +196,18 @@ CREATE INDEX hosted_sites_previews_by_site ON hosted_sites_previews(site_id);
 CREATE TABLE hosted_sites_webhooks (
   id TEXT PRIMARY KEY, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, url TEXT NOT NULL, events TEXT NOT NULL, secret TEXT NOT NULL, user_id TEXT NOT NULL,
   credential_id TEXT NOT NULL, created_at BIGINT NOT NULL, disabled_at BIGINT, disabled_reason TEXT);
+CREATE INDEX hosted_sites_webhooks_by_site ON hosted_sites_webhooks(site_id);
+CREATE TABLE hosted_sites_plugins (
+  name TEXT PRIMARY KEY, manifest TEXT NOT NULL, code TEXT NOT NULL, hash TEXT NOT NULL, settings TEXT NOT NULL DEFAULT '{}', granted TEXT NOT NULL DEFAULT '{}', enabled INTEGER NOT NULL DEFAULT 0,
+  installed_by TEXT, credential_id TEXT, installed_at BIGINT NOT NULL, updated_at BIGINT NOT NULL);
+CREATE TABLE hosted_sites_plugin_uses (
+  site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, plugin TEXT NOT NULL, PRIMARY KEY(site_id,plugin));
+CREATE TABLE hosted_sites_imports (
+  id TEXT PRIMARY KEY, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, name TEXT NOT NULL, collection TEXT NOT NULL, source TEXT NOT NULL, secret TEXT, every BIGINT, next_at BIGINT,
+  user_id TEXT NOT NULL, credential_id TEXT NOT NULL, created_at BIGINT NOT NULL, stopped_reason TEXT, failures INTEGER NOT NULL DEFAULT 0, last_at BIGINT, last_result TEXT, UNIQUE(site_id,name));
+CREATE INDEX hosted_sites_imports_due ON hosted_sites_imports(next_at) WHERE next_at IS NOT NULL;
 CREATE TABLE hosted_sites_deliveries (
-  id TEXT PRIMARY KEY, webhook_id TEXT NOT NULL REFERENCES hosted_sites_webhooks(id) ON DELETE CASCADE, event TEXT NOT NULL, payload TEXT NOT NULL,
+  id TEXT PRIMARY KEY, webhook_id TEXT REFERENCES hosted_sites_webhooks(id) ON DELETE CASCADE, plugin TEXT REFERENCES hosted_sites_plugins(name) ON DELETE CASCADE, event TEXT NOT NULL, payload TEXT NOT NULL,
   state TEXT NOT NULL CHECK(state IN ('waiting','sent','failed')), attempts INTEGER NOT NULL DEFAULT 0, next_at BIGINT NOT NULL, status INTEGER, error TEXT, created_at BIGINT NOT NULL, finished_at BIGINT);
 CREATE INDEX hosted_sites_deliveries_due ON hosted_sites_deliveries(next_at) WHERE state='waiting';
 CREATE INDEX hosted_sites_deliveries_by_webhook ON hosted_sites_deliveries(webhook_id,created_at);

@@ -923,6 +923,208 @@
   ]
  },
  {
+  "name": "plugin_list",
+  "summary": "List the plugins of this server with what each may do and which sites use it.",
+  "method": "GET",
+  "path": "/api/v1/admin/sites-plugins",
+  "cli": "admin plugins list",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "plugin_get",
+  "summary": "Show one plugin with its settings and its code.",
+  "method": "GET",
+  "path": "/api/v1/admin/sites-plugins/{plugin}",
+  "cli": "admin plugins show",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
+  "name": "plugin_install",
+  "summary": "Install a plugin or a new version of it from one JavaScript file. It does nothing until it is enabled. A new version that asks for more is switched off again.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites-plugins",
+  "cli": "admin plugins install",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "file": "code",
+  "address": [],
+  "properties": {
+   "code": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 262144,
+    "description": "The code of the plugin. It exports its manifest as plugin."
+   }
+  },
+  "required": [
+   "code"
+  ]
+ },
+ {
+  "name": "plugin_enable",
+  "summary": "Let sites use a plugin, and allow exactly what it asks for.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites-plugins/{plugin}/enable",
+  "cli": "admin plugins enable",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   },
+   "allow": {
+    "default": [],
+    "description": "Everything that its manifest asks for: files, records, and network:<host> for each host name.",
+    "maxItems": 30,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    }
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
+  "name": "plugin_disable",
+  "summary": "Switch a plugin off on every site at once. Its settings stay.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites-plugins/{plugin}/disable",
+  "cli": "admin plugins disable",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
+  "name": "plugin_configure",
+  "summary": "Change settings of a plugin. Null puts one back to its default.",
+  "method": "PATCH",
+  "path": "/api/v1/admin/sites-plugins/{plugin}",
+  "cli": "admin plugins configure",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   },
+   "settings": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string",
+       "maxLength": 8000
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "description": "The settings as JSON, such as {\"color\": \"red\"}."
+   }
+  },
+  "required": [
+   "plugin",
+   "settings"
+  ]
+ },
+ {
+  "name": "plugin_remove",
+  "summary": "Remove a plugin with its settings.",
+  "method": "DELETE",
+  "path": "/api/v1/admin/sites-plugins/{plugin}",
+  "cli": "admin plugins remove",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
   "name": "site_list",
   "summary": "List your sites with their host names, what each serves, and why one is offline.",
   "method": "GET",
@@ -3603,6 +3805,513 @@
   "required": [
    "slug",
    "preview"
+  ]
+ },
+ {
+  "name": "webhook_create",
+  "summary": "Send signed messages about a site to an HTTPS address. The secret for the signature is shown once.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks",
+  "cli": "sites webhooks create",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "secret": "secret",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "url": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https:\\/\\/",
+    "description": "The address, such as https://example.com/hooks/reslope."
+   },
+   "events": {
+    "default": [
+     "site.published",
+     "site.unpublished",
+     "site.rolled_back",
+     "site.access",
+     "record.published",
+     "record.unpublished",
+     "record.rolled_back",
+     "record.scheduled",
+     "record.unscheduled",
+     "host.bound",
+     "host.updated",
+     "host.enabled",
+     "host.disabled",
+     "host.unbound",
+     "host.suspended",
+     "host.restored",
+     "review.requested",
+     "review.withdrawn",
+     "review.decided",
+     "comment.created",
+     "comment.resolved",
+     "import.finished"
+    ],
+    "description": "What to send. The default is everything.",
+    "minItems": 1,
+    "maxItems": 22,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "site.published",
+      "site.unpublished",
+      "site.rolled_back",
+      "site.access",
+      "record.published",
+      "record.unpublished",
+      "record.rolled_back",
+      "record.scheduled",
+      "record.unscheduled",
+      "host.bound",
+      "host.updated",
+      "host.enabled",
+      "host.disabled",
+      "host.unbound",
+      "host.suspended",
+      "host.restored",
+      "review.requested",
+      "review.withdrawn",
+      "review.decided",
+      "comment.created",
+      "comment.resolved",
+      "import.finished"
+     ]
+    }
+   }
+  },
+  "required": [
+   "slug",
+   "url"
+  ]
+ },
+ {
+  "name": "webhook_list",
+  "summary": "List the webhooks of a site.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks",
+  "cli": "sites webhooks list",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "webhook_update",
+  "summary": "Change the address or the events of a webhook, or switch it off and on.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}",
+  "cli": "sites webhooks update",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "webhook"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   },
+   "url": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https:\\/\\/"
+   },
+   "events": {
+    "minItems": 1,
+    "maxItems": 22,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "site.published",
+      "site.unpublished",
+      "site.rolled_back",
+      "site.access",
+      "record.published",
+      "record.unpublished",
+      "record.rolled_back",
+      "record.scheduled",
+      "record.unscheduled",
+      "host.bound",
+      "host.updated",
+      "host.enabled",
+      "host.disabled",
+      "host.unbound",
+      "host.suspended",
+      "host.restored",
+      "review.requested",
+      "review.withdrawn",
+      "review.decided",
+      "comment.created",
+      "comment.resolved",
+      "import.finished"
+     ]
+    }
+   },
+   "enabled": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "webhook"
+  ]
+ },
+ {
+  "name": "webhook_delete",
+  "summary": "Delete a webhook and its log.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}",
+  "cli": "sites webhooks delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "webhook"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   }
+  },
+  "required": [
+   "slug",
+   "webhook"
+  ]
+ },
+ {
+  "name": "webhook_deliveries",
+  "summary": "Read what was sent to a webhook and how it answered.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries",
+  "cli": "sites webhooks deliveries",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "webhook"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "waiting",
+     "sent",
+     "failed"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "webhook"
+  ]
+ },
+ {
+  "name": "webhook_redeliver",
+  "summary": "Send one message again.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries/{delivery}",
+  "cli": "sites webhooks redeliver",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "webhook",
+   "delivery"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   },
+   "delivery": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the delivery."
+   }
+  },
+  "required": [
+   "slug",
+   "webhook",
+   "delivery"
+  ]
+ },
+ {
+  "name": "import_set",
+  "summary": "Read records from the JSON API of another CMS into a collection, as drafts. This saves where they come from.",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{slug}/site/imports/{import}",
+  "cli": "sites imports set",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "key",
+  "address": [
+   "slug",
+   "import"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "import": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+    "description": "Your name for the import, such as blog."
+   },
+   "url": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https:\\/\\/",
+    "description": "The address that answers with JSON. It is only read."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "items": {
+    "description": "Where the list stands in the answer, such as data.posts. Without it the answer itself is the list.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "idField": {
+    "default": "id",
+    "description": "Where each item has its ID.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "fields": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
+    },
+    "additionalProperties": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "description": "The fields of the record and where each item has them, such as {\"title\": \"attributes.title\"}."
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   },
+   "header": {
+    "default": "Authorization",
+    "description": "The header that carries the key.",
+    "type": "string",
+    "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$"
+   },
+   "prefix": {
+    "default": "Bearer ",
+    "description": "What stands before the key.",
+    "type": "string",
+    "pattern": "^[ -~]{0,50}$"
+   },
+   "key": {
+    "description": "The key of the other CMS, if it needs one. It is never shown again. Without it the earlier key stays while the host name does.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 8000
+   },
+   "every": {
+    "type": "string",
+    "pattern": "^[1-9][0-9]{0,3}(m|h|d)$",
+    "description": "How often to import by itself, such as 15m, 6h or 1d. Without it only import_run does."
+   }
+  },
+  "required": [
+   "slug",
+   "import",
+   "url",
+   "collection",
+   "fields"
+  ]
+ },
+ {
+  "name": "import_list",
+  "summary": "List the imports of a site and how each one ended last.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/imports",
+  "cli": "sites imports list",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "import_run",
+  "summary": "Import now. What changed becomes a new draft, and nothing is published or deleted.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/imports/{import}/run",
+  "cli": "sites imports run",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "import"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "import": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+    "description": "Your name for the import, such as blog."
+   }
+  },
+  "required": [
+   "slug",
+   "import"
+  ]
+ },
+ {
+  "name": "import_delete",
+  "summary": "Forget an import and its key. The records stay.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/imports/{import}",
+  "cli": "sites imports delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "import"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "import": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+    "description": "Your name for the import, such as blog."
+   }
+  },
+  "required": [
+   "slug",
+   "import"
   ]
  },
  {

@@ -676,6 +676,16 @@
         "maxLength": 500,
         "description": "An address on the site, such as /blog/:slug. `:name` stands for one part, and `*` at the end for everything below."
       }
+    },
+    "plugins": {
+      "default": [],
+      "description": "Plugins of this server that the site uses, in this order.",
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{1,39}$"
+      }
     }
   },
   "required": [
@@ -798,6 +808,33 @@
           "required": [
             "type",
             "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "custom"
+            },
+            "use": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,39}\\/[a-z][a-zA-Z0-9]{0,39}$",
+              "description": "A kind of field from a plugin, such as colors/hex."
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type",
+            "use"
           ],
           "additionalProperties": false
         },

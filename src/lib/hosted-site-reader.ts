@@ -7,6 +7,7 @@ import { hostStateSql, whyOffline } from "./hosted-sites/hosts";
 import type { Row } from "./metadata-model";
 import type { Value } from "./rbac-store";
 import { runDue } from "./site-records";
+import { publicPlugins } from "./site-plugins";
 import { readFile, readObject, readRecords, type SiteFile } from "./site-reading";
 import { versionManifest } from "./site-rules";
 
@@ -59,6 +60,10 @@ export const hostedSiteReader = {
   async records(host: string, version: string, query: RecordQuery): Promise<RecordAnswer | null> {
     const state = await this.state(host);
     return state.kind === "site" && state.version === version ? readRecords(state.site, version, query) : null;
+  },
+  async plugins(names: string[]) {
+    const all = new Map((await publicPlugins()).map(plugin => [plugin.manifest.name, plugin]));
+    return names.flatMap(name => all.get(name) ?? []);
   },
   /** One file of the version that the host name serves now, or a part of it. A part that does not exist has no bytes. */
   async file(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null> {

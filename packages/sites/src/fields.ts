@@ -17,9 +17,11 @@ export const safeLink = (value: string) => {
 /** A picture: a file of the version by its address, or an object of the media store by its ID. */
 export const isMedia = (value: string) => /^med_[A-Za-z0-9_-]+$/.test(value);
 
+/** A value whose plugin still has to look at it. */
+export interface Custom { field: string; use: string; value: unknown }
 /** Returns the record as it is saved. Null means that a field has no value. */
-export function checkRecord(collection: Collection, input: Data): { data: Data; issues: Issue[] } {
-  const issues: Issue[] = [];
+export function checkRecord(collection: Collection, input: Data): { data: Data; issues: Issue[]; custom: Custom[] } {
+  const issues: Issue[] = [], custom: Custom[] = [];
   const object = (fields: Record<string, Field>, value: Data, at: string): Data => {
     const result: Data = {};
     for (const name of Object.keys(value)) if (!own(fields, name)) issues.push({ field: at + name, message: "is not a field of this collection." });
@@ -47,11 +49,12 @@ export function checkRecord(collection: Collection, input: Data): { data: Data; 
       case "number": return typeof value !== "number" || !Number.isFinite(value) ? say("must be a number.") : value < (field.min ?? -Infinity) || value > (field.max ?? Infinity) ? say(`must be between ${field.min ?? "any"} and ${field.max ?? "any"}.`) : value;
       case "enum": return !field.options.includes(value as string) ? say(`must be one of ${field.options.join(", ")}.`) : value;
       case "strings": return !Array.isArray(value) || value.length > 200 || value.some(word => typeof word !== "string" || !word.trim() || word.length > 200) ? say("must be a list of up to 200 short texts.") : [...new Set(value)];
+      case "custom": custom.push({ field: at, use: field.use, value }); return value;
       case "object": return !isObject(value) ? say("must be an object.") : object(field.fields, value, at + ".");
       case "list": return !Array.isArray(value) || value.length > (field.maxItems ?? 100) ? say(`must be a list of up to ${field.maxItems ?? 100}.`) : value.map((item, index) => one(field.of, item, `${at}.${index}`));
     }
   };
-  return { data: object(collection.fields, input, ""), issues };
+  return { data: object(collection.fields, input, ""), issues, custom };
 }
 const isObject = (value: unknown): value is Data => !!value && typeof value === "object" && !Array.isArray(value);
 /** Date.parse takes 31 February for 3 March. */

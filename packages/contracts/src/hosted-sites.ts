@@ -115,19 +115,3 @@ export interface RecordQuery {
 export interface PublicMedia { id: string; url: string; type: string; width: number | null; height: number | null; alt: string; variants: { url: string; width: number; height: number }[] }
 /** `moved` is the slug that an old one redirects to. */
 export interface RecordAnswer { items: PublicRecord[]; total: number; moved?: string; media?: Record<string, PublicMedia> }
-
-/** The host and version have already been authorized. No request credentials cross this boundary. */
-export interface ApprovedPage {
-  readonly version: string;
-  readonly generation: string;
-  readonly path: string;
-  readonly contentType: string;
-  readonly body: Uint8Array;
-  readonly noindex: boolean;
-}
-
-export interface SitePluginV1 {
-  apiVersion: 1;
-  capabilities: readonly ["render"];
-  render(page: ApprovedPage): Promise<Pick<ApprovedPage, "body" | "contentType">>;
-}

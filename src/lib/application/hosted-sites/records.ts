@@ -13,8 +13,10 @@ import type { Site } from "@/lib/types";
 import { lockSuffix, openArtifact, requireHosts, requireScope } from "./artifact";
 import { handle, type Context } from "./context";
 
-type Owned = Site & { ownerId: string };
-export const byOf = ({ caller }: Context) => ({ userId: caller!.userId!, credentialId: caller!.credentialId });
+export type Owned = Site & { ownerId: string };
+/** What writing a draft needs. An import has it without a request. */
+type Writer = Pick<Context, "q" | "now"> & { caller: { userId: string | null; credentialId: string } | null };
+export const byOf = ({ caller }: Pick<Writer, "caller">) => ({ userId: caller!.userId!, credentialId: caller!.credentialId });
 const lock = () => lockSuffix(true);
 
 export async function rulesOf(site: Site, version?: string) {
@@ -37,7 +39,7 @@ async function show({ q }: Pick<Context, "q">, site: Site, item: Item) {
 }
 export const keyOf = (site: Site, { collection, record }: { collection: string; record: string }) => ({ siteId: site.id, collection, id: record });
 
-async function related(context: Context, site: Site, collection: string, id: string, locale: string, translationOf: string | null) {
+async function related(context: Writer, site: Site, collection: string, id: string, locale: string, translationOf: string | null) {
   if (!translationOf) return null;
   const original = await findRecord(context.q, { siteId: site.id, collection, id: translationOf });
   if (!original || original.id === id) throw invalid("unknown_record", "translationOf must name another record of the same collection.");
@@ -47,8 +49,8 @@ async function related(context: Context, site: Site, collection: string, id: str
   return group;
 }
 /** One draft, for the operation that writes one and for the import of many. */
-export async function write(context: Context, site: Owned, { version, rules }: { version: string; rules: SiteRules }, item: Item | null, input: { collection: string; id: string; data: Data; locale?: string; translationOf?: string | null; note?: string }) {
-  const { q, now } = context, { data, slug } = checkData(rules, input.collection, input.data), by = byOf(context);
+export async function write(context: Writer, site: Owned, { version, rules }: { version: string; rules: SiteRules }, item: Item | null, input: { collection: string; id: string; data: Data; locale?: string; translationOf?: string | null; note?: string }) {
+  const { q, now } = context, { data, slug } = await checkData(rules, input.collection, input.data), by = byOf(context);
   const locale = item && input.locale === undefined ? item.locale : localeFor(rules, input.locale);
   const translationOf = input.translationOf === undefined ? item?.translationOf ?? null : await related(context, site, input.collection, input.id, locale, input.translationOf);
   const revision = await saveDraft(q, { siteId: site.id, collection: input.collection, id: input.id }, item, { data, slug, locale, translationOf, schemaVersion: version, note: input.note }, by, now, keepDrafts());
@@ -100,7 +102,7 @@ const unchanged = (item: Item, expected: string | undefined) => {
 /** The answer after a change, with the record as it is now. */
 const answer = async (context: Context, site: Owned, { collection, id }: { collection: string; id: string }, more: object = {}) => ({ record: await show(context, site, await recordOf(context.q, { siteId: site.id, collection, id })), ...more });
 
-async function adoptFor(context: Context, site: Owned, { version, rules }: { version: string; rules: SiteRules }, collection: string) {
+export async function adoptFor(context: Writer, site: Owned, { version, rules }: { version: string; rules: SiteRules }, collection: string) {
   await adopt(context.q, site, version, rules, [collection], byOf(context), context.now);
 }
 /** Puts the published records back to what they were after one change of the history. */

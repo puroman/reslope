@@ -4,6 +4,7 @@ import { getDataStore } from "@/lib/data/store";
 import { conflict, invalid, missing, SiteError } from "@/lib/hosted-sites/errors";
 import { notify, writeAudit } from "@/lib/hosted-sites/ledger";
 import { mediaByIds, setUses, showVersion } from "@/lib/hosted-sites/media";
+import { listPlugins, setPluginUses } from "@/lib/hosted-sites/plugins";
 import { liveHosts, type By } from "@/lib/hosted-sites/publishing";
 import { countRecords, published, publishRevision, recordOf, revisionOf, saveDraft, toPlan, type Data, type Item, type Revision } from "@/lib/hosted-sites/records";
 import { assertApproved } from "@/lib/hosted-sites/reviews";
@@ -12,6 +13,7 @@ import { rbacQuery, rbacTransaction } from "@/lib/db";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { assetsOf, checkRecord, isMedia, servesFile, storedLocale, versionRules, type SiteRules } from "@/lib/site-rules";
 import { mediaInVersion } from "@/lib/site-media";
+import { checkCustom } from "@/lib/site-plugins";
 import type { Site } from "@/lib/types";
 import { validateDocumentBody } from "@reslope/contracts/artifact-data";
 import { assertPublisher } from "./site-rights";
@@ -31,9 +33,15 @@ const slugOf = (rules: SiteRules, name: string, data: Data) => {
   const field = Object.entries(collectionOf(rules, name).fields).find(([, { type }]) => type === "slug")?.[0];
   return field ? data[field] as string | undefined ?? null : null;
 };
+/** The same as checkRecord for several records at once, with the kinds of fields that plugins add. */
+async function checkAll(records: { collection: Parameters<typeof checkRecord>[0]; data: Data }[]): Promise<{ data: Data; issues: Issue[] }[]> {
+  const checked = records.map(({ collection, data }) => checkRecord(collection, data)), custom = checked.flatMap(({ issues, custom }) => custom.map(one => ({ ...one, issues })));
+  if (custom.length) for (const [index, wrong] of (await checkCustom(custom)).entries()) if (wrong) custom[index].issues.push({ field: custom[index].field, message: wrong });
+  return checked;
+}
 /** The record as it is saved. Every way to write one comes through here. */
-export function checkData(rules: SiteRules, name: string, input: Data): { data: Data; slug: string | null } {
-  const { data, issues } = checkRecord(collectionOf(rules, name), input);
+export async function checkData(rules: SiteRules, name: string, input: Data): Promise<{ data: Data; slug: string | null }> {
+  const [{ data, issues }] = await checkAll([{ collection: collectionOf(rules, name), data: input }]);
   if (issues.length) throw invalid("invalid_record", issues.slice(0, 5).map(({ field, message }) => `${field} ${message}`).join(" "), { issues });
   try { validateDocumentBody(data); } catch (error) { throw invalid("invalid_record", (error as Error).message); }
   return { data, slug: slugOf(rules, name, data) };
@@ -47,10 +55,12 @@ export function localeFor(rules: SiteRules, locale: string | undefined): string 
 /** Why visitors cannot get these records from a version: a field that changed, a language that is gone, a picture that is missing. */
 async function problems(q: RbacQuery, siteId: string, rules: SiteRules, records: { item: Pick<Item, "collection" | "id" | "locale">; data: Data }[]) {
   const wanted = new Set<string>(), result: { collection: string; id: string; issues: Issue[] }[] = [];
+  const known = (name: string) => Object.hasOwn(rules.collections, name) ? rules.collections[name] : undefined;
+  const fields = await checkAll(records.flatMap(({ item, data }) => { const collection = known(item.collection); return collection ? [{ collection, data }] : []; }));
   const checked = records.map(({ item, data }) => {
-    const collection = Object.hasOwn(rules.collections, item.collection) ? rules.collections[item.collection] : undefined;
+    const collection = known(item.collection);
     if (!collection) return { item, issues: [{ field: "", message: "The version does not declare the collection any more." }], assets: [] as string[] };
-    const { issues } = checkRecord(collection, data), assets = issues.length ? [] : assetsOf(collection, data);
+    const { issues } = fields.shift()!, assets = issues.length ? [] : assetsOf(collection, data);
     if (item.locale && storedLocale(rules, item.locale) === null) issues.push({ field: "locale", message: `${item.locale} is not a language of the version.` });
     for (const id of assets.filter(isMedia)) wanted.add(id);
     return { item, issues, assets };
@@ -81,6 +91,9 @@ export async function assertServable(q: RbacQuery, siteId: string, versionId: st
   if (host && !(await q("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND host=$2 AND state IN ('on','off') AND staging=0", [siteId, host])).length) {
     throw conflict("canonical_host_not_bound", `The rules name ${host} as the main address, and it is not bound to this site. Bind it first, without switching it on.`, { hostname: host });
   }
+  const enabled = new Set(rules.plugins.length ? (await listPlugins(q)).filter(plugin => plugin.enabled).map(({ name }) => name) : []), off = rules.plugins.filter(name => !enabled.has(name));
+  if (off.length) throw conflict("plugin_unavailable", `The rules name ${off.join(", ")}, and no such plugin is enabled on this server. An administrator can enable it.`, { plugins: off });
+  await setPluginUses(q, siteId, rules.plugins);
   const records = await assertRecordsFit(q, siteId, versionId, rules), media = await mediaInVersion(q, siteId, versionId), known = await mediaByIds(q, siteId, media);
   await showVersion(q, siteId, versionId, [...known.keys()], records.flatMap(({ item, data }) => shownBy(rules, item.collection, data).map(id => ({ id, source: `record:${item.collection}/${item.id}` }))));
   return rules;
@@ -106,8 +119,9 @@ export async function adopt(q: RbacQuery, site: Site, version: string, rules: Si
   const wrong: { collection: string; id: string; issues: Issue[] }[] = [];
   for (const collection of await notMoved(q, site.id, rules, names)) {
     const { documents } = await getDataStore().exportCollection(site.id, collection, () => true);
-    for (const document of documents) {
-      const id = document.path.slice(collection.length + 1), { data, issues } = checkRecord(rules.collections[collection], document.data);
+    const checked = await checkAll(documents.map(({ data }) => ({ collection: rules.collections[collection], data })));
+    for (const [index, document] of documents.entries()) {
+      const id = document.path.slice(collection.length + 1), { data, issues } = checked[index];
       if (issues.length) { wrong.push({ collection, id, issues }); continue; }
       if (!wrong.length) await saveDraft(q, { siteId: site.id, collection, id }, null, { data, slug: slugOf(rules, collection, data), locale: "", translationOf: null, schemaVersion: version, note: "Moved from artifact data" }, by, now, keepDrafts());
     }

@@ -2,6 +2,7 @@
 import { covers } from "@reslope/contracts/hosted-sites";
 import { createId, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
+import { emit } from "./events";
 import { bump } from "./publishing";
 
 export interface Domain {
@@ -52,17 +53,18 @@ export function entryFor(domains: Domain[], host: string): Domain | null {
 }
 
 /** The artifacts below a domain, whose cached pages end with a change of its trust. */
-async function refresh(q: RbacQuery, domainId: string) {
-  const rows = await q("SELECT DISTINCT site_id FROM hosted_sites_bindings WHERE domain_id=$1 ORDER BY site_id", [domainId]);
-  for (const { site_id } of rows) await bump(q, String(site_id));
+async function refresh(q: RbacQuery, domainId: string, event: "host.suspended" | "host.restored" | "host.unbound", now: number) {
+  const rows = await q("SELECT site_id,host FROM hosted_sites_bindings WHERE domain_id=$1 ORDER BY site_id,host", [domainId]);
+  for (const site of new Set(rows.map(row => String(row.site_id)))) await bump(q, site);
+  for (const { site_id, host } of rows) await emit(q, String(site_id), event, { hostname: String(host) }, now);
 }
 /** The state of each host name stays as it was, so a restored domain serves again what its owners had switched on. */
 export async function setTrust(q: RbacQuery, { id }: Pick<Domain, "id">, trust: Domain["trust"], now: number) {
   await q("UPDATE hosted_sites_domains SET trust=$2,checked_at=$3,failures=0,verified_at=CASE WHEN $2='verified' THEN $3 ELSE verified_at END WHERE id=$1", [id, trust, now]);
-  await refresh(q, id);
+  await refresh(q, id, trust === "verified" ? "host.restored" : "host.suspended", now);
 }
-export async function removeDomain(q: RbacQuery, { id }: Pick<Domain, "id">): Promise<string[]> {
-  await refresh(q, id);
+export async function removeDomain(q: RbacQuery, { id }: Pick<Domain, "id">, now: number): Promise<string[]> {
+  await refresh(q, id, "host.unbound", now);
   const hosts = await q("SELECT host FROM hosted_sites_bindings WHERE domain_id=$1 ORDER BY host", [id]);
   await q("DELETE FROM hosted_sites_bindings WHERE domain_id=$1", [id]);
   await q("DELETE FROM hosted_sites_domains WHERE id=$1", [id]);

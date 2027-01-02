@@ -13,6 +13,8 @@ export interface SiteReader {
   manifest(host: string, version: string): Promise<SiteManifest | null>;
   records(host: string, version: string, query: RecordQuery): Promise<RecordAnswer | null>;
   file(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null>;
+  /** The plugins with these names that are switched on, in this order, without their secrets. */
+  plugins(names: string[]): Promise<unknown[]>;
   media(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null>;
 }
 
@@ -66,6 +68,7 @@ export function internalSites(config: SiteConfig, internalToken: string, askToke
       if (!internalToken || !safeEqual(internalToken, request.headers.get("X-Reslope-Internal") ?? "")) return reply(403);
       if (pathname === "/internal/sites/preview-read") return request.method === "POST" ? await draft() : reply(405);
       if (request.method !== "GET") return reply(405);
+      if (pathname === "/internal/sites/plugins") return Response.json(await access.plugins((searchParams.get("names") ?? "").split(",").slice(0, 10)), { headers });
       const host = hostname(searchParams.get("host") ?? "");
       if (!host || !["site", "share"].includes(classifyHost(config, host))) return reply(404);
       if (pathname === "/internal/sites/state") return Response.json(await access.state(host), { headers });

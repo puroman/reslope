@@ -61,7 +61,8 @@ export function readRules(source: string | null, files: Iterable<string>, app?: 
   if (new Set(locales).size !== locales.length) say("site.locales", "names a language twice.");
   if (site.locales?.fallback && !locales.includes(site.locales.fallback)) say("site.locales.fallback", "must be one of the languages of the site.");
 
-  for (const [name, collection] of Object.entries(rules.collections)) checkCollection(name, collection, say);
+  for (const [name, collection] of Object.entries(rules.collections)) checkCollection(name, collection, rules.plugins, say);
+  if (new Set(rules.plugins).size !== rules.plugins.length) say("plugins", "names a plugin twice.");
 
   const routes: SiteRoute[] = [];
   for (const [index, route] of rules.routes.entries()) {
@@ -139,7 +140,7 @@ type Say = (field: string, message: string) => void;
 /** Names come from a file, so the ones that every object has must not count. */
 export const own = <T>(record: Record<string, T>, name: string): T | undefined => Object.hasOwn(record, name) ? record[name] : undefined;
 
-function checkCollection(name: string, collection: Collection, say: Say) {
+function checkCollection(name: string, collection: Collection, plugins: string[], say: Say) {
   const field = `collections.${name}`, fields = Object.keys(collection.fields);
   if (fields.length > 200) say(`${field}.fields`, "may have up to 200 fields.");
   if (collection.public && !collection.publicFields.length) say(`${field}.publicFields`, "must name the fields that visitors may see.");
@@ -157,6 +158,7 @@ function checkCollection(name: string, collection: Collection, say: Say) {
     for (const [name, one] of Object.entries(fields)) {
       if (depth > 1 && one.type === "slug") say(`${path}.${name}`, "a slug belongs to the record itself.");
       if (depth > 5) { say(`${path}.${name}`, "is nested too deeply."); return; }
+      if (one.type === "custom" && !plugins.includes(one.use.split("/")[0])) say(`${path}.${name}`, `needs "${one.use.split("/")[0]}" in plugins.`);
       if (one.type === "object") nested(one.fields, `${path}.${name}.fields`, depth + 1);
       if (one.type === "list") nested({ of: one.of }, `${path}.${name}`, depth + 1);
     }
@@ -170,7 +172,7 @@ function checkFilter(collection: Collection, filter: NonNullable<Route["filter"]
   const type = own(collection.fields, filter.field)?.type;
   if (!isPublic(collection, filter.field) || !type) return say(`${field}.field`, `"${filter.field}" must be a public field.`);
   if ((filter.op === "array-contains") !== (type === "strings")) say(`${field}.op`, type === "strings" ? "must be array-contains for a list of words." : "array-contains needs a field of the type strings.");
-  if (["object", "list", "markdown"].includes(type)) say(`${field}.field`, `cannot filter by a field of the type ${type}.`);
+  if (["object", "list", "markdown", "custom"].includes(type)) say(`${field}.field`, `cannot filter by a field of the type ${type}.`);
   if (typeof filter.value === "string" && filter.value.startsWith(":") && !params.includes(filter.value.slice(1))) say(`${field}.value`, `"${filter.value}" is not a part of the path.`);
 }
 function checkRecords(rules: RulesFile, route: Route, field: string, say: Say) {
@@ -199,7 +201,7 @@ function checkRecords(rules: RulesFile, route: Route, field: string, say: Say) {
   if (route.orderBy) {
     const [name] = route.orderBy, type = own(collection.fields, name)?.type;
     if (!isPublic(collection, name) && name !== "publishedAt") say(`${field}.orderBy`, `"${name}" must be a public field.`);
-    if (type && ["object", "list", "strings", "markdown"].includes(type)) say(`${field}.orderBy`, `cannot order by a field of the type ${type}.`);
+    if (type && ["object", "list", "strings", "markdown", "custom"].includes(type)) say(`${field}.orderBy`, `cannot order by a field of the type ${type}.`);
   }
 }
 

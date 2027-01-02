@@ -15,6 +15,7 @@ export type Field = { required?: boolean; description?: string } & (
   | { type: "string" | "markdown"; maxLength?: number }
   | { type: "number"; min?: number; max?: number }
   | { type: "enum"; options: string[] }
+  | { type: "custom"; use: string }
   | { type: "object"; fields: Record<string, Field> }
   | { type: "list"; of: Field; maxItems?: number });
 const field: z.ZodType<Field> = z.lazy(() => z.discriminatedUnion("type", [
@@ -22,6 +23,7 @@ const field: z.ZodType<Field> = z.lazy(() => z.discriminatedUnion("type", [
   z.strictObject({ type: z.enum(["string", "markdown"]), maxLength: z.number().int().min(1).max(1_000_000).optional(), ...about }),
   z.strictObject({ type: z.literal("number"), min: z.number().optional(), max: z.number().optional(), ...about }),
   z.strictObject({ type: z.literal("enum"), options: z.array(text(200)).min(1).max(200), ...about }),
+  z.strictObject({ type: z.literal("custom"), use: z.string().regex(/^[a-z][a-z0-9-]{1,39}\/[a-z][a-zA-Z0-9]{0,39}$/).describe("A kind of field from a plugin, such as colors/hex."), ...about }),
   z.strictObject({ type: z.literal("object"), fields: z.record(name, field), ...about }),
   z.strictObject({ type: z.literal("list"), of: field, maxItems: z.number().int().min(1).max(1000).optional(), ...about }),
 ])).meta({ id: "field" });
@@ -84,6 +86,7 @@ export const rulesSchema = z.strictObject({
   indexing: z.strictObject({ default: z.enum(["index", "noindex"]).default("index"), noindex: z.array(path).max(1000).default([]) }).prefault({}),
   notFound: z.strictObject({ template: file.optional(), file: file.optional() }).optional(),
   gone: z.array(path).max(5000).default([]),
+  plugins: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,39}$/)).max(10).default([]).describe("Plugins of this server that the site uses, in this order."),
 });
 export type RulesFile = z.output<typeof rulesSchema>;
 export type Feed = RulesFile["seo"]["rss"][number];
