@@ -32,7 +32,8 @@ The page and the agent never see the key.
 - `every` is a whole number with `m`, `h` or `d`, from `1m` to `7d`. Use `10m` or more if you can.
 - `run` is the level a visitor needs to refresh from the page. Without it, that is `admin`.
 - `into` as a path stores the whole answer in one document. With `collection` and `key`, each row becomes a
-  document named after that field.
+  document named after that field. In a [site](SITES.md#records) the rows of a collection that its rules declare
+  become drafts, and nothing goes public by itself.
 - Never put a key in the declaration or the page.
 
 | Type | A request |

@@ -1,0 +1,229 @@
+# Sites
+
+An artifact can be a website on its own host name, such as `https://www.example.com/`. Visitors get plain
+pages without the reader and without a sandbox. Agents can do everything here through MCP, the CLI or HTTP,
+and no step needs a browser.
+
+Sites is off until the operator sets `RESLOPE_SITES=on`. See [SELFHOST.md](../SELFHOST.md#sites) for the
+server, its domains and its certificates.
+
+## Give an agent access
+
+An ordinary token cannot run a site. The agent needs its own token with scopes, called a grant. Only your
+**management credential** can create one, and no agent token, administrator or operator token can get yours.
+
+1. Get the management credential. Either one works, and it lasts 90 days:
+   - On a server with one account: `reslope-server grants bootstrap --user you@example.com --out <file>` in
+     the API container.
+   - With your sign-in provider: `reslope grants credential create <file>`, where the file holds an identity
+     token for the audience `RESLOPE_MANAGEMENT_OIDC_AUDIENCE`. Over MCP, send that token as the bearer token.
+2. Create the grant with it:
+
+```sh
+RESLOPE_TOKEN=$(cat management) reslope grants create --name "Blog agent" \
+  --scopes sites:write,sites:publish,sites:bind,sites:unsandbox \
+  --allow-create --hostnames www.example.com,example.com --out agent-token
+```
+
+The agent uses that token with MCP (`Authorization: Bearer rsg_…`), with `RESLOPE_TOKEN` or over HTTP.
+`reslope grants connect` gives the same rights to an MCP connection that signed in with OAuth.
+
+| Scope | Lets the agent |
+| --- | --- |
+| `sites:write` | Create sites, upload versions, save records and media, submit for review |
+| `sites:publish` | Publish, schedule, roll back, change the audience, unpublish |
+| `sites:bind` | Connect and disconnect the host names of the grant |
+| `sites:unsandbox` | Switch a host name or a public share on |
+| `sites:preview` | Create private previews |
+| `sites:review` | Approve what another credential made |
+| `domains:admin` | Manage the domains of the server. Its options `unlockHostnameReuse`, `trustLocal`, `configurePolicy` and `migrateAppHost` are off unless you name them |
+| `plugins:admin` | Install and configure plugins |
+| `tenants:admin` | Run the workspaces of Reslope Cloud |
+
+The last three need a person who administers the server. A grant names its artifacts and host names, ends after
+30 days unless you choose up to 90, and has limits on how often it may publish and bind. Revoking it
+(`reslope grants revoke <id>`) works from the next request. `reslope grants recover` shows what the grant
+published, and `--apply` takes it back.
+
+## Put a site online
+
+```sh
+reslope sites create ./site --title "My blog"             # prints the artifact and its version
+reslope sites publish <slug> --version-id <version> --audience public
+reslope sites bind <slug> --hostname www.example.com --enable <version>
+```
+
+The domain must be verified first. An administrator adds it once with `reslope admin domains add --domain
+example.com --include-subdomains`, sets the DNS record that the answer shows, and runs `reslope admin domains verify
+example.com`. The answer of `bind` says whether DNS and the certificate are ready, and warns when the site
+shares a registrable domain with the app.
+
+- **A site is served only while** its main link is `public` or `anyone`, it has an official version and that
+  exact version was switched on. Everything else answers `404`.
+- **Uploads change nothing** for visitors until `sites publish`. `--expected-revision` refuses a publish when
+  somebody else was faster.
+- **Take it offline:** `reslope sites unpublish <slug>`, or `reslope sites disable <slug> <host>` for one name.
+- **Go back:** `reslope sites history <slug>` and `reslope sites rollback <slug> --version-id <version>`.
+- **Move the site to another name:** bind the new one with `--canonical`, then `reslope sites unbind <slug> <old> --redirect`.
+- A host name that served one artifact is never given to another one. An administrator can allow it
+  with `reslope admin domains unlock-reuse`.
+
+MCP has two tools, `reslope_sites_read` and `reslope_sites_write`. Call the first with
+`{"operation": "describe"}` for the list and `{"operation": "describe", "arguments": {"name": "host_bind"}}`
+for the fields of one operation. [API.md](API.md#sites) has the HTTP address and the command of each.
+
+## Files and rules
+
+Files below `public/` are served as they are: `public/about.html` at `/about`, `public/index.html` at `/`.
+Everything else in the version stays private. `reslope.site.json` in the top folder adds routes, records and
+settings. Without it the files below `public/` are the whole site.
+
+```json
+{
+  "$schema": "https://reslope.dev/schemas/reslope.site.v1.json",
+  "schemaVersion": 1,
+  "site": { "name": "Example", "canonicalHost": "www.example.com", "language": "en" },
+  "collections": {
+    "posts": {
+      "public": true,
+      "publicFields": ["slug", "title", "description", "body", "image", "tags", "publishedAt"],
+      "fields": {
+        "slug": { "type": "slug", "required": true },
+        "title": { "type": "string", "required": true, "maxLength": 120 },
+        "description": { "type": "string" },
+        "body": { "type": "markdown", "required": true },
+        "image": { "type": "asset" },
+        "tags": { "type": "strings" },
+        "notes": { "type": "string", "description": "Only for the people who write" }
+      }
+    }
+  },
+  "routes": [
+    { "path": "/blog", "template": "templates/list.html", "collection": "posts",
+      "orderBy": ["publishedAt", "desc"], "pagination": { "pageSize": 20 } },
+    { "path": "/blog/:slug", "template": "templates/article.html", "collection": "posts",
+      "lookup": "slug", "schemaType": "BlogPosting" },
+    { "path": "/blog/tags/:tag", "template": "templates/list.html", "collection": "posts",
+      "filter": { "field": "tags", "op": "array-contains", "value": ":tag" } },
+    { "path": "/assets/*", "dir": "public/assets", "cache": "immutable" }
+  ],
+  "redirects": [{ "from": "/old-post", "to": "/blog/new-post" }],
+  "gone": ["/spring-sale"],
+  "seo": { "rss": [{ "path": "/rss.xml", "collection": "posts" }] },
+  "notFound": { "template": "templates/404.html" },
+  "csp": { "connect-src": ["'self'", "https://api.example.com"] }
+}
+```
+
+`reslope sites schema` prints every field. `reslope sites validate <slug>` checks a version, and so do the
+upload, the publication and the activation. Addresses that Reslope itself uses, such as `/healthz`, are refused.
+
+Every page gets a strict `Content-Security-Policy`. The `csp` field can open what the page needs, but never
+inline scripts. `"inlineStyles": "hashes"` allows the styles written into a page.
+
+## Templates
+
+Templates use [Liquid](https://liquidjs.com). They cannot read other files, reach the network or run code.
+
+```html
+<!doctype html>
+<html lang="{{ page.lang }}">
+<head>{{ seo }}<link rel="stylesheet" href="/style.css"></head>
+<body>
+  <h1>{{ record.title }}</h1>
+  {{ record.image | picture: "100vw", "eager" }}
+  {{ record.body | markdown }}
+</body>
+</html>
+```
+
+| Value | Holds |
+| --- | --- |
+| `record` | The record of a `lookup` route, with its public fields and `url` |
+| `records`, `pagination` | The records of a list, and `page`, `pages`, `total`, `previous`, `next` |
+| `collections.<name>` | Up to 100 published records of any public collection |
+| `page`, `site`, `params` | The address, title and language of the page, the name and languages of the site, and the named parts of the path |
+| `seo` | The title, description, canonical address, `hreflang`, social cards and JSON-LD. Put it into `<head>` |
+
+- **Tags:** `if`, `unless`, `case`, `for`, `assign`, `render`, `raw`, `comment`.
+- **Filters of Reslope:** `markdown`, `picture`, `media`, `media_url`, `json`, `url_encode`. Of Liquid: `date`,
+  `default`, `where`, `sort`, `join`, `truncate`, `replace` and the others for text, numbers and lists.
+- **Every value is escaped** for the place where it stands. It can stand in text, in quoted attributes and in
+  `<script type="application/json">`, and nowhere that it could become code.
+- **Limits:** 256 KB for a template, 1 MB with its parts, 2 seconds, 20,000 turns of loops and 5 MB for a page.
+
+The server adds `/sitemap.xml` and `/robots.txt`, and merges the canonical address and social cards into static
+pages. A route with `"preserveHead": true` keeps its head. With `site.locales`, a route with
+`"locales": true` exists in each language: `/blog` and `/de/blog`.
+
+## Records
+
+Records are the articles, showcases and other content that changes without a new version.
+
+```sh
+reslope sites records create <slug> posts --id hello --data '{"slug":"hello","title":"Hello","body":"# Hi"}' --publish
+reslope sites records save <slug> posts hello --data '{"title":"Hello again"}'      # a draft
+reslope sites records publish <slug> posts hello --revision <revision> --publish-at 2027-02-01T09:00:00Z
+```
+
+- Visitors see only the published revision, and of it only the `publicFields`.
+- Every save is a revision. `records history`, `records restore` and `records rollback` go back.
+- When a published slug changes, `--redirect-old-slug` sends the old address to the new one.
+- **Pictures and documents:** `reslope sites media upload <slug> photo.jpg --alt "Our office"` returns an ID for
+  an `asset` field, or for the address of a picture in Markdown. Pictures lose their metadata for visitors and get smaller sizes. A
+  `data:` picture in a record is refused.
+- **Everything at once:** `reslope sites content export` and `content import` move records and media between sites.
+  A copy of an artifact does not take its records along.
+- **Another CMS:** `reslope sites imports set` reads a JSON API, once or every 5 minutes or more, and saves drafts.
+  A [live artifact](LIVE-ARTIFACTS.md) connector that writes to a collection of the site saves drafts too.
+
+## Before it is public
+
+- **Previews:** `reslope sites previews create <slug>` opens a private page of a version or of drafts, for a
+  limited time. With `RESLOPE_SITES_PREVIEW_DOMAIN` it has its own address, otherwise it opens in the reader.
+- **Comments on records:** `reslope sites comments create`, for people and agents who work on the site.
+- **Reviews are optional.** After `reslope sites policy set <slug> --require-review` nothing goes public until the
+  owner, or another credential with `sites:review`, approves exactly that version or revision. Nobody can
+  approve their own work. Sites that are already online stay online.
+
+## Webhooks
+
+`reslope sites webhooks create <slug> --url https://example.com/hook --events site.published,record.published`
+shows a secret once. Each message is a `POST` with JSON and these headers:
+
+- `Reslope-Event` and `Reslope-Delivery`, an ID that stays the same when a message is sent again.
+- `Reslope-Signature: t=<seconds>,v1=<hex>`, the HMAC-SHA256 of `<seconds>.<body>` with the whole secret.
+
+Compare the signature in constant time, and refuse one older than 5 minutes. A message that does not get a
+2xx answer is sent 8 times within two days, and then the webhook is turned off.
+
+## Plugins
+
+An administrator can install plugins, which run in a sandbox without access to files, the network or the
+database. They get only what their manifest asks for and the administrator allows.
+
+```js
+export const plugin = {
+  api: 1, name: "reading-time", version: "1.0.0", description: "Adds the reading time to articles", render: true,
+};
+export const render = ({ html }) =>
+  html.replace("<!--time-->", Math.ceil(html.split(/\s+/).length / 200) + " min read");
+```
+
+| Export | Runs |
+| --- | --- |
+| `route({ path, query, site, settings })` | For an address in `routes` that the site does not have. Returns `{ type, body }` or `null` |
+| `render({ path, html, site, settings })` | For each page. Returns the new HTML. The server keeps its headers and canonical address |
+| `validate({ type, value, settings })` | For a `custom` field of a record, before it is saved |
+| `event({ type, data, artifact, settings })` | After a change, with up to 30 seconds |
+
+`capabilities` can name `files`, `records` and the host names for `network`. The functions are `reslope.file(path)`,
+`reslope.records(query)` and, in `event`, `reslope.request(url, options)`. A plugin has 16 MB of memory and 300 ms for
+a page. Install one with `reslope admin plugins install plugin.js`, allow it with `plugins enable`, and name it
+in the field `plugins` of the site.
+
+## What a server keeps
+
+Every change and every refused attempt is in the audit log: `reslope sites audit --slug <slug>`. The owner also
+gets a notification for grants, publications and host names. Backups hold records, media and grants with
+the rest of the database and `/data`.

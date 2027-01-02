@@ -356,7 +356,7 @@ by default, and then nothing in the proxy or the app changes.
    from `openssl rand -hex 32`.
 3. Run `make doctor`, then `make up`. Each start writes the proxy configuration
    into `deploy/generated`.
-4. Add a domain: `reslope admin domains add example.com`, then set the DNS record
+4. Add a domain: `reslope admin domains add --domain example.com`, then set the DNS record
    it shows and run `reslope admin domains verify example.com`.
 
 | Setting | Use |
