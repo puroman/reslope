@@ -372,6 +372,7 @@ const type = (address: string) => ask("run", 0, `{
 }`);
 async function addServer(address: string) {
   await ask("menu", "File", "Add server…");
+  await eventually(() => ask("run", 0, `!!document.querySelector("#address")`), true);
   await type(address);
   await click(".btn.primary");
 }
