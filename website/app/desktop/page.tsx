@@ -33,7 +33,7 @@ document.documentElement.style.setProperty("--window-wait", "0ms");
 installMockEventSource();
 try {
   if (!localStorage.getItem("reslope:pinned-folders")) {
-    localStorage.setItem("reslope:pinned-folders", JSON.stringify({ [sha256Hex("usr_maya")]: ["fld_design", "?scope=collab", "?tag=type%3Adesign-review"] }));
+    localStorage.setItem("reslope:pinned-folders", JSON.stringify({ [sha256Hex("usr_maya")]: ["fld_design", "?tag=type%3Adesign-review"] }));
   }
 } catch {}
 const api = createMockReslopeApi({ serverId: "srv_studio", signedIn: true, localOwner: false });

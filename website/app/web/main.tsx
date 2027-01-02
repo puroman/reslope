@@ -34,7 +34,7 @@ installMockEventSource();
 // Pre-pin "Product Design" collection in the new unified sidebar for Maya so both pinned artifacts + pinned collection showcase live
 try {
   if (!localStorage.getItem("reslope:pinned-folders")) {
-    localStorage.setItem("reslope:pinned-folders", JSON.stringify({ [sha256Hex("usr_maya")]: ["fld_design", "?scope=collab", "?tag=type%3Adesign-review"] }));
+    localStorage.setItem("reslope:pinned-folders", JSON.stringify({ [sha256Hex("usr_maya")]: ["fld_design", "?tag=type%3Adesign-review"] }));
   }
 } catch {}
 const api = createMockReslopeApi({ serverId: "srv_studio", signedIn: true });

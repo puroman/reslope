@@ -54,7 +54,7 @@ for (const mount of mounts) {
     assert.deepEqual(await listed(), pins.slice(1));
     await openPlace(page, "owned");
     await page.waitForSelector('[data-feed-scope="owned"]');
-    assert.equal(new URL(page.url()).searchParams.get("scope"), "owned");
+    assert.equal(new URL(page.url()).searchParams.get("scope"), null);
     const folderName = "Release review " + randomUUID().slice(0, 8);
     const add = "main button[aria-label='New collection']";
     const input = "[role=alertdialog] input, [role=dialog] input";
@@ -81,7 +81,7 @@ for (const mount of mounts) {
     await page.waitForSelector(toggle + "[aria-expanded=true]");
     await page.waitForSelector("aside#feed-filters:not([inert])", { visible: true });
     await page.waitForFunction(() => document.querySelector("aside#feed-filters")?.getBoundingClientRect().left === 0); // it slides in
-    await page.tap("#feed-scope-feed");
+    await page.tap("#feed-scope-owned");
     await page.waitForSelector(toggle + "[aria-expanded=false]");
     await page.waitForSelector("aside#feed-filters", { hidden: true });
     await page.waitForFunction(() => !new URL(location.href).searchParams.has("folder"));

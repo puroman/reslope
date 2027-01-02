@@ -2092,8 +2092,8 @@ it("opens each place of the sidebar inside the app", async () => {
   await row("feed-collections");
   await title("Collections");
   await at("/?scope=collections");
-  await row("feed-scope-feed");
-  await title("All artifacts");
+  await row("feed-scope-owned");
+  await title("My artifacts");
   await at("/");
   await row("feed-templates");
   await title("Templates");
