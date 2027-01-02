@@ -14,10 +14,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Access to one artifact | 37 | 0 | 0 |
 | Folders, pins, sharing defaults | 25 | 0 | 0 |
 | Comments, likes, notifications | 26 | 0 | 0 |
-| Shared data and live connectors | 18 | 3 | 0 |
+| Shared data and live connectors | 20 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 245 | 7 | 0 |
+| **All** | 247 | 7 | 0 |
 
 ## Signing in and accounts
 
@@ -256,6 +256,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List collections, limits and rules | reader | `reslope data ls` | `reslope_data_read` |
 | Get, list and query documents | reader | `reslope data get`, `reslope data query` | `reslope_data_read` |
 | Look up the people behind the data | reader | `reslope data profiles` | `reslope_data_read` |
+| See what an app lets me do there, and who its people are | reader | `reslope data runtime` | `reslope_data_runtime` |
+| Review, export, share, withdraw or delete my own private records in an app | signed-in person | `reslope data personal --export --share --withdraw --delete --delete-all --yes --dry-run` | `reslope_data_personal` |
 | Create or replace a document | writer | `reslope data set` | `reslope_data_write` |
 | Update some fields, or replace text in a field | writer | `reslope data update --field --old --new` | `reslope_data_write` |
 | Delete a document | writer | `reslope data delete --yes --dry-run` | `reslope_data_write` |

@@ -1,5 +1,75 @@
 {
   "paths": {
+    "/api/auth/login": {
+      "get": {
+        "operationId": "startBrowserSignIn",
+        "x-agent": {
+          "permanent": {
+            "category": "browser-redirect",
+            "reason": "Redirects a person's browser to the identity provider and sets its flow cookie. Agents sign in with OAuth or the device flow."
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "summary": "Start browser sign-in",
+        "security": [],
+        "parameters": [
+          {
+            "name": "return_to",
+            "in": "query",
+            "description": "Path on this server to open afterwards.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "silent",
+            "in": "query",
+            "description": "Do not show the sign-in page of the provider.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "switch_account",
+            "in": "query",
+            "description": "Ask for another account.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "guest",
+            "in": "query",
+            "description": "Sign in as a guest.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the identity provider, or back if there is nothing to do."
+          },
+          "400": {
+            "description": "The options do not go together, or sign-in is not set up."
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        }
+      }
+    },
     "/api/v1/oauth/authorize": {
       "get": {
         "operationId": "prepareBrowserAuthorization",

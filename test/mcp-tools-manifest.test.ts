@@ -92,6 +92,8 @@ it.each([
   ["data_write", false, true, false],
   ["actions_list", true, false, false],
   ["action_run", false, false, false],
+  ["data_runtime", true, false, false],
+  ["data_personal", false, true, false],
 ] as const)("%s advertises its effects before a client calls it", (command, readOnlyHint, destructiveHint, openWorldHint) => {
   const tool = catalog[0].tools.find(item => item.name === "reslope_" + command);
   expect(tool?.annotations).toMatchObject({ readOnlyHint, destructiveHint, openWorldHint });

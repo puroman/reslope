@@ -185,6 +185,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "data batch": { args: ["SLUG", "BATCH", "--yes"], refused: 3, missing: 1 },
   "data acquire": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
   "data profiles": { args: ["SLUG"], refused: 3, missing: 1 },
+  "data runtime": { args: ["SLUG", "roles"], refused: 3, missing: 1 },
+  "data personal": { args: ["SLUG", "--delete-all", "--yes"], refused: 3, missing: 1 },
   "data import": { args: ["SLUG", "docs", "ROWS", "--id-field", "id"], refused: 3, missing: 1 },
   "data export": { args: ["SLUG"], refused: 3, missing: 1 },
   "data snapshots": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -281,7 +283,7 @@ for (const [name, { args }] of Object.entries(commands)) if (marked(name)) it(`$
   // Some save a file where they run.
   process.chdir(dir);
   try { await strict(terminal(), ...name.split(" "), ...words); } finally { process.chdir(start); }
-  expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !path.endsWith("/data/read"))).toEqual([]);
+  expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !/\/data\/(read|runtime)$/.test(path))).toEqual([]);
   expect(server.state.reasons).toEqual([]);
 });
 

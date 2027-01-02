@@ -1037,6 +1037,9 @@ reslope data delete SLUG reviews/one reviews/two --dry-run                   # w
 reslope data batch SLUG changes.json                                         # all of it, or nothing
 reslope data acquire SLUG jobs/nightly --for 5m                              # reserve it, so that others who ask are refused
 reslope data profiles SLUG                                                   # who last changed the documents
+reslope data runtime SLUG can write reviews/one                              # what the app's page lets you do
+reslope data personal SLUG                                                   # your own private records, and what sharing would publish
+reslope data personal SLUG --share data/users/u_…/private/activities/run     # shows the summary, and asks
 ```
 
 - **Nothing is overwritten unseen.** The server needs the version of a document that exists. `update` and `acquire` take it with

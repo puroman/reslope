@@ -9,7 +9,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataProfiles, DataReadOptions, DataReadRequest,
-  DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
+  DataDocument, DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult, PersonalChange, PersonalReview, RuntimeQuestion,
 } from "./data-contract.js";
 import { t } from "./i18n.js";
 import type { CommentMention } from "./mention-types.js";
@@ -1045,6 +1045,11 @@ export class ReslopeClient {
   }
   dataRead<T extends DataReadRequest>(slug: string, body: T, version_id?: string) {
     return this.post<T extends { action: "get" } ? DataGet : T extends { action: "profiles" } ? DataProfiles : DataPage>(site(slug) + "/data/read", body, { version_id });
+  }
+  dataRuntime(slug: string, body: RuntimeQuestion, version_id?: string) { return this.post<unknown>(site(slug) + "/data/runtime", body, { version_id }); }
+  /** A change is sent once. Its review code is used up, so a repeated one could only say that something changed. */
+  dataPersonal<T extends { action: "review" } | { action: "export" } | PersonalChange>(slug: string, body: T, version_id?: string) {
+    return this.request<T extends { action: "review" } ? PersonalReview : T extends { action: "export" } ? { documents: DataDocument[] } : { ok?: true }>("POST", site(slug) + "/data/personal", { body, query: { version_id }, retry: false });
   }
   dataWrite(slug: string, body: DataWriteRequest, options: { versionId?: string; operationKey?: string } = {}) {
     const receipt = options.operationKey ?? randomUUID();
