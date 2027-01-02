@@ -301,7 +301,7 @@ it("says in the library on this computer that nobody else can open an artifact, 
   // The page of a server, from the same files, is as it was.
   await app.ask("menu", "Servers", "Reslope");
   await back(other);
-  assert.deepEqual(await rows(other), places);
+  assert.deepEqual(await rows(other), places.toSpliced(2, 0, "Shared with you"));
   await upload(other, "Only you and administrators will be able to open it.");
   await pressIn(other, cardMenu(theirs.slug));
   await pressIn(other, "[role=menuitem]", "Share");

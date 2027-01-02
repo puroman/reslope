@@ -12,6 +12,7 @@ import { check } from "../parts/files.mjs";
 import { macIcon } from "./icon.mjs";
 import { inside } from "./mac.mjs";
 import { checkSignature, contents, signing } from "./sign.mjs";
+import { spelling } from "./spelling.mjs";
 import { windowsIcon } from "./windows.mjs";
 
 /** The name of the app for macOS, which never changes: with another one, macOS takes a new version for a different app. No file or folder of a person has it in its name. */
@@ -47,8 +48,10 @@ export async function pack({ test = false } = {}) {
   const bundled = await build();
   await mkdir(dist, { recursive: true });
   const work = await mkdtemp(join(dist, "work-")), app = join(work, "app"), out = join(dist, test ? "test" : "app");
+  const checksums = await json(join(root, "node_modules/electron/checksums.json"));
   let unsigned;
   try {
+    if (!mac) await spelling(join(work, "spelling"), devDependencies.electron, checksums);
     await cp(join(desktop, "dist"), join(app, "dist"), { recursive: true });
     if (test) await cp(join(desktop, "test/app.mjs"), join(app, "test/app.mjs"));
     // The name of the data folder comes from productName, as when the app starts from the source.
@@ -64,9 +67,9 @@ export async function pack({ test = false } = {}) {
     await rm(out, { recursive: true, force: true });
     const [folder] = await packager({
       dir: app, out, platform, arch, name: productName, executableName: mac || windows ? productName : "reslope", overwrite: true, quiet: true, prune: false, asar: true,
-      electronVersion: devDependencies.electron, download: { checksums: await json(join(root, "node_modules/electron/checksums.json")) },
+      electronVersion: devDependencies.electron, download: { checksums },
       appBundleId: identifier, protocols: [{ name: productName, schemes: [identifier] }], appVersion: version, icon: mac || windows ? join(work, mac ? "icon.icns" : "icon.ico") : undefined,
-      extraResource: mac ? [parts, join(desktop, "package/icon/Assets.car")] : windows ? ["icon.ico", "version.json", "LICENSES.txt"].map(name => join(work, name)) : parts,
+      extraResource: mac ? [parts, join(desktop, "package/icon/Assets.car")] : [...windows ? ["icon.ico", "version.json", "LICENSES.txt"].map(name => join(work, name)) : [parts], join(work, "spelling")],
       // Windows shows these beside a running program.
       win32metadata: { CompanyName: productName, FileDescription: productName },
       // Without it macOS also installs an older app when the list says that it is a newer one.

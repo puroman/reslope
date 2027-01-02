@@ -28,6 +28,7 @@ import { read } from "./read";
 import { isArtifact, mayRequest, partition, serverOf } from "./rules";
 import { secretFiles } from "./secrets";
 import { scripts } from "./sidebar";
+import { createSpelling } from "./spelling";
 import { createStage, lights, showLights, strip } from "./stage";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
@@ -66,8 +67,8 @@ const background = (theme: Theme, look?: InstanceLook) => colorsOf(theme, look).
 /** The window itself, which is the ground of a sidebar: `--muted` there. On macOS the system draws its material above it. */
 const ground = (theme: Theme, look?: InstanceLook) => colorsOf(theme, look).ground;
 
-// Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
-if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
+// macOS has its own spell checker. From the source, the app has no dictionaries.
+if (!mac) app.on("session-created", createSpelling(app.isPackaged ? join(process.resourcesPath, "spelling") : undefined, app.getPath("userData"), app.getPreferredSystemLanguages()));
 
 /** `installing` says that the quit is for an update. */
 let quitting = false, installing = false;
