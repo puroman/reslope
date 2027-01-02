@@ -7,6 +7,7 @@
   },
   "packageManager": "bun@1.5.0",
   "scripts": {
+    "prepare": "bun -e \"require('fs').existsSync('.git') && import('./scripts/install-hooks.mjs')\"",
     "dev": "bun scripts/migration/local-stack.mjs",
     "build": "bun run --cwd apps/api build && bun run --cwd apps/web build",
     "start": "make up",

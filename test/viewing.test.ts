@@ -43,6 +43,21 @@ it("prepares .htm pages like .html pages", async () => {
   expect(await (await open(slug, "old.htm?__artifact_thumb=1")).text()).not.toContain("<script");
 });
 
+it("lets the pages of a site find their files from their own folder, as on its domain", async () => {
+  const page = '<!doctype html><head></head><link rel="stylesheet" href="site.css">';
+  const files = { "public/index.html": page, "public/site.css": "h1{}", "public/app/page one/index.html": page, "public/app/page one/site.css": "p{}" };
+  const plain = await website({ ...files, "notes.txt": "Notes" }), site = await website({ ...files, "reslope.site.json": '{"schemaVersion":1}' });
+  const style = async (slug: string, file: string) => {
+    const html = await (await open(slug, file)).text(), base = /<base href="([^"]+)">/.exec(html)![1];
+    expect(html).toContain('href="site.css"');
+    return open(slug, decodeURIComponent(new URL("site.css", origin + base).pathname).slice(`/api/preview/${slug}/`.length));
+  };
+  expect(await (await style(site.slug, "")).text()).toBe("h1{}");
+  expect(await (await style(site.slug, "public/app/page one/index.html")).text()).toBe("p{}");
+  // An ordinary website keeps the address that its pages were written for.
+  expect((await style(plain.slug, "public/index.html")).status).toBe(404);
+});
+
 it("asks the publication rule before showing a version, with or without a data session", async () => {
   const site = await website({ "index.html": "<h1>Withheld</h1>" });
   vi.spyOn(publicationPolicy, "allowsRequestVersion").mockResolvedValue(false);

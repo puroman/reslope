@@ -10,8 +10,10 @@ test("only all-Dependabot PRs can check new versions against installed or regist
   const bot = "--author=dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>";
   const inventory = "Package\tVersion\tDeclared license\tLockfile\nexample\t1.0.0\tMIT\tcli\n";
   try {
-    for (const dir of ["scripts", "cli", "docs"]) mkdirSync(join(cwd, dir));
-    copyFileSync("scripts/package-inventory.mjs", join(cwd, "scripts/package-inventory.mjs"));
+    for (const dir of ["scripts", "cli", "docs", "config"]) mkdirSync(join(cwd, dir));
+    for (const file of ["scripts/package-inventory.mjs", "scripts/license-policy.mts"]) copyFileSync(file, join(cwd, file));
+    writeFileSync(join(cwd, "config/license-policy.json"), '{"allowed":["MIT","ISC"],"declared":[],"exceptionLimit":0}');
+    writeFileSync(join(cwd, "config/license-exceptions.json"), "[]");
     writeFileSync(join(cwd, "docs/npm-packages.tsv"), inventory);
     writeFileSync(join(cwd, "bun.lock"), '{"lockfileVersion":1,"workspaces":{},"packages":{}}');
     const lock = (name: string, version: string) => writeFileSync(join(cwd, "cli/bun.lock"), JSON.stringify({

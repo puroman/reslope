@@ -76,6 +76,8 @@ const TYPES: Record<string, string> = {
 const PAGE = /\.html?$/i, VIDEO = /\.(mp4|mov|webm)$/i, RANGED = /\.(mp[34]|mov|webm|m4a|ogg|wav|pdf)$/i;
 /** What a page of a package may load. A person can also open text; everything else stays listed and unopened. */
 const PACKAGE_FILE = /\.(html?|css|m?js|json|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp[34]|mov|m4a|webm|ogg|wav|wasm|pdf)$/i;
+/** The rules of a site, next to the folder that holds its pages. */
+const SITE_RULES = "reslope.site.json";
 const SHARED = "public, max-age=60", REVALIDATE = "private, no-cache, must-revalidate", NEVER = "no-store";
 const SLICE_BYTES = 1024 * 1024, MAX_RANGE_BYTES = 8 * SLICE_BYTES;
 
@@ -194,6 +196,8 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     if (directory) html = wrapper(refreshDirectory(html, packageMeta!.files));
     if (document) html = wrapper(refreshDocumentWrapper(html, ask.thumbnail, ask.forApp) ?? html);
     if (packaged && !directory) ({ html, base } = packageHtml(html, target, root));
+    // On its own domain a page of a site finds its files from its own folder. The links stay as written, as a page can publish its own source.
+    else if (!packaged && entry.includes("/") && target.includes("/") && await files.stat(SITE_RULES) === "file") base = packageBase(target, root);
     if (ask.gallery) html = prepareRasterGallery(html, base, root, () => { extra = rasterBootstrap(root) + location; });
     const page = sendPage(insertInHead(html, extra), {
       path: target, base, document, readerBinding: ask.readerBinding,

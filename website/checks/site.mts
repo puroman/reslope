@@ -23,6 +23,11 @@ for (const path of files.filter(path => path.startsWith("public/"))) {
   // Folders have one address, without index.html at its end.
   if (!(status === 200 || status === 301 && address.endsWith("/index.html"))) wrong.push(`${address} answers ${status}`);
 }
+// Pages opens a page without .html too, so people may have saved that address.
+for (const path of files.filter(path => path.startsWith("public/") && path.endsWith(".html") && !path.endsWith("/index.html"))) {
+  const address = path.slice(6, -5), { status, headers } = await fetch(new URL(address, server.url), { redirect: "manual" });
+  if (status !== 301 || !headers.get("location")?.endsWith(address + ".html")) wrong.push(`${address} answers ${status} instead of a redirect to ${address}.html`);
+}
 // Pages has no directory listing. Preserve the response at both addresses without a redirect.
 for (const address of ["/app/", "/img/"]) {
   const { status } = await fetch(new URL(address, server.url), { redirect: "manual" });

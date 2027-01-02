@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const read = path => readFileSync(path, "utf8");
 const json = path => JSON.parse(read(path));
-execFileSync(process.execPath, ["scripts/package-inventory.mjs", "--check"], { stdio: "inherit" });
+// Its output is one JSON object per violation, so add no stack trace.
+const inventory = spawnSync(process.execPath, ["scripts/package-inventory.mjs", "--check"], { stdio: "inherit" });
+if (inventory.status !== 0) process.exit(inventory.status || 1);
 const license = read("LICENSE");
 assert.match(license, /^MIT License[\s\S]+Copyright \(c\)/);
 for (const prefix of ["", "cli/"]) {
