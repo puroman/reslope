@@ -252,7 +252,7 @@ After `package`, this puts the app into a disk image and a ZIP on macOS, or into
 bun run --cwd apps/desktop installers
 ```
 
-They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`.
+They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`. The window of the disk image is in [`package/image`](package/image): change `window.html`, then run `draw.mjs`, and `layout.py` if the size or the places of the icons change.
 
 The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. The command `reslope` is kept for the [command line](../../cli/README.md). Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
 
