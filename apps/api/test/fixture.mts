@@ -36,11 +36,11 @@ export async function disposableDatabase(url = process.env.RESLOPE_TRANSPORT_TES
   async function startPostgres() {
     const password = randomBytes(24).toString("hex");
     // Bound the lifetime inside Docker even if the runner is killed before it gets the ID.
-    // Each transport test has a two-minute timeout. Normal teardown still removes it immediately.
+    // The window tests of the desktop app keep one database for the whole file. Normal teardown still removes it immediately.
     container = (await exec("docker", [
       "run", "--rm", "-d", "-p", `${loopback}::5432`,
       "-e", "POSTGRES_USER=transport", "-e", `POSTGRES_PASSWORD=${password}`, "postgres:18",
-      "timeout", "--kill-after=10s", "5m", "docker-entrypoint.sh", "postgres",
+      "timeout", "--kill-after=10s", "1h", "docker-entrypoint.sh", "postgres",
     ])).stdout.trim();
     await until(
       () => exec("docker", ["exec", container!, "pg_isready", "-h", loopback, "-U", "transport"]).catch(() => null),
