@@ -23,7 +23,8 @@ import "../fonts.css";
 
 if (navigator.platform.startsWith("Mac")) document.documentElement.dataset.window = "mac";
 const basePath = document.querySelector<HTMLMetaElement>('meta[name="reslope-base-path"]')!.content;
-guardWrites(basePath);
+// A session that the app opened at another server needs no token. The library on this computer has an ordinary one.
+if (onlyHere()) guardWrites(basePath);
 const publicBase = window.location.origin + basePath;
 // This page and the strip use the same checked values. The app supplies the last
 // colors in the document, before the first frame or any answer from the server.
