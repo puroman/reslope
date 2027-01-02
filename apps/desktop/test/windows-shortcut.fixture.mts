@@ -45,8 +45,7 @@ async function run() {
     assert.equal(await shell.openPath(path), "");
     for (let n = 0; n < 100 && !existsSync(receipt); n++) await pause(100);
     assert.deepEqual(JSON.parse(await readFile(receipt, "utf8")), [arg]);
-    await rm(receipt);
-    await rm(path);
+    await rm(receipt); // The link stays, so the next one needs another number
   }
   assert.equal(await readFile(original, "utf8"), "existing");
   await writeFile(join(root, "result"), "passed");

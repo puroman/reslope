@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
@@ -14,18 +15,18 @@ import { inside } from "./mac.mjs";
 import { fuses, identifier, pack } from "./package.mjs";
 import { checkSignature, contents } from "./sign.mjs";
 
-const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const mac = process.platform === "darwin", windows = process.platform === "win32", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const folder = join(import.meta.dirname, "dist/app", `Reslope-${process.platform}-${process.arch}`), { program, resources } = inside(folder);
 /** A short path, for the sockets. The app in it asks GitHub for no newer version. */
 function newProfile() {
-  const path = realpathSync(mkdtempSync("/tmp/reslope-"));
+  const path = realpathSync(mkdtempSync(windows ? join(tmpdir(), "reslope-") : "/tmp/reslope-"));
   writeFileSync(join(path, "updates.json"), `{ "on": false }`);
   return path;
 }
 const profile = newProfile(), older = newProfile();
 let tried = "";
 before(async () => { tried = await pack({ test: true }); });
-after(() => { for (const path of [profile, older, tried]) rmSync(path, { recursive: true, force: true }); });
+after(() => { for (const path of [profile, older, tried]) rmSync(path, { recursive: true, force: true, maxRetries: 10 }); });
 
 /** The archive begins with the list of its files. */
 function archive(path: string) {
@@ -47,17 +48,23 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   // The data folder of a person has this name. It stays when the identifier changes.
   const { productName, main } = JSON.parse(files.get("package.json")!());
   assert.deepEqual([productName, main], ["Reslope", "dist/main.js"]);
-  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), [...mac ? ["Assets.car"] : [], "LICENSE.electron.txt", "LICENSES.chromium.html", "app.asar", ...mac ? ["electron.icns"] : [], "local"]);
-  assert.deepEqual(check(join(resources, "local"), root), []);
+  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), [...mac ? ["Assets.car"] : [], "LICENSE.electron.txt", "LICENSES.chromium.html", ...windows ? ["LICENSES.txt"] : [], "app.asar", ...mac ? ["electron.icns"] : [], ...windows ? ["icon.ico", "version.json"] : ["local"]]);
+  if (!windows) assert.deepEqual(check(join(resources, "local"), root), []);
   const { version: _, ...wire } = await getCurrentFuseWire(program);
   assert.deepEqual(wire, Object.fromEntries(Object.entries(fuses).map(([fuse, on]) => [fuse, (on ? "1" : "0").charCodeAt(0)])));
+  // Electron compares the archive with this at the start, and each part of it when it reads that.
+  const bytes = readFileSync(join(resources, "app.asar")), hash = createHash("sha256").update(bytes.subarray(16, 16 + bytes.readUInt32LE(12))).digest("hex");
+  if (windows) {
+    assert.ok(readFileSync(program).includes(JSON.stringify([{ file: "resources\\app.asar", alg: "SHA256", value: hash }])));
+    for (const name of ["fflate@", "react@"]) assert.ok(readFileSync(join(resources, "LICENSES.txt"), "utf8").includes("\n" + name), name);
+    const about = execFileSync("powershell", ["-NoProfile", "-Command", "$i = (Get-Item -LiteralPath $env:RESLOPE_PROGRAM).VersionInfo; $i.ProductName, $i.ProductVersion, $i.FileDescription, $i.CompanyName -join '|'"], { encoding: "utf8", env: { ...process.env, RESLOPE_PROGRAM: program } });
+    assert.equal(about.trim(), ["Reslope", version, "Reslope", "Reslope"].join("|"));
+  }
   if (!mac) return;
   const about = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(resources, "../Info.plist")], { encoding: "utf8" }));
   assert.deepEqual([about.CFBundleIdentifier, about.CFBundleName, about.CFBundleShortVersionString, about.LSMinimumSystemVersion, about.ElectronSquirrelPreventDowngrades], [identifier, "Reslope", version, "13.0", true]);
   assert.deepEqual(about.CFBundleURLTypes, [{ CFBundleURLName: "Reslope", CFBundleURLSchemes: ["dev.reslope.desktop"] }]);
   // macOS itself says on an Intel Mac that the app is not supported there, because no part of it is for that processor.
-  // Electron compares the archive with this at the start, and each part of it when it reads that.
-  const bytes = readFileSync(join(resources, "app.asar")), hash = createHash("sha256").update(bytes.subarray(16, 16 + bytes.readUInt32LE(12))).digest("hex");
   assert.deepEqual(about.ElectronAsarIntegrity, { "Resources/app.asar": { algorithm: "SHA256", hash } });
   assert.equal(execFileSync("lipo", ["-archs", program], { encoding: "utf8" }).trim(), "arm64");
   // The layers of the icon for macOS 26 and later, and one picture for the systems before it.
@@ -111,7 +118,7 @@ it("notices a changed file, a program with more rights or fewer rules, and anoth
 });
 
 it("ends before it shows anything when somebody wants to debug it from outside or log its network", async () => {
-  for (const value of ["--remote-debugging-port=0", "-remote-debugging-port=0", "--remote-debugging-port", "--remote-debugging-pipe", "--log-net-log=" + join(older, "net.json")]) {
+  for (const value of ["--remote-debugging-port=0", "-remote-debugging-port=0", "--remote-debugging-port", "--remote-debugging-pipe", "--log-net-log=" + join(older, "net.json"), ...windows ? ["/remote-debugging-port=0"] : []]) {
     const app = openProgram(inside(tried).program, older, [value]), late = setTimeout(() => app.kill("SIGKILL"), 20_000);
     assert.deepEqual(await app.gone, [1, null], value);
     clearTimeout(late);
@@ -120,7 +127,25 @@ it("ends before it shows anything when somebody wants to debug it from outside o
   }
 });
 
-it("runs a library with the parts inside, without a switch, and lets a connected agent in", async () => {
+it("opens on Windows without a library on this computer, and offers only a server", { skip: !windows }, async () => {
+  const app = openProgram(inside(tried).program, profile, ["--local-parts=" + profile]);
+  try {
+    let text = "";
+    for (const end = Date.now() + 30_000; !text.includes("Welcome to Reslope"); await Bun.sleep(50)) {
+      assert.ok(Date.now() < end && app.exitCode === null, "There is no first screen\n" + text);
+      text = await app.ask<string>("run", 0, "document.body.innerText").catch(() => "");
+    }
+    assert.match(text, /Add a server to see your team’s work\./);
+    assert.doesNotMatch(text, /This computer/);
+    assert.ok(!existsSync(join(profile, "library")));
+    assert.deepEqual(app.faults, []);
+  } finally {
+    app.kill();
+    await app.gone;
+  }
+});
+
+it("runs a library with the parts inside, without a switch, and lets a connected agent in", { skip: windows }, async () => {
   const path = join(profile, "this-computer.log"), log = () => existsSync(path) ? readFileSync(path, "utf8") : "";
   let address = "", agent: Awaited<ReturnType<typeof startAgent>> | undefined;
   for (const first of [true, false]) {
@@ -165,7 +190,7 @@ it("runs a library with the parts inside, without a switch, and lets a connected
   assert.deepEqual(check(join(inside(tried).resources, "local"), root), []);
 });
 
-it("keeps the cookies of an app that did not encrypt them, and encrypts all that it writes", async () => {
+it("keeps the cookies of an app that did not encrypt them, and encrypts all that it writes", { skip: windows }, async () => {
   const parts = join(inside(tried).resources, "local");
   for (const [name, open, encrypted] of [["before", () => openApp(older, parts), false], ["after", () => openProgram(inside(tried).program, older), true], ["last", () => openProgram(inside(tried).program, older), true]] as const) {
     const app = open();

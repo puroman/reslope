@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** What people download, from each of the computers that the workflow builds on. */
-export const files = version => [`Reslope-${version}-mac-arm64.dmg`, `Reslope-${version}-mac-arm64.zip`, `reslope_${version}_amd64.deb`, `reslope_${version}_arm64.deb`];
+export const files = version => [`Reslope-${version}-mac-arm64.dmg`, `Reslope-${version}-mac-arm64.zip`, `Reslope-${version}-windows-x64.exe`, `reslope_${version}_amd64.deb`, `reslope_${version}_arm64.deb`];
 
 /** The version of a tag, if the code is really that version. */
 export function check(tag, root) {

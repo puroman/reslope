@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import { it } from "node:test";
@@ -59,7 +59,8 @@ it("embeds the full 256px PNG in a 32-bit ICO entry", async () => {
 const electron = process.env.RESLOPE_WINDOWS_ELECTRON;
 it("writes, reads and launches two real Windows Shell Links", { skip: process.platform !== "win32" || !electron }, async () => {
   assert.ok(electron && win32.isAbsolute(electron) && win32.basename(electron).toLowerCase() === "electron.exe");
-  const root = await mkdtemp(join(tmpdir(), "Reslope shortcuts "));
+  // The folder for temporary files can have a short name like RUNNER~1, and Windows answers with the long one.
+  const root = await realpath(await mkdtemp(join(tmpdir(), "Reslope shortcuts ")));
   try {
     const dist = join(root, "app"), app = join(dist, "resources", "app"), exe = join(dist, "Reslope Test.exe");
     await cp(dirname(electron), dist, { recursive: true });

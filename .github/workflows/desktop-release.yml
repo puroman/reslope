@@ -189,9 +189,9 @@ jobs:
       - name: Check the installers against the release manifest
         run: |
           cd files
-          test "$(wc -l < SHA256SUMS)" -eq 4
+          test "$(wc -l < SHA256SUMS)" -eq 5
           test -s releases.json
-          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 7
           sha256sum --check --strict SHA256SUMS
       - name: Check the tag and the draft before and after upload
         env:
