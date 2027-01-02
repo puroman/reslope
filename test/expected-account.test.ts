@@ -248,7 +248,7 @@ const outside: [RegExp, string][] = [
   [/^\/oauth\/|^\/api\/auth\/|^\/v1\/access\/auth\//, "opens or ends a sign-in"],
   [/^\/mcp$/, "agents, which have no window and no account to show"],
   [/^\/api\/slack\/|\/og-image\.png$/, "called by other services, never as a person"],
-  [/^\/api\/(?:icons|preview|thumbnails|thumbnail-render)\//, "loaded by a frame or an image, which cannot send a header"],
+  [/^\/api\/(?:icons|preview|site-previews|thumbnails|thumbnail-render)\//, "loaded by a frame or an image, which cannot send a header"],
   [/^\/api\/connectors\//, "the return from another service in the browser"],
 ];
 
@@ -322,6 +322,8 @@ const refusal = ({ status, json, echo }: Answer) => [status, json.code, echo];
 
 it("refuses any bearer token next to a session cookie, and touches neither account", async () => {
   const ada = await withToken(), ben = await person(), both = { ...ada.headers, ...ben.headers };
+  // The key behind the tokens of pages is made at their first use.
+  await send({ path: "auth/csrf" }, ben.headers);
   const before = await dump(), refused = [400, "two_credentials", null], operator = { ...ben.headers, authorization: "Bearer operator" };
   for (const account of [ada.id, ben.id]) for (const call of [post("auth/logout"), post("artifacts", draft), { path: "feed" }]) {
     for (const headers of [both, operator]) expect(refusal(await send(call, headers, account))).toEqual(refused);

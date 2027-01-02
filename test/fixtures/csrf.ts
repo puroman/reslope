@@ -6,7 +6,7 @@ const write = /^(?:POST|PUT|PATCH|DELETE)$/;
 /** Sends requests as a page of the app does: a write signed with a cookie carries the token of that cookie. */
 export const asPage = (send: Send, mount = "") => async (request: Request): Promise<Response> => {
   const cookie = request.headers.get("cookie");
-  if (cookie && write.test(request.method) && !request.headers.has("authorization") && !request.headers.has(CSRF_HEADER)) {
+  if (cookie && write.test(request.method) && !request.headers.has(CSRF_HEADER)) {
     const headers: Record<string, string> = { cookie }, scheme = request.headers.get("x-forwarded-proto"), host = request.headers.get("host");
     if (scheme) headers["x-forwarded-proto"] = scheme;
     if (host) headers.host = host;
