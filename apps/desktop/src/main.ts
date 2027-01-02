@@ -15,6 +15,7 @@ import { tab, tint } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, scheme, wordsAgain } from "./browser-link";
 import { createCleanUp, removeLeftFolders, removeWork, type Ending } from "./clean-up";
+import { createCommandLine, thisComputer } from "./command-line";
 import { endPage } from "./end-page";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
@@ -138,6 +139,9 @@ async function start() {
     changed: () => void state().then(ownView.sendState),
   });
   const local = parts ? createLocal(parts, data, () => void hereChanged(), hereOpens) : null;
+  const command = app.isPackaged ? createCommandLine(thisComputer(join(process.resourcesPath, "cli/bin", process.platform === "win32" ? "reslope.exe" : "reslope"), app.getPath("home"), data)) : undefined;
+  // Elsewhere the installer does it. Not for another data folder, which is a trial, and not for an app that is soon somewhere else.
+  if (replaceable && data === join(app.getPath("appData"), app.getName())) void command?.start().catch(() => {});
   const updatesFile = join(data, "updates.json");
   const updates = versions ? createUpdates({
     version: app.getVersion(), on: readOn(updatesFile) ?? looksByItself, keep: on => replaceFile(updatesFile, JSON.stringify({ on })), ask: () => askVersions(versions), load: replaceable ? () => loadUpdate(versions) : undefined,
@@ -345,6 +349,9 @@ async function start() {
     showFolder: async () => { if (local) shell.showItemInFolder(local.folder); },
     // Without a library there is nothing to open for.
     openAtLogin: async on => { if (mac && (!on || await local?.exists())) app.setLoginItemSettings({ openAtLogin: on }); },
+    commandLine: async () => await command?.state() ?? null,
+    turnCommandLine: async on => { await command?.turn(on); },
+    shareCommandLine: async () => { await command?.share(); },
     approveLogin: () => shell.openExternal("x-apple.systempreferences:com.apple.LoginItems-Settings.extension"),
     signIn: id => signInTo(id),
     addAccount: id => signInTo(id, true),

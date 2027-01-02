@@ -48,8 +48,14 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   // The data folder of a person has this name. It stays when the identifier changes.
   const { productName, main } = JSON.parse(files.get("package.json")!());
   assert.deepEqual([productName, main], ["Reslope", "dist/main.js"]);
-  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), [...mac ? ["Assets.car"] : [], "LICENSE.electron.txt", "LICENSES.chromium.html", ...windows ? ["LICENSES.txt"] : [], "app.asar", ...mac ? ["electron.icns"] : [], ...windows ? ["icon.ico"] : ["local"], ...mac ? [] : ["spelling"], ...windows ? ["version.json"] : []]);
+  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), [...mac ? ["Assets.car"] : [], "LICENSE.electron.txt", "LICENSES.chromium.html", ...windows ? ["LICENSES.txt"] : [], "app.asar", "cli", ...mac ? ["electron.icns"] : [], ...windows ? ["icon.ico"] : ["local"], ...mac ? [] : ["spelling"], ...windows ? ["version.json"] : []]);
   if (!windows) assert.deepEqual(check(join(resources, "local"), root), []);
+  // In a folder whose files would make another Bun run something else.
+  const project = makeProject(join(profile, "elsewhere"), "tsconfig.json"), command = join(resources, "cli/bin", windows ? "reslope.exe" : "reslope");
+  assert.equal(execFileSync(command, ["--version"], { cwd: project.folder, encoding: "utf8" }).trim(), version);
+  assert.equal(JSON.parse(execFileSync(command, ["command-line"], { cwd: project.folder, encoding: "utf8" })).program, command);
+  assert.match(execFileSync(command, ["mcp", "--help"], { encoding: "utf8" }), /MCP/);
+  assert.ok(!project.ran());
   const { version: _, ...wire } = await getCurrentFuseWire(program);
   assert.deepEqual(wire, Object.fromEntries(Object.entries(fuses).map(([fuse, on]) => [fuse, (on ? "1" : "0").charCodeAt(0)])));
   // Electron compares the archive with this at the start, and each part of it when it reads that.

@@ -79,7 +79,7 @@ jobs:
           bun run --cwd apps/desktop keeper:test
       - if: runner.os == 'macOS'
         run: bun run --cwd apps/desktop postgres && bun run --cwd apps/desktop keeper
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile && bun install --frozen-lockfile --cwd cli
       # Everything that the app needs for a library on this computer, and the server from it.
       - if: runner.os != 'Windows'
         run: bun run --cwd apps/desktop parts
@@ -94,6 +94,14 @@ jobs:
           docker run --rm -v "$PWD/apps/desktop/package/dist/installers:/in:ro" ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f sh -ec '
             apt-get update
             apt-get install -y --no-install-recommends /in/*.deb
+            test "$(reslope --version)" = "$(dpkg-query -W -f "\${Version}" reslope)"
+            reslope command-line | grep -q "\"fixed\": true"
+            # An update keeps the command, a removal takes it, and one from elsewhere stays.
+            dpkg -i /in/*.deb && test -L /usr/bin/reslope
+            dpkg -r reslope && test ! -L /usr/bin/reslope
+            echo mine > /usr/bin/reslope
+            dpkg -i /in/*.deb && dpkg -r reslope && test "$(cat /usr/bin/reslope)" = mine
+            dpkg -i /in/*.deb
             find /usr/lib/reslope -type f -exec ldd {} + 2>/dev/null | grep "not found" && exit 1 || true'
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           sudo apt-get install -y ./apps/desktop/package/dist/installers/*.deb
