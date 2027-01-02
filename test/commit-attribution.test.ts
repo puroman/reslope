@@ -19,6 +19,13 @@ test("commit checks allow human collaborators and reject agent attribution", () 
     expect(check).toThrow(/sign off/i);
     git("commit", "--allow-empty", "-sm", title, "--author=dependabot[bot] <pat@example.org>");
     expect(check).toThrow(/title/i);
+    const squashed = "Update design gallery page pictures after library sidebar change (#1357)";
+    git("commit", "--allow-empty", "-sm", squashed);
+    expect(check).not.toThrow();
+    git("commit", "--allow-empty", "-m", squashed);
+    expect(check).toThrow(/sign off/i);
+    git("commit", "--allow-empty", "-sm", `${"a".repeat(72)} (#1357)`);
+    expect(check).toThrow(/title/i);
     git("branch", "side");
     git("commit", "--allow-empty", "-sm", "Document Claude", "-m", "Co-authored-by: Alex <alex@example.org>");
     expect(check).not.toThrow();
