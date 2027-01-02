@@ -5,7 +5,10 @@ import { grantHandlers } from "./grants";
 import { hostHandlers } from "./hosts";
 import { managementHandlers } from "./management";
 import { mediaHandlers } from "./media";
+import { previewHandlers } from "./previews";
 import { recordHandlers } from "./records";
+import { recoveryHandlers } from "./recovery";
+import { reviewHandlers } from "./reviews";
 import { transferHandlers } from "./transfer";
 
-export const handlers = { ...managementHandlers, ...grantHandlers, ...domainHandlers, ...hostHandlers, ...contentHandlers, ...recordHandlers, ...mediaHandlers, ...transferHandlers };
+export const handlers = { ...managementHandlers, ...grantHandlers, ...domainHandlers, ...hostHandlers, ...contentHandlers, ...recordHandlers, ...mediaHandlers, ...transferHandlers, ...reviewHandlers, ...previewHandlers, ...recoveryHandlers };

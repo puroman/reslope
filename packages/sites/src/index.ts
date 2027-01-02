@@ -1,7 +1,7 @@
 import type { SitePluginV1 } from "@reslope/contracts/hosted-sites";
 export * from "./files";
 export * from "./fields";
-export { digest } from "./html";
+export { digest, relocateStyles } from "./html";
 export * from "./paths";
 export { checkTemplates, view, type Source } from "./pages";
 export * from "./policy";

@@ -1,6 +1,7 @@
 // The gate in front of every older path that can change what a site shows: official versions, main links, restores and copies.
 import { forbidden, SiteError } from "@/lib/hosted-sites/errors";
-import { bump, carryOfficial, isActivated, isApproved, liveHosts, readState, setState, type By } from "@/lib/hosted-sites/publishing";
+import { bump, carryOfficial, isActivated, liveHosts, readState, setState, type By } from "@/lib/hosted-sites/publishing";
+import { assertApproved } from "@/lib/hosted-sites/reviews";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { assertServable } from "@/lib/site-records";
 import { assertPublisher, type Credential } from "@/lib/site-rights";
@@ -9,16 +10,14 @@ import type { Site } from "@/lib/types";
 
 /** Refuses a change of the live content by anybody without the permission `site.publish`. For an artifact that is not activated nothing changes. */
 export async function assertMayPublish(q: RbacQuery, site: Site, session: Credential | null, versionId?: string | null): Promise<void> {
-  const { activated, requireReview } = await readState(q, site.id);
-  if (!activated) return;
+  if (!await isActivated(q, site.id)) return;
   const refuse = (message: string, details = {}) => { throw forbidden("site_publish_required", message, { scope: "sites:publish", ...details }); };
   if (!session) return refuse("Sign in to publish. This artifact is served on its own address.");
   await assertPublisher(q, site, session, await liveHosts(q, site.id));
   // Visitors see it from the next request on, so it has to work now.
-  if (versionId) await assertServable(q, site.id, versionId);
-  if (versionId && requireReview && !await isApproved(q, site.id, "version:" + versionId)) {
-    throw forbidden("review_required", "This site needs an approval of the exact version before it can be published.", { version: versionId });
-  }
+  if (!versionId) return;
+  await assertServable(q, site.id, versionId);
+  await assertApproved(q, site.id, "version:" + versionId);
 }
 
 /** The same as a question, for a change that another folder or setting causes. */

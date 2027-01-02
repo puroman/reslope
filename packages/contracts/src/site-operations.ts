@@ -91,6 +91,13 @@ const mediaContent = z.string().min(1).describe("The file as base64.");
 const mediaName = text(300).optional().describe("The name of the file. It becomes part of its address.");
 const alt = z.string().trim().max(1000).describe("What the picture shows, for people who cannot see it.");
 const redirectOldSlug = z.boolean().default(false).describe("Redirect the earlier address when the slug changed.");
+/** What is reviewed: a version, or one revision of a record. */
+const subject = {
+  version: version.optional().describe("A version of the site. Or name a collection, a record and a revision."),
+  collection: collection.optional(), record: recordId.optional(), revision: revision.optional(),
+};
+const comment = id.describe("The ID of the comment.");
+const preview = id.describe("The ID of the preview.");
 const drafts = ["sites:write", "sites:publish", "sites:preview", "sites:review"] as const;
 
 const limits = z.strictObject(Object.fromEntries(Object.entries(GRANT_LIMITS).map(([name, { most }]) => [name, z.number().int().min(0).max(most).optional()])));
@@ -130,6 +137,10 @@ export const siteOperations = define(
   { name: "grant_revoke", method: "DELETE", path: "/api/v1/me/agent-grants/{grantId}", cli: "grants revoke",
     summary: "End a grant at once. Its scheduled publications are cancelled and its previews stop. Published content stays.",
     input: z.strictObject({ grantId: id }), scopes: [], person: "manager", destructive: true },
+  { name: "grant_recover", method: "POST", path: "/api/v1/me/agent-grants/{grantId}/revoke-and-recover", cli: "grants recover",
+    summary: "End a grant and take back what it published. Without apply it only lists the changes and the conflicts.",
+    input: z.strictObject({ grantId: id, apply: z.boolean().default(false).describe("Make the changes. Otherwise nothing changes.") }),
+    scopes: [], person: "manager", destructive: true },
   { name: "connection_grant", method: "PUT", path: "/api/v1/me/connections/{connectionId}/agent-grant", cli: "grants connect",
     summary: "Give the same rights to an app that is already connected, such as an MCP client. It keeps its own token.",
     input: z.strictObject({ connectionId: id, ...grant }), scopes: [], person: "manager" },
@@ -288,6 +299,39 @@ export const siteOperations = define(
   { name: "content_import", method: "POST", path: "/api/v1/artifacts/{slug}/site/content", cli: "sites content import",
     summary: "Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none.",
     input: z.strictObject({ slug, content: siteContent, publish: z.boolean().default(false).describe("Publish what was published in the export. Needs sites:publish.") }), scopes: ["sites:write"], person: "member", file: "content" },
+  { name: "review_submit", method: "POST", path: "/api/v1/artifacts/{slug}/site-reviews/requests", cli: "sites reviews submit",
+    summary: "Ask for the approval of one exact version, or of one exact revision of a record.", input: z.strictObject({ slug, ...subject, note: note.describe("What the reviewer should look at.") }), scopes: ["sites:write"], person: "member" },
+  { name: "review_withdraw", method: "DELETE", path: "/api/v1/artifacts/{slug}/site-reviews/requests", cli: "sites reviews withdraw",
+    summary: "Take back a request for approval that nobody has answered.", input: z.strictObject({ slug, ...subject }), scopes: ["sites:write"], person: "member" },
+  { name: "review_list", method: "GET", path: "/api/v1/artifacts/{slug}/site-reviews", cli: "sites reviews list",
+    summary: "List what waits for an approval, and what was approved or rejected.", input: z.strictObject({ slug, state: z.enum(["waiting", "approved", "rejected", "cancelled"]).optional(), limit, cursor }), scopes: drafts, person: "member", managed: true },
+  { name: "review_compare", method: "GET", path: "/api/v1/artifacts/{slug}/site-reviews/compare", cli: "sites reviews compare",
+    summary: "Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now.", input: z.strictObject({ slug, ...subject }), scopes: drafts, person: "member", managed: true },
+  { name: "review_decide", method: "POST", path: "/api/v1/artifacts/{slug}/site-reviews", cli: "sites reviews decide",
+    summary: "Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review.",
+    input: z.strictObject({ slug, ...subject, decision: z.enum(["approve", "reject"]), note: note.describe("The answer to the author.") }), scopes: ["sites:review"], person: "manager" },
+  { name: "comment_create", method: "POST", path: "/api/v1/artifacts/{slug}/records/{collection}/{record}/comments", cli: "sites comments create",
+    summary: "Comment on a record, on one of its fields or on words in it, or answer a comment.",
+    input: z.strictObject({ slug, collection, record: recordId, body: z.string().trim().min(1).max(10_000), field: text(64).optional().describe("The field that it is about."), quote: text(1000).optional().describe("The words in that field that it is about."),
+      replyTo: id.optional().describe("The comment that this one answers."), revision: revision.optional().describe("The revision that you read. The default is the latest one.") }), scopes: ["sites:write", "sites:publish", "sites:review"], person: "member" },
+  { name: "comment_list", method: "GET", path: "/api/v1/artifacts/{slug}/site/comments", cli: "sites comments list",
+    summary: "List the comments on the records of a site, each with its answers.", input: z.strictObject({ slug, collection: collection.optional(), record: recordId.optional(), state: z.enum(["open", "resolved"]).optional(), limit, cursor }), scopes: drafts, person: "member" },
+  { name: "comment_resolve", method: "PATCH", path: "/api/v1/artifacts/{slug}/site/comments/{comment}", cli: "sites comments resolve",
+    summary: "Close a comment, and name the revision that settled it. Or open it again.", input: z.strictObject({ slug, comment, resolved: z.boolean().default(true), revision: revision.optional().describe("The revision that does what the comment asks for.") }),
+    scopes: ["sites:write", "sites:publish", "sites:review"], person: "member" },
+  { name: "preview_create", method: "POST", path: "/api/v1/artifacts/{slug}/site/previews", cli: "sites previews create",
+    summary: "Make a private preview of drafts. Its link works once, soon, and ends with your rights.",
+    input: z.strictObject({ slug, version: version.optional().describe("The default is the latest version."), drafts: z.boolean().default(true).describe("Show the latest draft of each record. Otherwise only what is published, and the revisions that you name."),
+      revisions: z.array(z.strictObject({ collection, record: recordId, revision })).max(200).default([]).describe("Show exactly these revisions."),
+      view: z.enum(["page", "reader"]).optional().describe("page opens it as a site on an address of its own, when this server has a domain for previews. reader opens it in the sandbox of the app."),
+      minutes: z.number().int().min(5).max(1440).default(60).describe("How long it can be used.") }),
+    scopes: ["sites:preview"], person: "member" },
+  { name: "preview_list", method: "GET", path: "/api/v1/artifacts/{slug}/site/previews", cli: "sites previews list",
+    summary: "List the previews of a site that can still be used.", input: z.strictObject({ slug }), scopes: drafts, person: "member" },
+  { name: "preview_page", method: "GET", path: "/api/v1/artifacts/{slug}/site/previews/{preview}/page", cli: "sites previews page",
+    summary: "Read one page of a preview as visitors would get it: its status, its headers and its text.", input: z.strictObject({ slug, preview, path: z.string().regex(/^\//, "starts with /").max(2000).default("/").describe("The address on the site, such as /blog/hello.") }), scopes: ["sites:preview"], person: "member", prints: "text" },
+  { name: "preview_revoke", method: "DELETE", path: "/api/v1/artifacts/{slug}/site/previews/{preview}", cli: "sites previews revoke",
+    summary: "End a preview at once.", input: z.strictObject({ slug, preview }), scopes: drafts, person: "member", destructive: true },
   { name: "site_domains", method: "GET", path: "/api/v1/me/sites/domains", cli: "sites domains",
     summary: "List the domains whose host names you can bind.", input: z.strictObject({}), scopes: ["sites:bind", "sites:write"], person: "member" },
   { name: "host_bind", method: "POST", path: "/api/v1/artifacts/{slug}/hosts", cli: "sites bind",

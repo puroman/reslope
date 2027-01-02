@@ -64,11 +64,3 @@ export async function handOver(q: RbacQuery, site: { id: string; title: string; 
   await notify(q, site.ownerId ?? null, `You gave "${site.title}" to another owner. Its site is offline${list}.`, site.id, now);
   await notify(q, to, `"${site.title}" is yours now. Its site stays offline until you switch each host name on${list}.`, site.id, now);
 }
-
-/** Who wrote a version or a revision. The same credential cannot approve it. */
-export async function recordAuthor(q: RbacQuery, siteId: string, subject: string, credentialId: string) {
-  await q("INSERT INTO hosted_sites_authors(site_id,subject,credential_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [siteId, subject, credentialId]);
-}
-export async function isApproved(q: RbacQuery, siteId: string, subject: string) {
-  return (await q("SELECT id FROM hosted_sites_reviews WHERE site_id=$1 AND subject=$2 AND state='approved'", [siteId, subject])).length > 0;
-}

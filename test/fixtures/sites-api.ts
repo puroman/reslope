@@ -14,6 +14,7 @@ import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { isolatePostgres } from "./isolated-postgres";
 import { routes } from "./page-routes";
 import { siteConfig } from "@reslope/contracts/hosted-sites";
+import { draftPreviews } from "@/lib/application/hosted-sites/previews";
 import { hostedSiteReader } from "@/lib/hosted-site-reader";
 import { internalSites } from "../../apps/api/src/http/internal-sites";
 import { siteHandler } from "../../apps/web/src/hosted-sites";
@@ -70,7 +71,7 @@ export async function onHost(site: { id: string; version: string }, owner: Accou
 
 /** A visitor of a host name: the web process in front of the private listener of the API, without the network between them. */
 export function visitor() {
-  const config = siteConfig(process.env)!, api = internalSites(config, "internal", "ask", hostedSiteReader);
+  const config = siteConfig(process.env)!, api = internalSites(config, "internal", "ask", hostedSiteReader, draftPreviews);
   const asked: string[] = [];
   const web = siteHandler(config, "internal", "http://api:4302", (url, options) => { asked.push(url.pathname.split("/").pop()!); return api(new Request(url, options)); });
   return Object.assign(async (address: string, headers: Record<string, string> = {}, method = "GET") => {

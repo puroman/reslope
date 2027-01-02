@@ -63,7 +63,7 @@ async function slugs(q: RbacQuery, grants: Grant[]) {
   return found;
 }
 const shown = async (q: RbacQuery, grant: Grant) => describeGrant(grant, await slugs(q, [grant]));
-async function own(q: RbacQuery, id: string, userId: string) {
+export async function own(q: RbacQuery, id: string, userId: string) {
   const [row] = await q("SELECT * FROM hosted_sites_grants WHERE id=$1 AND user_id=$2", [id, userId]);
   if (!row) throw missing("Grant");
   return toGrant(row);
@@ -81,7 +81,7 @@ async function create(context: Context, input: NewTerms, connectionId: string | 
   return { grant: view, ...(token && { token }) };
 }
 
-async function end(context: Context, grant: Grant) {
+export async function end(context: Context, grant: Grant) {
   const { q, now, caller } = context;
   if (!await revokeGrant(q, grant.id, caller!.credentialId, now)) return false;
   await endGrantWork(q, grant, now);

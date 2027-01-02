@@ -1,11 +1,12 @@
 // The rules for the content of a site: what fits its fields, what may be published, and what a new version has to keep working.
 import { config, dataLimits, limits } from "@/lib/config";
 import { getDataStore } from "@/lib/data/store";
-import { conflict, forbidden, invalid, missing, SiteError } from "@/lib/hosted-sites/errors";
+import { conflict, invalid, missing, SiteError } from "@/lib/hosted-sites/errors";
 import { notify, writeAudit } from "@/lib/hosted-sites/ledger";
 import { mediaByIds, setUses, showVersion } from "@/lib/hosted-sites/media";
-import { isApproved, liveHosts, readState, type By } from "@/lib/hosted-sites/publishing";
+import { liveHosts, type By } from "@/lib/hosted-sites/publishing";
 import { countRecords, published, publishRevision, recordOf, revisionOf, saveDraft, toPlan, type Data, type Item, type Revision } from "@/lib/hosted-sites/records";
+import { assertApproved } from "@/lib/hosted-sites/reviews";
 import { toSite } from "@/lib/metadata-model";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import type { RbacQuery } from "@/lib/rbac-store";
@@ -85,10 +86,8 @@ export async function assertServable(q: RbacQuery, siteId: string, versionId: st
   return rules;
 }
 /** Publishes one exact revision. The caller holds the lock on the artifact and has checked the rights. */
-export async function publishOne(q: RbacQuery, site: Site, item: Item, revision: Revision, { rules, redirect, sameAs, by, now }: { rules: SiteRules; redirect?: boolean; /** The approved revision that it repeats word for word. */ sameAs?: string; by: By; now: number }) {
-  if ((await readState(q, site.id)).requireReview && !await isApproved(q, site.id, "revision:" + revision.id) && !(sameAs && await isApproved(q, site.id, "revision:" + sameAs))) {
-    throw forbidden("review_required", "This site needs an approval of the exact revision before it can be published.", { revision: revision.id });
-  }
+export async function publishOne(q: RbacQuery, site: Site, item: Item, revision: Revision, { rules, redirect, sameAs, decided, by, now }: { rules: SiteRules; redirect?: boolean; /** The approved revision that it repeats word for word. */ sameAs?: string; /** The owner decides it here and now. */ decided?: boolean; by: By; now: number }) {
+  if (!decided) await assertApproved(q, site.id, "revision:" + revision.id, sameAs && "revision:" + sameAs);
   await assertFits(q, site.id, rules, item, revision);
   const given = revision.data.publishedAt;
   await publishRevision(q, item, { ...revision, slug: slugOf(rules, item.collection, revision.data) }, { redirect, date: typeof given === "string" ? Date.parse(given) : null }, by, now);

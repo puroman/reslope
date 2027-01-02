@@ -54,7 +54,7 @@ test("private listener authenticates reads and isolates TLS decisions", async ()
     media: async () => null,
     records: async (_host, version) => version === "v1" ? { items: [], total: 0 } : null,
     file: async (_host, version, path, range) => version !== "v1" ? null : range === "bytes=90-" ? { bytes: null, total: 12 } : { bytes: new TextEncoder().encode(path), ...(range && { part: [0, 11] as [number, number], total: 12 }) },
-  });
+  }, { open: async () => null, read: async () => null });
   const send = (path: string, token = "") => handle(new Request("http://api:4302/internal/sites/" + path,
     { headers: { "X-Reslope-Internal": token } }));
   expect((await send("state?host=example.dev")).status).toBe(403);

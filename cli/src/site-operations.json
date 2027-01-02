@@ -325,6 +325,34 @@
   ]
  },
  {
+  "name": "grant_recover",
+  "summary": "End a grant and take back what it published. Without apply it only lists the changes and the conflicts.",
+  "method": "POST",
+  "path": "/api/v1/me/agent-grants/{grantId}/revoke-and-recover",
+  "cli": "grants recover",
+  "person": "manager",
+  "scopes": [],
+  "destructive": true,
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "apply": {
+    "default": false,
+    "description": "Make the changes. Otherwise nothing changes.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "grantId"
+  ]
+ },
+ {
   "name": "connection_grant",
   "summary": "Give the same rights to an app that is already connected, such as an MCP client. It keeps its own token.",
   "method": "PUT",
@@ -2954,6 +2982,627 @@
   "required": [
    "slug",
    "content"
+  ]
+ },
+ {
+  "name": "review_submit",
+  "summary": "Ask for the approval of one exact version, or of one exact revision of a record.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site-reviews/requests",
+  "cli": "sites reviews submit",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "note": {
+    "description": "What the reviewer should look at.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_withdraw",
+  "summary": "Take back a request for approval that nobody has answered.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site-reviews/requests",
+  "cli": "sites reviews withdraw",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_list",
+  "summary": "List what waits for an approval, and what was approved or rejected.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site-reviews",
+  "cli": "sites reviews list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "waiting",
+     "approved",
+     "rejected",
+     "cancelled"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_compare",
+  "summary": "Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site-reviews/compare",
+  "cli": "sites reviews compare",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_decide",
+  "summary": "Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site-reviews",
+  "cli": "sites reviews decide",
+  "person": "manager",
+  "scopes": [
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "decision": {
+    "type": "string",
+    "enum": [
+     "approve",
+     "reject"
+    ]
+   },
+   "note": {
+    "description": "The answer to the author.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "decision"
+  ]
+ },
+ {
+  "name": "comment_create",
+  "summary": "Comment on a record, on one of its fields or on words in it, or answer a comment.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/comments",
+  "cli": "sites comments create",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "body": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 10000
+   },
+   "field": {
+    "description": "The field that it is about.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 64
+   },
+   "quote": {
+    "description": "The words in that field that it is about.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 1000
+   },
+   "replyTo": {
+    "description": "The comment that this one answers.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "revision": {
+    "description": "The revision that you read. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "body"
+  ]
+ },
+ {
+  "name": "comment_list",
+  "summary": "List the comments on the records of a site, each with its answers.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/comments",
+  "cli": "sites comments list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "open",
+     "resolved"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "comment_resolve",
+  "summary": "Close a comment, and name the revision that settled it. Or open it again.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/comments/{comment}",
+  "cli": "sites comments resolve",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "comment"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "comment": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the comment."
+   },
+   "resolved": {
+    "default": true,
+    "type": "boolean"
+   },
+   "revision": {
+    "description": "The revision that does what the comment asks for.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "comment"
+  ]
+ },
+ {
+  "name": "preview_create",
+  "summary": "Make a private preview of drafts. Its link works once, soon, and ends with your rights.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/previews",
+  "cli": "sites previews create",
+  "person": "member",
+  "scopes": [
+   "sites:preview"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "drafts": {
+    "default": true,
+    "description": "Show the latest draft of each record. Otherwise only what is published, and the revisions that you name.",
+    "type": "boolean"
+   },
+   "revisions": {
+    "default": [],
+    "description": "Show exactly these revisions.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "collection": {
+       "type": "string",
+       "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+       "description": "A collection that the rules declare, such as posts."
+      },
+      "record": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+       "description": "The ID of the record."
+      },
+      "revision": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "The exact revision of the record."
+      }
+     },
+     "required": [
+      "collection",
+      "record",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "view": {
+    "description": "page opens it as a site on an address of its own, when this server has a domain for previews. reader opens it in the sandbox of the app.",
+    "type": "string",
+    "enum": [
+     "page",
+     "reader"
+    ]
+   },
+   "minutes": {
+    "default": 60,
+    "description": "How long it can be used.",
+    "type": "integer",
+    "minimum": 5,
+    "maximum": 1440
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "preview_list",
+  "summary": "List the previews of a site that can still be used.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/previews",
+  "cli": "sites previews list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "preview_page",
+  "summary": "Read one page of a preview as visitors would get it: its status, its headers and its text.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/previews/{preview}/page",
+  "cli": "sites previews page",
+  "person": "member",
+  "scopes": [
+   "sites:preview"
+  ],
+  "prints": "text",
+  "address": [
+   "slug",
+   "preview"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "preview": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the preview."
+   },
+   "path": {
+    "default": "/",
+    "description": "The address on the site, such as /blog/hello.",
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^\\/"
+   }
+  },
+  "required": [
+   "slug",
+   "preview"
+  ]
+ },
+ {
+  "name": "preview_revoke",
+  "summary": "End a preview at once.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/previews/{preview}",
+  "cli": "sites previews revoke",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "preview"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "preview": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the preview."
+   }
+  },
+  "required": [
+   "slug",
+   "preview"
   ]
  },
  {

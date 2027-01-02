@@ -1,10 +1,12 @@
 // Creates a site, changes its files and decides which version visitors see.
+import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { assertCanCreate } from "@/lib/auth";
 import { rbacQuery } from "@/lib/db";
 import { conflict, forbidden, invalid, missing } from "@/lib/hosted-sites/errors";
 import { saveGrant } from "@/lib/hosted-sites/grants";
 import { readSetting } from "@/lib/hosted-sites/ledger";
-import { bump, isApproved, liveHosts, readState, recordPublication, setState } from "@/lib/hosted-sites/publishing";
+import { bump, isActivated, liveHosts, readState, recordPublication, setState } from "@/lib/hosted-sites/publishing";
+import { assertApproved } from "@/lib/hosted-sites/reviews";
 import { changeMainLink, getSiteSharing } from "@/lib/main-link";
 import { recordOf, revisionOf, stateAt } from "@/lib/hosted-sites/records";
 import { createId, toSite } from "@/lib/metadata-model";
@@ -57,18 +59,16 @@ async function versionFor(site: Site, version: string | undefined) {
 
 /** Refuses a version that visitors may not get yet. For a site that is served, the older paths ask for the same. */
 async function assertPublishable({ q, caller }: Context, site: Site, version: string) {
-  const { activated, requireReview } = await readState(q, site.id);
-  if (activated) return assertMayPublish(q, site, credentialOf(caller), version);
+  if (await isActivated(q, site.id)) return assertMayPublish(q, site, credentialOf(caller), version);
   await assertRecordsFit(q, site.id, version, await versionRules(site.id, version));
-  if (requireReview && !await isApproved(q, site.id, "version:" + version)) throw forbidden("review_required", "This site needs an approval of the exact version before it can be published.", { version });
+  await assertApproved(q, site.id, "version:" + version);
 }
-async function setOfficial(context: Context, site: Site & { ownerId: string }, version: string | null, expectedRevision: number | undefined) {
+export async function setOfficial(context: Context, site: Site & { ownerId: string }, version: string | null, expectedRevision: number | undefined) {
   const { q, caller, request, now } = context, before = site.officialVersionId ?? null, credential = credentialOf(caller);
   if (expectedRevision !== undefined && expectedRevision !== (site.officialRevision ?? 0)) throw conflict("revision_conflict", "Somebody published since you read the site.", { officialVersion: before, officialRevision: site.officialRevision ?? 0 });
   const changed = await changeOfficial(q, site, version, { by: credential.userId, now });
   if (!changed) return site;
-  const { activated } = await readState(q, site.id);
-  if (activated) await followOfficial(q, changed, before, credential, now);
+  if (await isActivated(q, site.id)) await followOfficial(q, changed, before, credential, now);
   else await recordPublication(q, site.id, "version", { before, after: version }, { userId: credential.userId, credentialId: credential.id }, now);
   await writeCommitAudit(q, auditRow(actingAs(credential, request).audit, site.id, version ?? before, version ? "official.set" : "official.clear"), now);
   return changed;
@@ -90,9 +90,11 @@ async function momentOf(q: Context["q"], siteId: string, version: string | undef
   const [next] = await q("SELECT MIN(generation) AS generation FROM hosted_sites_publications WHERE site_id=$1 AND kind='version' AND generation>$2", [siteId, Number(row.generation)]);
   return next?.generation == null ? Number.MAX_SAFE_INTEGER : Number(next.generation) - 1;
 }
-async function openLink(context: Context, site: Site, audience: "public" | "anyone" | "private") {
-  const { q, caller, request } = context, { policy } = await getSiteSharing(site, q);
-  if (policy.audience !== audience) await changeMainLink(q, site, { action: "custom", policy: { ...policy, audience } }, actingAs(credentialOf(caller), request).by);
+export async function openLink(context: Context, site: Site, audience: SharingPolicy["audience"]) {
+  const { q, caller, request, now } = context, { policy } = await getSiteSharing(site, q), { id, userId } = credentialOf(caller);
+  if (policy.audience === audience) return audience;
+  await changeMainLink(q, site, { action: "custom", policy: { ...policy, audience } }, actingAs({ id, userId }, request).by);
+  await recordPublication(q, site.id, "sharing", { before: policy.audience, after: audience }, { userId, credentialId: id }, now);
   return policy.audience;
 }
 const reload = async ({ q }: Context, id: string) => toSite((await q("SELECT * FROM sites WHERE id=$1", [id]))[0]);

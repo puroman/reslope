@@ -1,3 +1,4 @@
+import { draftPreviews } from "@/lib/application/hosted-sites/previews";
 import { hostedSiteReader } from "@/lib/hosted-site-reader";
 import { internalSites } from "./internal-sites";
 import { hostGate } from "@reslope/contracts/hosted-sites";
@@ -84,7 +85,7 @@ export function listenBun(hostname: string, port: number, basePath: string, fron
   });
   const internal = sites && Bun.serve({
     hostname, port: config.internalPort, development: false, idleTimeout: 10, maxRequestBodySize: 8192,
-    fetch: internalSites(sites, config.internalToken, config.sitesAskToken, hostedSiteReader),
+    fetch: internalSites(sites, config.internalToken, config.sitesAskToken, hostedSiteReader, draftPreviews),
   });
   return {
     origin: server.url.origin,

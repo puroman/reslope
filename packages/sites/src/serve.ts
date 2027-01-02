@@ -1,6 +1,6 @@
 // Answers one request for a site. Everything it needs comes from the caller, so a live page and a preview are made in the same way.
 import { requestPath, typeOf } from "./files";
-import { read, styleHashes } from "./html";
+import { read, relocate, styleHashes } from "./html";
 import { generate, headOfFile, numberOf, renderTemplate, type Place, type Source } from "./pages";
 import { hashedName, policyOf, SVG_POLICY } from "./policy";
 import { indexed, resolve } from "./resolve";
@@ -20,6 +20,8 @@ export interface Visit {
   mirror?: boolean;
   /** A preview. Nothing of it may stay in a browser or anywhere else. */
   preview?: boolean;
+  /** Where the site stands when it is not at the top of its address, such as /previews/abc. Addresses in pages and styles get it in front. */
+  base?: string;
 }
 export interface Page {
   status: number;
@@ -45,16 +47,16 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit): Pro
   const path = requestPath(visit.target), answer = path === null ? { kind: "missing" as const } : resolve(rules, path), query = new URLSearchParams(visit.target.split("#", 1)[0].split("?", 2)[1] ?? "");
   const closed = visit.noindex || !!visit.preview, place: Place = { rules, source, origin: `https://${visit.host}`, noindex: closed };
   const headers = (type: string, cache: string, noindex = false): Record<string, string> => ({
-    "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": visit.preview ? "no-store" : cache,
-    "Referrer-Policy": rules.headers["Referrer-Policy"] ?? "strict-origin-when-cross-origin",
+    "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": visit.preview ? "private, no-store" : cache,
+    "Referrer-Policy": visit.preview ? "no-referrer" : rules.headers["Referrer-Policy"] ?? "strict-origin-when-cross-origin",
     "Content-Security-Policy": type === "image/svg+xml" ? SVG_POLICY : policy(rules, visit.app),
     ...(rules.headers["X-Frame-Options"] && { "X-Frame-Options": rules.headers["X-Frame-Options"] }),
     ...(rules.headers["Permissions-Policy"] && { "Permissions-Policy": rules.headers["Permissions-Policy"] }),
     ...(closed ? { "X-Robots-Tag": "noindex, nofollow" } : noindex || (path !== null && !indexed(rules, path)) ? { "X-Robots-Tag": "noindex" } : {}),
   });
   const html = async (text: string, cache: string, status = 200, noindex = false): Promise<Page> => {
-    const result = { status, headers: headers(HTML, cache, noindex), body: encode(text), file: null };
-    if (rules.inlineStyles === "hashes") result.headers["Content-Security-Policy"] = policy(rules, visit.app, await styleHashes(read(text)));
+    const placed = visit.base ? relocate(text, visit.base) : text, result = { status, headers: headers(HTML, cache, noindex), body: encode(placed), file: null };
+    if (rules.inlineStyles === "hashes") result.headers["Content-Security-Policy"] = policy(rules, visit.app, await styleHashes(read(placed)));
     return result;
   };
   const absent = async (status: 404 | 410): Promise<Page> => {
@@ -62,10 +64,11 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit): Pro
     const made = template ? await renderTemplate(place, template, null, path ?? "/", {}, query, status) : null, body = file ? await source.file(file) : null;
     const text = made?.kind === "page" ? withHead(readPage(made.html), made.head && made.head.html, made.lang) : body && new TextDecoder().decode(body);
     const page = text ? await html(text, "no-store", status) : { status, headers: headers(HTML, "no-store"), body: null, file: null };
-    page.headers["X-Robots-Tag"] = "noindex";
+    page.headers["X-Robots-Tag"] = closed ? "noindex, nofollow" : "noindex";
+    if (visit.preview) page.headers["Cache-Control"] = "private, no-store";
     return page;
   };
-  const redirect = (to: string, status: number): Page => ({ status, headers: { Location: to, "Cache-Control": visit.preview ? "no-store" : REVALIDATE }, body: null, file: null });
+  const redirect = (to: string, status: number): Page => ({ status, headers: { Location: visit.base && to.startsWith("/") ? visit.base + to : to, "Cache-Control": visit.preview ? "private, no-store" : REVALIDATE, ...(visit.preview && { "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" }) }, body: null, file: null });
 
   switch (answer.kind) {
     case "redirect": {
@@ -93,7 +96,7 @@ export async function serve(rules: SiteRules, source: Source, visit: Visit): Pro
       const made = answer.kind === "sitemap" && closed && !visit.mirror ? null : await generate(place, answer, path!, query);
       if (!made) return absent(404);
       const result = { status: 200, headers: headers(made.type, age(answer.kind === "feed" ? rules.cache.feeds : 0), answer.kind === "json"), body: encode(made.body), file: null };
-      if (answer.kind === "json") result.headers["Access-Control-Allow-Origin"] = "*";
+      if (answer.kind === "json" && !visit.preview) result.headers["Access-Control-Allow-Origin"] = "*";
       return result;
     }
   }

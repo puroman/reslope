@@ -105,7 +105,8 @@ export async function saveDraft(q: RbacQuery, key: RecordKey, item: Item | null,
 async function prune(q: RbacQuery, key: RecordKey, most: number) {
   await q(`DELETE FROM hosted_sites_revisions WHERE ${ofRecord} AND published_at IS NULL AND number<=(SELECT MAX(number) FROM hosted_sites_revisions WHERE ${ofRecord})-CAST($4 AS INTEGER)
     AND id NOT IN (SELECT revision_id FROM hosted_sites_schedules WHERE site_id=$1 AND state='waiting')
-    AND id NOT IN (SELECT revision_id FROM hosted_sites_notes WHERE site_id=$1 AND collection=$2 AND record_id=$3)`, [...keys(key), most]);
+    AND id NOT IN (SELECT revision_id FROM hosted_sites_notes WHERE site_id=$1 AND collection=$2 AND record_id=$3)
+    AND NOT EXISTS (SELECT 1 FROM hosted_sites_reviews w WHERE w.site_id=$1 AND w.subject='revision:' || hosted_sites_revisions.id AND w.state IN ('waiting','approved'))`, [...keys(key), most]);
 }
 
 /** Shows visitors exactly this revision. The caller has checked it against the live version. */

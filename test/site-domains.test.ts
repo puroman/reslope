@@ -3,6 +3,7 @@ import { internalSites } from "../apps/api/src/http/internal-sites";
 import { endSameSite, recheckDomains } from "@/lib/application/hosted-sites/upkeep";
 import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
+import { draftPreviews } from "@/lib/application/hosted-sites/previews";
 import { __resetCertificatesForTests, hostedSiteReader } from "@/lib/hosted-site-reader";
 import { __setSiteDnsForTests } from "@/lib/site-dns";
 import { account, artifact, audited, call, grant, manager, notices, sitesOff, sitesOn, type Account } from "./fixtures/sites-api";
@@ -217,7 +218,7 @@ it("serves only files of the version that the host name shows now", async () => 
   const owner = await account(), { token } = await server(), site = await artifact(owner), host = "www.example.dev";
   await local(token, host);
   await call(owner, "POST", hosts(site.slug), { hostname: host, enable: site.version });
-  const ask = (path: string) => internalSites(config.hostedSites!, "internal", "ask", hostedSiteReader)(new Request("http://api:4302/internal/sites/" + path, { headers: { "x-reslope-internal": "internal" } }));
+  const ask = (path: string) => internalSites(config.hostedSites!, "internal", "ask", hostedSiteReader, draftPreviews)(new Request("http://api:4302/internal/sites/" + path, { headers: { "x-reslope-internal": "internal" } }));
   expect((await ask(`file?host=${host}&version=${site.version}&path=index.html`)).status).toBe(200);
   expect((await ask(`file?host=${host}&version=other&path=index.html`)).status).toBe(404);
   await rbacQuery("UPDATE sites SET official_revision=2 WHERE id=$1", [site.id]);

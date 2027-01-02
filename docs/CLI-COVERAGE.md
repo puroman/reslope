@@ -17,8 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| Sites on their own host names | 69 | 0 | 0 |
-| **All** | 308 | 9 | 0 |
+| Sites on their own host names | 82 | 0 | 0 |
+| **All** | 321 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -333,6 +333,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List your agent grants and what each one may do | site owner | `reslope grants list` | `reslope_sites_read` |
 | Change the scopes, artifacts, host names, limits or end of a grant | site owner | `reslope grants update` | `reslope_sites_write` |
 | End a grant at once | site owner | `reslope grants revoke` | `reslope_sites_write` |
+| End a grant and take back what it published | site owner | `reslope grants recover` | `reslope_sites_write` |
 | Give the same rights to an app that is already connected, such as an MCP client | site owner | `reslope grants connect` | `reslope_sites_write` |
 | List the agent grants of every account on this server | server admin | `reslope admin grants list` | `reslope_sites_read` |
 | End anybody's agent grant as a safety action | server admin | `reslope admin grants revoke` | `reslope_sites_write` |
@@ -390,6 +391,18 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Delete an object and its file | site owner | `reslope sites media delete` | `reslope_sites_write` |
 | Read all records and the list of the media store as one JSON document, to copy or keep | site owner | `reslope sites content export` | `reslope_sites_read` |
 | Write the records and media of an export into this site, as drafts unless you publish them | site owner | `reslope sites content import` | `reslope_sites_write` |
+| Ask for the approval of one exact version, or of one exact revision of a record | site owner | `reslope sites reviews submit` | `reslope_sites_write` |
+| Take back a request for approval that nobody has answered | site owner | `reslope sites reviews withdraw` | `reslope_sites_write` |
+| List what waits for an approval, and what was approved or rejected | site owner | `reslope sites reviews list` | `reslope_sites_read` |
+| Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now | site owner | `reslope sites reviews compare` | `reslope_sites_read` |
+| Approve or reject one exact version or revision | site owner | `reslope sites reviews decide` | `reslope_sites_write` |
+| Comment on a record, on one of its fields or on words in it, or answer a comment | site owner | `reslope sites comments create` | `reslope_sites_write` |
+| List the comments on the records of a site, each with its answers | site owner | `reslope sites comments list` | `reslope_sites_read` |
+| Close a comment, and name the revision that settled it | site owner | `reslope sites comments resolve` | `reslope_sites_write` |
+| Make a private preview of drafts | site owner | `reslope sites previews create` | `reslope_sites_write` |
+| List the previews of a site that can still be used | site owner | `reslope sites previews list` | `reslope_sites_read` |
+| Read one page of a preview as visitors would get it: its status, its headers and its text | site owner | `reslope sites previews page` | `reslope_sites_read` |
+| End a preview at once | site owner | `reslope sites previews revoke` | `reslope_sites_write` |
 | List the domains whose host names you can bind | site owner | `reslope sites domains` | `reslope_sites_read` |
 | Bind a host name from a verified domain to your artifact | site owner | `reslope sites bind` | `reslope_sites_write` |
 | Make a host name the main address, or turn it into a staging address and back | site owner | `reslope sites host` | `reslope_sites_write` |

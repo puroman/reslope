@@ -2,7 +2,8 @@
 import { getDataStore } from "@/lib/data/store";
 import { rbacQuery } from "@/lib/db";
 import { conflict, invalid, missing } from "@/lib/hosted-sites/errors";
-import { liveHosts, recordAuthor } from "@/lib/hosted-sites/publishing";
+import { liveHosts } from "@/lib/hosted-sites/publishing";
+import { assertApproved, recordAuthor } from "@/lib/hosted-sites/reviews";
 import { cancelPlans, deleteRecord, findRecord, listRecords, planRevision, plansOf, published, recordOf, releaseSlug, revisionOf, revisionsById, revisionsOf, saveDraft, setRecordState, slugsOf, unpublishRecord, type Data, type Item, type Revision } from "@/lib/hosted-sites/records";
 import { createId, type Row } from "@/lib/metadata-model";
 import { adopt, assertFits, assertRoom, checkData, ID, keepDrafts, liveVersion, localeFor, publishOne } from "@/lib/site-records";
@@ -13,7 +14,7 @@ import { lockSuffix, openArtifact, requireHosts, requireScope } from "./artifact
 import { handle, type Context } from "./context";
 
 type Owned = Site & { ownerId: string };
-const byOf = ({ caller }: Context) => ({ userId: caller!.userId!, credentialId: caller!.credentialId });
+export const byOf = ({ caller }: Context) => ({ userId: caller!.userId!, credentialId: caller!.credentialId });
 const lock = () => lockSuffix(true);
 
 export async function rulesOf(site: Site, version?: string) {
@@ -34,7 +35,7 @@ async function show({ q }: Pick<Context, "q">, site: Site, item: Item) {
   const live = await versionRules(site.id, liveVersion(site)).catch(() => null), rules = live ?? await versionRules(site.id, site.currentVersionId);
   return view(rules, item, await revisionsById(q, site.id, [item.workingId, ...(item.publishedId ? [item.publishedId] : [])]));
 }
-const keyOf = (site: Site, { collection, record }: { collection: string; record: string }) => ({ siteId: site.id, collection, id: record });
+export const keyOf = (site: Site, { collection, record }: { collection: string; record: string }) => ({ siteId: site.id, collection, id: record });
 
 async function related(context: Context, site: Site, collection: string, id: string, locale: string, translationOf: string | null) {
   if (!translationOf) return null;
@@ -80,6 +81,7 @@ function timeOf(publishAt: string | undefined, now: number) {
 async function publish(context: Context, site: Owned, item: Item, revision: Revision, { publishAt, redirectOldSlug }: Publication) {
   const { q, now, record, notify } = context, at = timeOf(publishAt, now), rules = await versionRules(site.id, liveVersion(site)), name = `${item.collection}/${item.id}`, by = byOf(context), hosts = await liveHosts(q, site.id);
   if (at) {
+    await assertApproved(q, site.id, "revision:" + revision.id);
     await assertFits(q, site.id, rules, item, revision);
     const plan = await planRevision(q, item, revision.id, at, by, now);
     await record({ action: "record_schedule", site, target: name, after: { revision: revision.id, publishAt: at, hosts } });

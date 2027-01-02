@@ -7,7 +7,8 @@ import { secret } from "@/lib/crypto";
 import { conflict, forbidden, invalid, missing } from "@/lib/hosted-sites/errors";
 import { entryFor, insertDomain, listDomains } from "@/lib/hosted-sites/domains";
 import { bindHost, disableHost, enableHost, hostOf, hostStateSql, makeCanonical, setStaging, toHost, unbindHost, whyOffline, type Host } from "@/lib/hosted-sites/hosts";
-import { isApproved, readState } from "@/lib/hosted-sites/publishing";
+import { readState } from "@/lib/hosted-sites/publishing";
+import { assertApproved } from "@/lib/hosted-sites/reviews";
 import { toSite, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { adopt, assertServable } from "@/lib/site-records";
@@ -82,9 +83,7 @@ async function switchOn(context: Context, site: Site & { ownerId: string }, host
   const warnings = await checkSameSite(q, host, acknowledged, now);
   if (!site.officialVersionId) throw conflict("no_official_version", "Publish a version first. Only the official version can be served.");
   if (site.officialVersionId !== version) throw conflict("version_mismatch", "The official version is another one now. Look at it and name it.", { officialVersion: site.officialVersionId });
-  if ((await readState(q, site.id)).requireReview && !await isApproved(q, site.id, "version:" + version)) {
-    throw forbidden("review_required", "This site needs an approval of the exact version before it can be switched on.", { version });
-  }
+  await assertApproved(q, site.id, "version:" + version);
   const declared = await versionRules(site.id, version), by = { userId: caller!.userId!, credentialId: caller!.credentialId };
   await adopt(q, site, version, declared, Object.keys(declared.collections), by, now);
   const rules = await assertServable(q, site.id, version);

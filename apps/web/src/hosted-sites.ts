@@ -1,4 +1,4 @@
-// Serves the host names of sites. This process knows no account and no draft: it asks the API which version a host name shows, at every request, and keeps what never changes.
+// Serves the host names of sites and of previews. This process knows no account: it asks the API which version a host name shows, at every request, and keeps what never changes.
 import { classifyHost, hostname, type HostState, type RecordAnswer, type RecordQuery, type SiteConfig, type SiteManifest } from "@reslope/contracts/hosted-sites";
 import { digest, questionOf, readRules, serve, type Page, type SiteRules } from "@reslope/sites";
 import type { IncomingHttpHeaders } from "node:http";
@@ -7,6 +7,9 @@ const CLEAR = { "Clear-Site-Data": "\"cache\", \"cookies\", \"storage\"" };
 const unavailable = (status: number, extra = {}) => new Response(null, { status, headers: {
   "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; worker-src 'none'", ...extra,
 } });
+
+const PREVIEW_COOKIE = "__Host-preview";
+const PRIVATE = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; worker-src 'none'" };
 
 /** Keeps what was used last, up to a number of bytes. */
 export function recent<T>(most: number) {
@@ -115,8 +118,48 @@ export function siteHandler(config: SiteConfig, token: string, internal: string,
     return new Response(body, { headers });
   }
 
+  /** A preview of drafts. Nothing of it is kept here, and each part of it asks the API again. */
+  async function draft(visitor: Visitor, host: string) {
+    const { signal, url, method } = visitor, head = method === "HEAD";
+    const read = (question: object, range?: string) => get(new URL("/internal/sites/preview-read", base!), {
+      method: "POST", body: JSON.stringify({ host, ...question }), headers: { "Content-Type": "application/json", "X-Reslope-Internal": token, ...(range && { Range: range }) }, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+    });
+    const ended = () => new Response(head ? null : "This preview has ended, or its link was used already. Ask for a new one.", { status: 404, headers: { ...PRIVATE, "Content-Type": "text/plain; charset=utf-8" } });
+    const link = /^\/_preview\/([\w-]{20,100})$/.exec(url)?.[1];
+    if (link) {
+      // Programs that only look at a link must not use it up.
+      if (head) return new Response(null, { status: 405, headers: { ...PRIVATE, Allow: "GET" } });
+      const answer = await given(await read({ link }));
+      if (!answer) return ended();
+      const { session, expiresAt } = await answer.json() as { session: string; expiresAt: number };
+      return new Response(null, { status: 303, headers: { ...PRIVATE, Location: "/", "Set-Cookie": `${PREVIEW_COOKIE}=${session}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${Math.max(1, Math.floor((expiresAt - Date.now()) / 1000))}` } });
+    }
+    const session = visitor.headers.cookie?.split(/;\s*/).find(one => one.startsWith(PREVIEW_COOKIE + "="))?.slice(PREVIEW_COOKIE.length + 1);
+    const answer = session && /^[\w-]{20,100}$/.test(session) ? await given(await read({ session, read: "manifest" })) : null;
+    if (!answer) return ended();
+    const { rules: source, files: names, createdAt: modified } = await answer.json() as SiteManifest, result = readRules(source, names);
+    if ("issues" in result) throw new Error("The rules of the version are not valid");
+    const file = async (path: string) => { const found = await given(await read({ session, read: "file", path })); return found && new Uint8Array(await found.arrayBuffer()); };
+    const records = async (query: RecordQuery) => { const found = await given(await read({ session, read: "records", query })); return found && await found.json() as RecordAnswer; };
+    const page = await serve(result.rules, { file, records, modified }, { target: url, app: config.app, host, noindex: true, preview: true }), headers = new Headers({ ...page.headers, ...PRIVATE, "Content-Security-Policy": page.headers["Content-Security-Policy"] ?? PRIVATE["Content-Security-Policy"] });
+    const path = page.file ?? page.media;
+    if (path === undefined || path === null || head) return new Response(head ? null : page.body as BodyInit, { status: page.status, headers });
+    const found = await read({ session, read: page.media ? "media" : "file", path }, visitor.headers.range);
+    headers.set("Accept-Ranges", "bytes");
+    for (const name of ["Content-Range", "Content-Length"]) if (found.headers.has(name)) headers.set(name, found.headers.get(name)!);
+    if (found.status === 416) return new Response(null, { status: 416, headers });
+    const body = await given(found);
+    return body ? new Response(body.body, { status: body.status, headers }) : ended();
+  }
+
   return async (visitor: Visitor) => {
     const authority = visitor.headers.host ?? "", kind = classifyHost(config, authority);
+    if (kind === "preview" && ["GET", "HEAD"].includes(visitor.method)) {
+      return draft(visitor, hostname(authority)!).catch(error => {
+        if (!visitor.signal.aborted) console.error("[sites] preview:", (error as Error).name);
+        return unavailable(503);
+      });
+    }
     if (kind !== "site" && kind !== "share") return unavailable(404);
     if (visitor.method !== "GET" && visitor.method !== "HEAD") return unavailable(405, { Allow: "GET, HEAD" });
     const host = hostname(authority)!, { signal, url } = visitor;

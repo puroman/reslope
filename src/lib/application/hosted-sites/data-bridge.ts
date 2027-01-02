@@ -5,7 +5,7 @@ import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { DocumentEngine, DocumentEngineError, type DataDocument, type DocumentAcquire, type DocumentWrite } from "@/lib/data/engine";
 import type { DataWriteResult } from "@/lib/data/store";
 import { SiteError } from "@/lib/hosted-sites/errors";
-import { recordAuthor } from "@/lib/hosted-sites/publishing";
+import { recordAuthor } from "@/lib/hosted-sites/reviews";
 import { deleteRecord, findRecord, saveDraft, toRevision, type Item } from "@/lib/hosted-sites/records";
 import { toSite } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";

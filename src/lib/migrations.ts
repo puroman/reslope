@@ -150,7 +150,7 @@ CREATE TABLE hosted_sites_notices (
 CREATE INDEX hosted_sites_notices_by_user ON hosted_sites_notices(user_id,created_at);
 CREATE TABLE hosted_sites_reviews (
   id TEXT PRIMARY KEY, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, subject TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('waiting','approved','rejected','cancelled')),
-  asked_by TEXT, asked_with TEXT, asked_at BIGINT NOT NULL, decided_by TEXT, decided_with TEXT, decided_at BIGINT, note TEXT, UNIQUE(site_id,subject));
+  asked_by TEXT, asked_with TEXT, asked_at BIGINT NOT NULL, decided_by TEXT, decided_with TEXT, decided_at BIGINT, note TEXT, answer TEXT, UNIQUE(site_id,subject));
 CREATE TABLE hosted_sites_authors (
   site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, subject TEXT NOT NULL, credential_id TEXT NOT NULL, PRIMARY KEY(site_id,subject));
 CREATE TABLE hosted_sites_publications (
@@ -190,7 +190,7 @@ CREATE INDEX hosted_sites_media_by_hash ON hosted_sites_media(site_id,hash);
 CREATE TABLE hosted_sites_media_uses (
   site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, media_id TEXT NOT NULL, source TEXT NOT NULL, live INTEGER NOT NULL, PRIMARY KEY(site_id,media_id,source));
 CREATE TABLE hosted_sites_previews (
-  id TEXT PRIMARY KEY, host TEXT NOT NULL UNIQUE, link_hash TEXT NOT NULL, session_hash TEXT, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, version_id TEXT NOT NULL,
+  id TEXT PRIMARY KEY, host TEXT UNIQUE, link_hash TEXT NOT NULL UNIQUE, session_hash TEXT UNIQUE, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, version_id TEXT NOT NULL,
   revisions TEXT NOT NULL, user_id TEXT NOT NULL, credential_id TEXT NOT NULL, created_at BIGINT NOT NULL, link_until BIGINT NOT NULL, expires_at BIGINT NOT NULL, revoked_at BIGINT);
 CREATE INDEX hosted_sites_previews_by_site ON hosted_sites_previews(site_id);
 CREATE TABLE hosted_sites_webhooks (

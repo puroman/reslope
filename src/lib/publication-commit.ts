@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";
 import { config } from "@/lib/config";
-import { recordAuthor } from "@/lib/hosted-sites/publishing";
+import { recordAuthor } from "@/lib/hosted-sites/reviews";
 import { isGuestUser } from "@/lib/guest";
 import { assertExpectedAccess, getSiteSharing, startMainLink, startsPrivate } from "@/lib/main-link";
 import {

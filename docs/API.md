@@ -335,6 +335,7 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `GET /api/v1/me/agent-grants` | List your agent grants and what each one may do. | management credential |
 | `PATCH /api/v1/me/agent-grants/<grantId>` | Change the scopes, artifacts, host names, limits or end of a grant. It counts from the next request. | management credential |
 | `DELETE /api/v1/me/agent-grants/<grantId>` | End a grant at once. Its scheduled publications are cancelled and its previews stop. Published content stays. | management credential |
+| `POST /api/v1/me/agent-grants/<grantId>/revoke-and-recover` | End a grant and take back what it published. Without apply it only lists the changes and the conflicts. | management credential |
 | `PUT /api/v1/me/connections/<connectionId>/agent-grant` | Give the same rights to an app that is already connected, such as an MCP client. It keeps its own token. | management credential |
 | `GET /api/v1/admin/agent-grants` | List the agent grants of every account on this server. | server administrator |
 | `DELETE /api/v1/admin/agent-grants/<grantId>` | End anybody's agent grant as a safety action. | server administrator |
@@ -392,6 +393,18 @@ They answer 404 `sites_disabled` while `RESLOPE_SITES` is off.
 | `DELETE /api/v1/artifacts/<slug>/site/media/<media>` | Delete an object and its file. Published content must not show it any more. | `sites:write`, the owner in person |
 | `GET /api/v1/artifacts/<slug>/site/content` | Read all records and the list of the media store as one JSON document, to copy or keep. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/site/content` | Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none. | `sites:write`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site-reviews/requests` | Ask for the approval of one exact version, or of one exact revision of a record. | `sites:write`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site-reviews/requests` | Take back a request for approval that nobody has answered. | `sites:write`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site-reviews` | List what waits for an approval, and what was approved or rejected. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, management credential |
+| `GET /api/v1/artifacts/<slug>/site-reviews/compare` | Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, management credential |
+| `POST /api/v1/artifacts/<slug>/site-reviews` | Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review. | `sites:review`, management credential |
+| `POST /api/v1/artifacts/<slug>/records/<collection>/<record>/comments` | Comment on a record, on one of its fields or on words in it, or answer a comment. | `sites:write`, `sites:publish`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/comments` | List the comments on the records of a site, each with its answers. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `PATCH /api/v1/artifacts/<slug>/site/comments/<comment>` | Close a comment, and name the revision that settled it. Or open it again. | `sites:write`, `sites:publish`, `sites:review`, the owner in person |
+| `POST /api/v1/artifacts/<slug>/site/previews` | Make a private preview of drafts. Its link works once, soon, and ends with your rights. | `sites:preview`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/previews` | List the previews of a site that can still be used. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
+| `GET /api/v1/artifacts/<slug>/site/previews/<preview>/page` | Read one page of a preview as visitors would get it: its status, its headers and its text. | `sites:preview`, the owner in person |
+| `DELETE /api/v1/artifacts/<slug>/site/previews/<preview>` | End a preview at once. | `sites:write`, `sites:publish`, `sites:preview`, `sites:review`, the owner in person |
 | `GET /api/v1/me/sites/domains` | List the domains whose host names you can bind. | `sites:bind`, `sites:write`, the owner in person |
 | `POST /api/v1/artifacts/<slug>/hosts` | Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on. | `sites:bind`, `domains:admin`, the owner in person |
 | `PATCH /api/v1/artifacts/<slug>/hosts/<hostname>` | Make a host name the main address, or turn it into a staging address and back. | `sites:bind`, the owner in person |
@@ -1636,6 +1649,8 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 - `GET /api/preview/<slug>`
 - `GET /api/preview/<slug>/`
 - `GET /api/preview/<slug>/<asset>`
+- `GET /api/site-previews/open/<link>`
+- `GET /api/site-previews/<session>/<path>`
 - `GET /api/slack/card/<slug>`
 - `POST /api/slack/events`
 - `GET, POST /api/thumbnail-render/<slug>`

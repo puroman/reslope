@@ -6,22 +6,9 @@ import { rbacQuery } from "./db";
 import { hostStateSql, whyOffline } from "./hosted-sites/hosts";
 import type { Row } from "./metadata-model";
 import type { Value } from "./rbac-store";
-import { publicRecords } from "./hosted-sites/public-records";
 import { runDue } from "./site-records";
-import { mediaByIds, publicMedia, shownAt } from "./hosted-sites/media";
-import { readMedia } from "./site-media";
-import { assetsOf, isMedia, spokenLocale, storedLocale, versionManifest, versionRules } from "./site-rules";
-import { getStorage } from "./storage";
-
-export interface SiteFile { bytes: Uint8Array | null; part?: [start: number, end: number]; total?: number }
-const PART = 16 * 1024 * 1024;
-/** One range, cut to a size that fits in memory. Anything that is not one range gets the whole file, as the standard allows. */
-export function partOf(range: string, total: number): [number, number] | "outside" | null {
-  const found = /^bytes=(\d{0,15})-(\d{0,15})$/.exec(range.trim());
-  if (!found || (!found[1] && !found[2])) return null;
-  const start = found[1] ? Number(found[1]) : Math.max(0, total - Number(found[2])), end = Math.min(found[1] && found[2] ? Number(found[2]) : total - 1, total - 1, start + PART - 1);
-  return start >= total || end < start ? "outside" : [start, end];
-}
+import { readFile, readObject, readRecords, type SiteFile } from "./site-reading";
+import { versionManifest } from "./site-rules";
 
 const sameSiteServed = async (host: string, now: number) => !sameSite(host, config.hostedSites!.app) || (await sameSitePolicy(rbacQuery, now)).serves;
 const id = (value: unknown) => value as Value;
@@ -30,22 +17,6 @@ const find = async (host: string): Promise<Row | undefined> => (await rbacQuery(
 /** Answers of the last seconds, because a web server asks for each new connection. A removed host name keeps its certificate that long. */
 const asked = new Map<string, { until: number; allowed: boolean }>();
 export function __resetCertificatesForTests() { asked.clear(); }
-
-async function readRecords(site: string, version: string, query: RecordQuery): Promise<RecordAnswer | null> {
-  const rules = await versionRules(site, version), collection = Object.hasOwn(rules.collections, query.collection) ? rules.collections[query.collection] : undefined, locale = storedLocale(rules, query.locale);
-  if (!collection?.public || locale === null) return null;
-  const fallback = rules.site.locales?.fallback, other = fallback === undefined ? null : storedLocale(rules, fallback);
-  const answer = await publicRecords(rbacQuery, site, query, { postgres: config.dbDriver === "postgres", locale, fallback: other === locale ? null : other, fields: collection.publicFields, declared: Object.keys(collection.fields), spoken: stored => spokenLocale(rules, stored) });
-  const ids = [...new Set(answer.items.flatMap(({ data }) => assetsOf(collection, data, true).filter(isMedia)))];
-  return ids.length ? { ...answer, media: Object.fromEntries(Array.from(await mediaByIds(rbacQuery, site, ids), ([id, media]) => [id, publicMedia(media)])) } : answer;
-}
-/** The file, or one part of it. */
-async function part(total: () => Promise<number>, read: (range?: [number, number]) => Promise<Uint8Array>, range: string | null | undefined): Promise<SiteFile> {
-  if (!range) return { bytes: await read() };
-  const size = await total(), wanted = partOf(range, size);
-  if (wanted === "outside") return { bytes: null, total: size };
-  return wanted ? { bytes: await read(wanted), part: wanted, total: size } : { bytes: await read() };
-}
 
 export const hostedSiteReader = {
   async allowCertificate(host: string, now = Date.now()) {
@@ -93,15 +64,11 @@ export const hostedSiteReader = {
   async file(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null> {
     const state = await this.state(host);
     if (state.kind !== "site" || state.version !== version) return null;
-    const storage = getStorage();
-    if (await storage.stat(state.site, version, path) !== "file") return null;
-    return part(async () => await storage.sizeOf(state.site, version, path) ?? 0, async one => one ? (await storage.readRange(state.site, version, path, ...one)).bytes : storage.read(state.site, version, path), range);
+    return readFile(state.site, version, path, range);
   },
   /** An object of the media store, only while something published shows it. */
   async media(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null> {
-    const state = await this.state(host), shown = state.kind === "site" && state.version === version ? await shownAt(rbacQuery, state.site, path) : null;
-    if (!shown) return null;
-    const { media, width } = shown, smaller = media.variants.reduce((sum, one) => sum + one.bytes, 0);
-    return part(async () => width ? media.variants.find(one => one.width === width)!.bytes : media.bytes - smaller, async one => (await readMedia(media, width, one)).bytes, range);
+    const state = await this.state(host);
+    return state.kind === "site" && state.version === version ? readObject(state.site, path, range) : null;
   },
 };

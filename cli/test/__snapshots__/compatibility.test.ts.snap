@@ -2462,6 +2462,9 @@ Commands:
   revoke <grant-id>                  End a grant at once. Its scheduled
                                      publications are cancelled and its previews
                                      stop. Published content stays.
+  recover [options] <grant-id>       End a grant and take back what it
+                                     published. Without apply it only lists the
+                                     changes and the conflicts.
   connect [options] <connection-id>  Give the same rights to an app that is
                                      already connected, such as an MCP client.
                                      It keeps its own token.
@@ -2552,6 +2555,14 @@ Options:
 List your agent grants and what each one may do.
 
 Options:
+  -h, --help  display help for command",
+  "reslope grants recover": "Usage: reslope grants recover [options] <grant-id>
+
+End a grant and take back what it published. Without apply it only lists the
+changes and the conflicts.
+
+Options:
+  --apply     Make the changes. Otherwise nothing changes.
   -h, --help  display help for command",
   "reslope grants revoke": "Usage: reslope grants revoke [options] <grant-id>
 
@@ -3110,6 +3121,9 @@ Commands:
   records                             The articles and other records of a site
   media                               The pictures and documents of a site
   content                             All content of a site as one file
+  reviews                             More about reviews
+  comments                            More about comments
+  previews                            More about previews
   domains                             List the domains whose host names you can
                                       bind.
   bind [options] <slug>               Bind a host name from a verified domain to
@@ -3167,6 +3181,62 @@ Options:
   --acknowledge-same-site  Confirms the warning that the site and the app share
                            a registrable domain.
   -h, --help               display help for command",
+  "reslope sites comments": "Usage: reslope sites comments [options] [command]
+
+More about comments
+
+Options:
+  -h, --help                                     display help for command
+
+Commands:
+  create [options] <slug> <collection> <record>  Comment on a record, on one of its fields or on words in it, or answer a comment.
+  list [options] <slug>                          List the comments on the records of a site, each with its answers.
+  resolve [options] <slug> <comment>             Close a comment, and name the revision that settled it. Or open it again.
+  help [command]                                 display help for command",
+  "reslope sites comments create": "Usage: reslope sites comments create [options] <slug> <collection> <record>
+
+Comment on a record, on one of its fields or on words in it, or answer a
+comment.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  collection          A collection that the rules declare, such as posts.
+  record              The ID of the record.
+
+Options:
+  --body <value>      body
+  --field <value>     The field that it is about.
+  --quote <value>     The words in that field that it is about.
+  --reply-to <value>  The comment that this one answers.
+  --revision <value>  The revision that you read. The default is the latest one.
+  -h, --help          display help for command",
+  "reslope sites comments list": "Usage: reslope sites comments list [options] <slug>
+
+List the comments on the records of a site, each with its answers.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --state <value>       state (open, resolved)
+  --limit <value>       limit
+  --cursor <value>      nextCursor of the previous page.
+  -h, --help            display help for command",
+  "reslope sites comments resolve": "Usage: reslope sites comments resolve [options] <slug> <comment>
+
+Close a comment, and name the revision that settled it. Or open it again.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  comment             The ID of the comment.
+
+Options:
+  --resolved          resolved
+  --no-resolved       the opposite
+  --revision <value>  The revision that does what the comment asks for.
+  -h, --help          display help for command",
   "reslope sites content": "Usage: reslope sites content [options] [command]
 
 All content of a site as one file
@@ -3465,6 +3535,71 @@ Arguments:
 
 Options:
   -h, --help  display help for command",
+  "reslope sites previews": "Usage: reslope sites previews [options] [command]
+
+More about previews
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  create [options] <slug>          Make a private preview of drafts. Its link
+                                   works once, soon, and ends with your rights.
+  list <slug>                      List the previews of a site that can still be
+                                   used.
+  page [options] <slug> <preview>  Read one page of a preview as visitors would
+                                   get it: its status, its headers and its text.
+  revoke <slug> <preview>          End a preview at once.
+  help [command]                   display help for command",
+  "reslope sites previews create": "Usage: reslope sites previews create [options] <slug>
+
+Make a private preview of drafts. Its link works once, soon, and ends with your
+rights.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The default is the latest version.
+  --drafts              Show the latest draft of each record. Otherwise only
+                        what is published, and the revisions that you name.
+  --revisions <value>   Show exactly these revisions.
+  --view <value>        page opens it as a site on an address of its own, when
+                        this server has a domain for previews. reader opens it
+                        in the sandbox of the app. (page, reader)
+  --minutes <value>     How long it can be used.
+  -h, --help            display help for command",
+  "reslope sites previews list": "Usage: reslope sites previews list [options] <slug>
+
+List the previews of a site that can still be used.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites previews page": "Usage: reslope sites previews page [options] <slug> <preview>
+
+Read one page of a preview as visitors would get it: its status, its headers and
+its text.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  preview         The ID of the preview.
+
+Options:
+  --path <value>  The address on the site, such as /blog/hello.
+  -h, --help      display help for command",
+  "reslope sites previews revoke": "Usage: reslope sites previews revoke [options] <slug> <preview>
+
+End a preview at once.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  preview     The ID of the preview.
+
+Options:
+  -h, --help  display help for command",
   "reslope sites publish": "Usage: reslope sites publish [options] <slug>
 
 Make one exact version the official one. Every host name that is on shows it at
@@ -3749,6 +3884,102 @@ Arguments:
 
 Options:
   -h, --help  display help for command",
+  "reslope sites reviews": "Usage: reslope sites reviews [options] [command]
+
+More about reviews
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  submit [options] <slug>    Ask for the approval of one exact version, or of
+                             one exact revision of a record.
+  withdraw [options] <slug>  Take back a request for approval that nobody has
+                             answered.
+  list [options] <slug>      List what waits for an approval, and what was
+                             approved or rejected.
+  compare [options] <slug>   Show what would change for visitors: the files of a
+                             version or the fields of a revision, beside what is
+                             live now.
+  decide [options] <slug>    Approve or reject one exact version or revision.
+                             Nobody approves their own work: the owner does it
+                             with the management credential, or another token
+                             with sites:review.
+  help [command]             display help for command",
+  "reslope sites reviews compare": "Usage: reslope sites reviews compare [options] <slug>
+
+Show what would change for visitors: the files of a version or the fields of a
+revision, beside what is live now.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  -h, --help            display help for command",
+  "reslope sites reviews decide": "Usage: reslope sites reviews decide [options] <slug>
+
+Approve or reject one exact version or revision. Nobody approves their own work:
+the owner does it with the management credential, or another token with
+sites:review.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  --decision <value>    decision (approve, reject)
+  --note <value>        The answer to the author.
+  -h, --help            display help for command",
+  "reslope sites reviews list": "Usage: reslope sites reviews list [options] <slug>
+
+List what waits for an approval, and what was approved or rejected.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --state <value>   state (waiting, approved, rejected, cancelled)
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites reviews submit": "Usage: reslope sites reviews submit [options] <slug>
+
+Ask for the approval of one exact version, or of one exact revision of a record.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  --note <value>        What the reviewer should look at.
+  -h, --help            display help for command",
+  "reslope sites reviews withdraw": "Usage: reslope sites reviews withdraw [options] <slug>
+
+Take back a request for approval that nobody has answered.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  -h, --help            display help for command",
   "reslope sites rollback": "Usage: reslope sites rollback [options] <slug>
 
 Go back to an earlier published version, and to the records of that moment if
