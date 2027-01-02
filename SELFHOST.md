@@ -394,6 +394,10 @@ Both use DNS-01, so build Caddy with the plugin of your DNS provider and set
 `CADDY_IMAGE`, `RESLOPE_DNS_PROVIDER` and `RESLOPE_DNS_API_TOKEN`. Only Caddy
 gets that token. Certificate logs are public, so the name of a staging host is no secret.
 
+**More host names.** With Sites on, the bundled Caddy reads a generated file in place of `deploy/Caddyfile`.
+Put site blocks that only your server has, such as redirects of other domains, into `deploy/extra.caddy`.
+Git ignores that file. After a change run `make up` and restart the container `reslope-caddy`.
+
 **Your own proxy.** Send every host name to the gateway with its `Host` header
 unchanged, and hold the certificates yourself. Without public ports 80 and 443
 the bundled Caddy cannot get certificates. Sites are at the root of their host

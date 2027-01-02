@@ -88,6 +88,8 @@ CADDY
   issuer=""
   [ "$tls" = acme ] || issuer=$'\n\t\tissuer internal'
   block https:// sites "$(printf '\ttls {\n\t\ton_demand%s\n\t}' "$issuer")"
+  # What only this server has, such as redirects of other domains.
+  if [ -f "$ROOT/deploy/extra.caddy" ]; then printf '\n'; cat "$ROOT/deploy/extra.caddy"; fi
 } > "$target/Caddyfile.new" && mv "$target/Caddyfile.new" "$target/Caddyfile"
 
 {

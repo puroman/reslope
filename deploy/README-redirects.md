@@ -59,6 +59,9 @@ The random subdomains should return NXDOMAIN, and origin should return 200.
 
 ## Persistence across upgrades
 
+With `RESLOPE_SITES=on`, Caddy reads a generated file and not the bundled Caddyfile. Copy the four blocks into
+`deploy/extra.caddy` before turning Sites on.
+
 The bundled Caddyfile includes these four hostnames for every installation that uses it.
 The explicit HTTP addresses keep Caddy from returning a permanent 308 before the 302.
 After an upgrade, compare the host file with the container copy and repeat the checks above.

@@ -219,6 +219,16 @@ describe("sites", () => {
     expect(read("deploy/generated/Gatewayfile")).toContain("@workspaces host *.cloud.test");
   });
 
+  it("keep the site blocks that only this server has", () => {
+    const own = "old.test {\n\tredir https://new.test{uri} 302\n}\n";
+    env(on + "RESLOPE_WITH_CADDY=on\n");
+    mkdirSync(at("deploy"), { recursive: true });
+    writeFileSync(at("deploy/extra.caddy"), own);
+    expect(run("scripts/deploy/compose.sh up -d").status).toBe(0);
+    expect(read("deploy/generated/Caddyfile").endsWith("}\n\n" + own)).toBe(true);
+    expect(read("deploy/generated/Gatewayfile")).not.toContain("old.test");
+  });
+
   it.each(["RESLOPE_PUBLIC_SHARE_DOMAIN=shares.test", "RESLOPE_CLOUD=on", "RESLOPE_SITES_PREISSUE=a.test {", "RESLOPE_REDIRECT_HOSTS=https://old.test", "RESLOPE_SITES_TLS=off", "RESLOPE_SITES_ASK_TOKEN=a b", "RESLOPE_SITES_ASK_TOKEN=one"])("are refused with %s", line => {
     env(on + line + "\n");
     expect(run("scripts/deploy/doctor.sh").status).toBe(1);
