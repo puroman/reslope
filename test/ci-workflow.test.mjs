@@ -29,7 +29,7 @@ test("the main source guard accepts forks and named promotion or hotfix branches
   assert.equal(guard.if, "always() && github.event_name == 'pull_request'");
   const repo = "puroman/reslope";
   for (const [head, branch, allowed, base = "main"] of [
-    ["contributor/reslope", "topic", true], [repo, "dev", true], [repo, "promote/x", true],
+    ["contributor/reslope", "topic", true], [repo, "dev", false], [repo, "promote/x", true],
     [repo, "hotfix/x", true], [repo, "topic", false], [repo, "hotfix/", false],
     ["", "dev", false], [repo, "topic", true, "dev"],
   ]) {
@@ -38,7 +38,8 @@ test("the main source guard accepts forks and named promotion or hotfix branches
     });
     assert.equal(run.success, allowed, `${head}:${branch} into ${base}`);
     if (!allowed) assert.equal(run.stdout.toString().trim(),
-      "::error::Internal PRs target dev. Retarget this PR to dev; it reaches main through a promotion.");
+      head && branch === "dev" ? "::error::Promote through a promote/* branch; merging from dev deletes dev" :
+        "::error::Internal PRs target dev. Retarget this PR to dev; it reaches main through a promotion.");
   }
 });
 

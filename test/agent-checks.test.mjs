@@ -56,7 +56,7 @@ test("summary includes expired and day 30 but excludes day 31", () => {
 test("compare PR merge base, pushed range or promotion branch", () => {
   expect(comparison({ GITHUB_EVENT_NAME: "pull_request", PR_BASE_SHA: "base", PR_HEAD_SHA: "tip" })).toBe("base...tip");
   expect(comparison({ GITHUB_EVENT_NAME: "push", PUSH_BEFORE: "old" })).toBe("old..HEAD");
-  expect(comparison({ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/dev" })).toBe("origin/main...HEAD");
+  expect(comparison({ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/promote/20270102-061700" })).toBe("origin/main...HEAD");
   for (const file of ["src/lib/new.ts", "apps/api/src/routes.ts", "packages/contracts/routes/a.json"]) {
     const change = ["D", file], scenario = "test/agent-acceptance/feature.test.ts";
     expect(missingAcceptance([change, ["D", scenario]])).toBe(file);
