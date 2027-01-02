@@ -15,6 +15,17 @@ mkdirSync(desktop, { recursive: true });
 app.setPath("userData", data);
 app.setPath("desktop", desktop);
 
+/** Another program, such as a virus scanner, can hold a new file for a moment. */
+async function readWhenFree(path: string) {
+  for (let n = 0; ; n++) {
+    try { return shell.readShortcutLink(path); } catch (error) {
+      if (n === 50) throw new Error(path + " cannot be read after " + n + " tries", { cause: error });
+      if (!n) console.log("The link cannot be read yet");
+      await pause(100);
+    }
+  }
+}
+
 async function run() {
   assert.ok(app.isPackaged);
   const receipt = join(root, "received");
@@ -36,7 +47,7 @@ async function run() {
     const key = letter.repeat(32), arg = "dev.reslope.desktop:/launch/" + key;
     assert.equal(await createShortcut({ ...input, key }), "created");
     const path = join(desktop, title + " (" + (index + 2) + ").lnk");
-    const link = shell.readShortcutLink(path);
+    const link = await readWhenFree(path);
     assert.equal(link.target.toLowerCase(), executable.toLowerCase());
     assert.equal(link.args, arg);
     assert.equal(link.iconIndex, 0);
