@@ -10,6 +10,7 @@ import { startHistoryWorker } from "@/lib/s3-history-worker";
 import { startPackageWorker } from "@/lib/package-jobs";
 import { backendsInUse } from "@/lib/runtime";
 import { UnsupportedSchemaError } from "@/lib/schema";
+import { startSiteWorker } from "@/lib/site-worker";
 import { refreshSettings } from "@/lib/settings";
 import { listenBun, type Handler } from "./http/bun";
 import { listenerConfig, validateRuntimeConfig } from "./runtime-config";
@@ -64,6 +65,7 @@ async function main(local?: LocalParts) {
   const history = config.storageDriver === "s3" && config.s3HistoryEnabled ? startHistoryWorker() : undefined;
   const retention = startDataRetentionWorker();
   const connectors = startConnectorWorker();
+  const sites = config.hostedSites ? startSiteWorker() : undefined;
   const worker = workerEnabled ? startPackageWorker() : undefined;
   console.info(`[api] package worker ${workerEnabled ? "enabled" : "disabled"}`);
   console.info(`[api] listening on ${listener.origin}${basePath}`);
@@ -78,7 +80,7 @@ async function main(local?: LocalParts) {
     }, local?.stopLimit ?? 30_000);
     deadline.unref();
     try {
-      await Promise.all([listener.close(), worker?.stop(), history?.stop(), retention.stop(), connectors.stop(), closeSiteEvents()]);
+      await Promise.all([listener.close(), worker?.stop(), history?.stop(), retention.stop(), connectors.stop(), sites?.stop(), closeSiteEvents()]);
       await drainAfterResponseWork();
       await closeDb();
     } finally {

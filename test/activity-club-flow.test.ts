@@ -5,7 +5,7 @@ import { getDataStore } from "@/lib/data/store";
 import { mintSession } from "@/lib/session";
 import { opaqueViewerId } from "@/lib/data/levels";
 import { memberRole } from "@/lib/rbac-access";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { member, origin } from "./remote-mcp/session";
 import { dataPageWriteHeader } from "@reslope/contracts/artifact-data-http";
 import { isolatePostgres } from "./fixtures/isolated-postgres";

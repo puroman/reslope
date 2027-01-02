@@ -283,11 +283,138 @@ server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | ad
 server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | admin maintenance run --dry-run | reslope_admin_maintenance
 server admin | Check that the server is up and ready | GET /healthz, GET /readyz | server info --check | -
 
+## Sites on their own host names
+# sites:start
+anyone | Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account | POST /api/v1/auth/management-credential | grants credential create | reslope_sites_write
+site owner | End the management credential that sends this request | DELETE /api/v1/auth/management-credential | grants credential revoke | reslope_sites_write
+site owner | Give an agent a restricted token for listed artifacts, host names and scopes | POST /api/v1/me/agent-grants | grants create | reslope_sites_write
+site owner | List your agent grants and what each one may do | GET /api/v1/me/agent-grants | grants list | reslope_sites_read
+site owner | Change the scopes, artifacts, host names, limits or end of a grant | PATCH /api/v1/me/agent-grants/{grantId} | grants update | reslope_sites_write
+site owner | End a grant at once | DELETE /api/v1/me/agent-grants/{grantId} | grants revoke | reslope_sites_write
+site owner | End a grant and take back what it published | POST /api/v1/me/agent-grants/{grantId}/revoke-and-recover | grants recover | reslope_sites_write
+site owner | Give the same rights to an app that is already connected, such as an MCP client | PUT /api/v1/me/connections/{connectionId}/agent-grant | grants connect | reslope_sites_write
+server admin | List the agent grants of every account on this server | GET /api/v1/admin/agent-grants | admin grants list | reslope_sites_read
+server admin | End anybody's agent grant as a safety action | DELETE /api/v1/admin/agent-grants/{grantId} | admin grants revoke | reslope_sites_write
+site owner | Read what was changed on your sites, by whom and with which credential, including refused attempts | GET /api/v1/me/sites/audit | sites audit | reslope_sites_read
+site owner | Show whether publications of this site need a second approval | GET /api/v1/artifacts/{slug}/site-policy | sites policy show | reslope_sites_read
+site owner | Turn the second approval for publications of this site on or off | PUT /api/v1/artifacts/{slug}/site-policy | sites policy set | reslope_sites_write
+server admin | Show the policy of this server for sites: same-site host names and the default for second approvals | GET /api/v1/admin/sites-policy | admin sites-policy show | reslope_sites_read
+server admin | Change the policy of this server for sites | PUT /api/v1/admin/sites-policy | admin sites-policy set | reslope_sites_write
+server admin | Add a domain or a pattern such as *.sites.example.com to the pool | POST /api/v1/admin/domains | admin domains add | reslope_sites_write
+server admin | List the domains of the pool with their DNS record, their state and their host names | GET /api/v1/admin/domains | admin domains list | reslope_sites_read
+server admin | Look the DNS record up now and trust the domain if it is there | POST /api/v1/admin/domains/{domain}/verify | admin domains verify | reslope_sites_write
+server admin | Stop trusting a domain at once | POST /api/v1/admin/domains/{domain}/suspend | admin domains suspend | reslope_sites_write
+server admin | Trust a suspended domain again after a successful DNS check | POST /api/v1/admin/domains/{domain}/restore | admin domains restore | reslope_sites_write
+server admin | Remove a domain from the pool | DELETE /api/v1/admin/domains/{domain} | admin domains remove | reslope_sites_write
+server admin | Let a host name that served another artifact be bound to this one, once, within 24 hours | POST /api/v1/admin/domains/hostnames/{hostname}/unlock-reuse | admin domains unlock-reuse | reslope_sites_write
+server admin | Show the certificate that this server presents for a host name, before or after its DNS moves | GET /api/v1/admin/certificates/{hostname} | admin domains certificate | reslope_sites_read
+server admin | Ask the web server in front for the certificate of a bound host name now, before its first visitor | POST /api/v1/admin/certificates/{hostname} | admin domains issue-certificate | reslope_sites_write
+server admin | List the workspaces of Reslope Cloud with their address, their use and their quotas | GET /api/v1/admin/workspaces | admin workspaces list | reslope_sites_read
+server admin | Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas | GET /api/v1/admin/workspaces/{workspace} | admin workspaces show | reslope_sites_read
+server admin | Make a workspace on Reslope Cloud with its own address and its first administrator | POST /api/v1/admin/workspaces | admin workspaces create | reslope_sites_write
+server admin | Rename a workspace of Reslope Cloud or change its quotas | PATCH /api/v1/admin/workspaces/{workspace} | admin workspaces update | reslope_sites_write
+server admin | Close a workspace at once | POST /api/v1/admin/workspaces/{workspace}/suspend | admin workspaces suspend | reslope_sites_write
+server admin | Open a suspended workspace again | POST /api/v1/admin/workspaces/{workspace}/restore | admin workspaces restore | reslope_sites_write
+server admin | Take one artifact of any workspace down at once, with each of its host names and shares | POST /api/v1/admin/sites/{slug}/suspend | admin workspaces suspend-site | reslope_sites_write
+server admin | Put an artifact back that was taken down | POST /api/v1/admin/sites/{slug}/restore | admin workspaces restore-site | reslope_sites_write
+server admin | Show the quotas that every workspace starts with, and whether new sites wait for a review | GET /api/v1/admin/cloud-policy | admin workspaces policy show | reslope_sites_read
+server admin | Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review | PUT /api/v1/admin/cloud-policy | admin workspaces policy set | reslope_sites_write
+server admin | List the new sites that wait for the review of this server | GET /api/v1/admin/site-reviews | admin workspaces new-sites | reslope_sites_read
+anyone | Show where anybody can report abuse of a site on this server | GET /api/v1/abuse-reports | reports contact | reslope_sites_read
+anyone | Report phishing, malware or other abuse of a site on this server | POST /api/v1/abuse-reports | reports create | reslope_sites_write
+server admin | List the reports of abuse, the open ones first | GET /api/v1/admin/abuse-reports | reports list | reslope_sites_read
+server admin | Close a report of abuse with what was decided | POST /api/v1/admin/abuse-reports/{report}/close | reports close | reslope_sites_write
+server admin | List the plugins of this server with what each may do and which sites use it | GET /api/v1/admin/sites-plugins | admin plugins list | reslope_sites_read
+server admin | Show one plugin with its settings and its code | GET /api/v1/admin/sites-plugins/{plugin} | admin plugins show | reslope_sites_read
+server admin | Install a plugin or a new version of it from one JavaScript file | POST /api/v1/admin/sites-plugins | admin plugins install | reslope_sites_write
+server admin | Let sites use a plugin, and allow exactly what it asks for | POST /api/v1/admin/sites-plugins/{plugin}/enable | admin plugins enable | reslope_sites_write
+server admin | Switch a plugin off on every site at once | POST /api/v1/admin/sites-plugins/{plugin}/disable | admin plugins disable | reslope_sites_write
+server admin | Change settings of a plugin | PATCH /api/v1/admin/sites-plugins/{plugin} | admin plugins configure | reslope_sites_write
+server admin | Remove a plugin with its settings | DELETE /api/v1/admin/sites-plugins/{plugin} | admin plugins remove | reslope_sites_write
+site owner | List your sites with their host names, what each serves, and why one is offline | GET /api/v1/me/sites | sites list | reslope_sites_read
+anyone | Read the JSON Schema of reslope.site.json, the file with the rules of a site | GET /api/v1/sites/rules-schema | sites schema | reslope_sites_read
+site owner | Create a site from your files, or from a small starter | POST /api/v1/sites | sites create | reslope_sites_write
+site owner | Show a site: its latest and its official version, who can open it, its rules, collections and host names | GET /api/v1/artifacts/{slug}/site | sites show | reslope_sites_read
+site owner | List the files of a version | GET /api/v1/artifacts/{slug}/site/files | sites files list | reslope_sites_read
+site owner | Read one file of a version, as text or as base64 | GET /api/v1/artifacts/{slug}/site/file | sites files get | reslope_sites_read
+site owner | Save a new version made of exactly these files | POST /api/v1/artifacts/{slug}/site/versions | sites upload | reslope_sites_write
+site owner | Save a new version with some files added, replaced or deleted | PATCH /api/v1/artifacts/{slug}/site/files | sites files update | reslope_sites_write
+site owner | Check the rules of a version, or of your changes to it, without saving anything | POST /api/v1/artifacts/{slug}/site/validate | sites validate | reslope_sites_write
+site owner | Compare a site with the website that it takes the place of: status, type, title, canonical address and content of every address | POST /api/v1/artifacts/{slug}/site/compare | sites compare | reslope_sites_write
+site owner | Make one exact version the official one | POST /api/v1/artifacts/{slug}/site/publish | sites publish | reslope_sites_write
+site owner | Clear the official version | POST /api/v1/artifacts/{slug}/site/unpublish | sites unpublish | reslope_sites_write
+site owner | Open the main link of a site to everybody, or close it | PUT /api/v1/artifacts/{slug}/site/access | sites access | reslope_sites_write
+site owner | List every change that visitors saw: versions, records and who published them | GET /api/v1/artifacts/{slug}/site/history | sites history | reslope_sites_read
+site owner | Go back to an earlier published version, and to the records of that moment if you ask for them | POST /api/v1/artifacts/{slug}/site/rollback | sites rollback | reslope_sites_write
+site owner | List the records of a site with their drafts and what is published | GET /api/v1/artifacts/{slug}/records | sites records list | reslope_sites_read
+site owner | Read a record: its latest draft, or the revision that you name | GET /api/v1/artifacts/{slug}/records/{collection}/{record} | sites records get | reslope_sites_read
+site owner | Write a new record, such as an article | POST /api/v1/artifacts/{slug}/records/{collection} | sites records create | reslope_sites_write
+site owner | Save a new draft of a record | PATCH /api/v1/artifacts/{slug}/records/{collection}/{record} | sites records save | reslope_sites_write
+site owner | Write up to 200 records at once | POST /api/v1/artifacts/{slug}/site/records/import | sites records import | reslope_sites_write
+site owner | Show one exact revision to visitors, now or at a time | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/publish | sites records publish | reslope_sites_write
+site owner | Take a record away from visitors | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/unpublish | sites records unpublish | reslope_sites_write
+site owner | Unpublish a record and put it away | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/archive | sites records archive | reslope_sites_write
+site owner | Delete a record with its history | DELETE /api/v1/artifacts/{slug}/records/{collection}/{record} | sites records delete | reslope_sites_write
+site owner | List the revisions of a record, newest first | GET /api/v1/artifacts/{slug}/records/{collection}/{record}/revisions | sites records history | reslope_sites_read
+site owner | Make a new draft from an earlier revision | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/restore | sites records restore | reslope_sites_write
+site owner | Publish an earlier published revision again | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/rollback | sites records rollback | reslope_sites_write
+site owner | List the planned publications of a site and what became of them | GET /api/v1/artifacts/{slug}/site/schedules | sites records plans | reslope_sites_read
+site owner | Cancel the planned publication of a record | DELETE /api/v1/artifacts/{slug}/records/{collection}/{record}/schedule | sites records unplan | reslope_sites_write
+site owner | Free an earlier slug of a record, so that another record can have it | DELETE /api/v1/artifacts/{slug}/site/slugs/{collection}/{recordSlug} | sites records release-slug | reslope_sites_write
+site owner | List the collections that moved from artifact data into records, and read the copy that was kept | GET /api/v1/artifacts/{slug}/site/data-copies | sites records copies | reslope_sites_read
+site owner | Delete the kept copy of a collection that moved into records | DELETE /api/v1/artifacts/{slug}/site/data-copies/{collection} | sites records delete-copy | reslope_sites_write
+site owner | Add a picture or a document to the media store of a site | POST /api/v1/artifacts/{slug}/site/media | sites media upload | reslope_sites_write
+site owner | List the media store of a site | GET /api/v1/artifacts/{slug}/site/media | sites media list | reslope_sites_read
+site owner | Show one object with its sizes and the published content that shows it | GET /api/v1/artifacts/{slug}/site/media/{media} | sites media show | reslope_sites_read
+site owner | Read the file of an object as base64 | GET /api/v1/artifacts/{slug}/site/media/{media}/content | sites media read | reslope_sites_read
+site owner | Change the description of an object that is not published | PATCH /api/v1/artifacts/{slug}/site/media/{media} | sites media update | reslope_sites_write
+site owner | Add a new object in place of another | POST /api/v1/artifacts/{slug}/site/media/{media}/replace | sites media replace | reslope_sites_write
+site owner | Delete an object and its file | DELETE /api/v1/artifacts/{slug}/site/media/{media} | sites media delete | reslope_sites_write
+site owner | Read all records and the list of the media store as one JSON document, to copy or keep | GET /api/v1/artifacts/{slug}/site/content | sites content export | reslope_sites_read
+site owner | Write the records and media of an export into this site, as drafts unless you publish them | POST /api/v1/artifacts/{slug}/site/content | sites content import | reslope_sites_write
+site owner | Ask for the approval of one exact version, or of one exact revision of a record | POST /api/v1/artifacts/{slug}/site-reviews/requests | sites reviews submit | reslope_sites_write
+site owner | Take back a request for approval that nobody has answered | DELETE /api/v1/artifacts/{slug}/site-reviews/requests | sites reviews withdraw | reslope_sites_write
+site owner | List what waits for an approval, and what was approved or rejected | GET /api/v1/artifacts/{slug}/site-reviews | sites reviews list | reslope_sites_read
+site owner | Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now | GET /api/v1/artifacts/{slug}/site-reviews/compare | sites reviews compare | reslope_sites_read
+site owner | Approve or reject one exact version or revision | POST /api/v1/artifacts/{slug}/site-reviews | sites reviews decide | reslope_sites_write
+site owner | Comment on a record, on one of its fields or on words in it, or answer a comment | POST /api/v1/artifacts/{slug}/records/{collection}/{record}/comments | sites comments create | reslope_sites_write
+site owner | List the comments on the records of a site, each with its answers | GET /api/v1/artifacts/{slug}/site/comments | sites comments list | reslope_sites_read
+site owner | Close a comment, and name the revision that settled it | PATCH /api/v1/artifacts/{slug}/site/comments/{comment} | sites comments resolve | reslope_sites_write
+site owner | Make a private preview of drafts | POST /api/v1/artifacts/{slug}/site/previews | sites previews create | reslope_sites_write
+site owner | List the previews of a site that can still be used | GET /api/v1/artifacts/{slug}/site/previews | sites previews list | reslope_sites_read
+site owner | Read one page of a preview as visitors would get it: its status, its headers and its text | GET /api/v1/artifacts/{slug}/site/previews/{preview}/page | sites previews page | reslope_sites_read
+site owner | End a preview at once | DELETE /api/v1/artifacts/{slug}/site/previews/{preview} | sites previews revoke | reslope_sites_write
+site owner | Send signed messages about a site to an HTTPS address | POST /api/v1/artifacts/{slug}/site/webhooks | sites webhooks create | reslope_sites_write
+site owner | List the webhooks of a site | GET /api/v1/artifacts/{slug}/site/webhooks | sites webhooks list | reslope_sites_read
+site owner | Change the address or the events of a webhook, or switch it off and on | PATCH /api/v1/artifacts/{slug}/site/webhooks/{webhook} | sites webhooks update | reslope_sites_write
+site owner | Delete a webhook and its log | DELETE /api/v1/artifacts/{slug}/site/webhooks/{webhook} | sites webhooks delete | reslope_sites_write
+site owner | Read what was sent to a webhook and how it answered | GET /api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries | sites webhooks deliveries | reslope_sites_read
+site owner | Send one message again | POST /api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries/{delivery} | sites webhooks redeliver | reslope_sites_write
+site owner | Read records from the JSON API of another CMS into a collection, as drafts | PUT /api/v1/artifacts/{slug}/site/imports/{import} | sites imports set | reslope_sites_write
+site owner | List the imports of a site and how each one ended last | GET /api/v1/artifacts/{slug}/site/imports | sites imports list | reslope_sites_read
+site owner | Import now | POST /api/v1/artifacts/{slug}/site/imports/{import}/run | sites imports run | reslope_sites_write
+site owner | Forget an import and its key | DELETE /api/v1/artifacts/{slug}/site/imports/{import} | sites imports delete | reslope_sites_write
+site owner | List the domains whose host names you can bind | GET /api/v1/me/sites/domains | sites domains | reslope_sites_read
+site owner | Bind a host name from a verified domain to your artifact | POST /api/v1/artifacts/{slug}/hosts | sites bind | reslope_sites_write
+site owner | Make a host name the main address, or turn it into a staging address and back | PATCH /api/v1/artifacts/{slug}/hosts/{hostname} | sites host | reslope_sites_write
+site owner | Take a host name off the artifact | DELETE /api/v1/artifacts/{slug}/hosts/{hostname} | sites unbind | reslope_sites_write
+site owner | Serve the exact official version on this host name, without the sandbox of the app | POST /api/v1/artifacts/{slug}/hosts/{hostname}/enable | sites enable | reslope_sites_write
+site owner | Take a host name offline from the next request | POST /api/v1/artifacts/{slug}/hosts/{hostname}/disable | sites disable | reslope_sites_write
+site owner | List the links that anybody can open, and which of them are open on the share domain | GET /api/v1/artifacts/{slug}/public-shares | sites shares list | reslope_sites_read
+site owner | Open a public link on the share domain, without the sandbox of the app | POST /api/v1/artifacts/{slug}/public-shares | sites shares enable | reslope_sites_write
+site owner | Take a shared page off the share domain | DELETE /api/v1/artifacts/{slug}/public-shares/{share} | sites shares disable | reslope_sites_write
+site owner | Create a link of its own to one exact version, which anybody can open | POST /api/v1/artifacts/{slug}/public-links | sites shares create-link | reslope_sites_write
+site owner | Fix a link to another version, or change its mode or its end | PATCH /api/v1/artifacts/{slug}/public-links/{link} | sites shares update-link | reslope_sites_write
+site owner | End a link for good, here and on the share domain | DELETE /api/v1/artifacts/{slug}/public-links/{link} | sites shares revoke-link | reslope_sites_write
+# sites:end
+
 ## Not abilities
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
+- | Pages of the server ask for the token that proves a write signed with a session cookie | GET /api/v1/auth/csrf | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
 - | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/artifacts/{slug}/permissions | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
+- | The pages behind the address that preview_create gives | GET /api/site-previews/open/{link}, GET /api/site-previews/{session}/{path} | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug} | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -
 - | Documents for agents: the same text as reslope skill | GET /AGENTS.md, GET /llms.txt | not an ability | -

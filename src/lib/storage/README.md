@@ -10,6 +10,8 @@ filesystem, S3 client, database and environment out of these rules.
 - A version owns `sites/<site>/<version>/` and its optional export under `downloads/`.
 - A site's data snapshots live in `sites/<site>/_data/`. Only a site purge can remove the
   entire directory. Version cleanup skips it.
+- A picture or document of a hosted site owns `site-media/<site>/<media>/`, with the original
+  and its smaller versions. A site purge removes them all.
 - S3 history can resolve a file through the content index. Files without an index entry
   still open from the version tree. The history worker uses the same bucket operations
   under `content/<site>/` for blobs and packs.

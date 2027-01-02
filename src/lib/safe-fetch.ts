@@ -10,6 +10,7 @@ import { createBrotliDecompress, createGunzip, createInflate, createZstdDecompre
 
 const TIMEOUT_MS = 20_000;
 const MAX_BYTES = 2 * 1024 * 1024;
+const LARGE_BYTES = 16 * 1024 * 1024;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const NO_BODY_STATUSES = new Set([204, 205]);
 
@@ -30,7 +31,12 @@ interface SafeFetchOptions {
   body?: string | Uint8Array<ArrayBuffer>;
   timeoutMs?: number;
   maxBytes?: number;
+  /** Up to 16 MB, for the files of a website. */
+  large?: boolean;
+  /** Other answers than 2xx that are no error. A redirect among them is returned and never followed. */
   acceptStatuses?: readonly number[];
+  /** Also a host on a private network. Only for one that the operator of the server named. */
+  allowPrivate?: boolean;
 }
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -154,19 +160,43 @@ async function readBody(response: IncomingResponse, maxBytes: number, signal: Ab
   return Buffer.concat(chunks);
 }
 
+const refuse = () => new SafeFetchError("host", "The outbound URL must use the allowed public HTTPS host and port");
+
+function checkedHost(url: URL, allowPrivate = false) {
+  const host = normalizedHost(url.hostname);
+  if (url.protocol !== "https:" || url.username || url.password || url.port === "0" || isIP(host) || host.startsWith("[")
+      || (!allowPrivate && (!host.includes(".") || /\.(localhost|local|internal|home\.arpa)$/.test(host)))) throw refuse();
+  return host;
+}
+
+async function resolveHost(host: string, allowPrivate = false): Promise<LookupAddress[]> {
+  const forTest = process.env.NODE_ENV === "test" ? testTransport?.lookup : undefined;
+  let resolved: { address: string }[];
+  try {
+    resolved = await (forTest ? forTest(host) : lookup(host, { all: true }));
+  } catch {
+    throw new SafeFetchError("dns", "The outbound host could not be resolved");
+  }
+  const addresses = resolved.map(({ address }) => allowPrivate ? { address, family: isIP(address) } : publicAddress(address));
+  if (!addresses.length || !addresses.every((address) => address !== null)) throw refuse();
+  return addresses;
+}
+
+/** Tells early that an address can never be reached. Each request checks it again. */
+export async function checkDestination(target: string, allowPrivate = false): Promise<URL> {
+  const url = URL.parse(target);
+  if (!url) throw refuse();
+  await resolveHost(checkedHost(url, allowPrivate), allowPrivate);
+  return url;
+}
+
 export async function safeFetch(target: string | URL, options: SafeFetchOptions): Promise<Response> {
   const url = new URL(target);
-  const host = normalizedHost(url.hostname);
-  const port = Number(url.port || 443);
-  const refuse = () => new SafeFetchError("host", "The outbound URL must use the allowed public HTTPS host and port");
-  if (url.protocol !== "https:" || host !== normalizedHost(options.allowedHost) || url.username || url.password
-      || port === 0 || port !== (options.allowedPort ?? 443)
-      || isIP(host) || host.startsWith("[") || !host.includes(".") || /\.(localhost|local|internal|home\.arpa)$/.test(host)) {
-    throw refuse();
-  }
+  const host = checkedHost(url, options.allowPrivate);
+  if (host !== normalizedHost(options.allowedHost) || Number(url.port || 443) !== (options.allowedPort ?? 443)) throw refuse();
 
   const timeoutMs = Math.min(options.timeoutMs ?? TIMEOUT_MS, TIMEOUT_MS);
-  const maxBytes = Math.min(options.maxBytes ?? MAX_BYTES, MAX_BYTES);
+  const maxBytes = options.large ? LARGE_BYTES : Math.min(options.maxBytes ?? MAX_BYTES, MAX_BYTES);
   if (!(timeoutMs > 0 && maxBytes > 0)) throw new RangeError("Outbound request limits must be positive");
   const controller = new AbortController();
   const { signal } = controller;
@@ -176,19 +206,10 @@ export async function safeFetch(target: string | URL, options: SafeFetchOptions)
     timer = setTimeout(() => reject(new SafeFetchError(phase, "Outbound request deadline exceeded")), timeoutMs);
   });
 
-  const { fetch: fetchForTest, lookup: lookupForTest } = (process.env.NODE_ENV === "test" && testTransport) || {};
-  const resolveHost = async () => {
-    try {
-      return await (lookupForTest ? lookupForTest(host) : lookup(host, { all: true }));
-    } catch {
-      throw new SafeFetchError("dns", "The outbound host could not be resolved");
-    }
-  };
+  const { fetch: fetchForTest } = (process.env.NODE_ENV === "test" && testTransport) || {};
   let response: IncomingResponse | undefined;
   try {
-    const resolved = await Promise.race([resolveHost(), deadline]);
-    const addresses = resolved.map(({ address }) => publicAddress(address));
-    if (!addresses.length || !addresses.every((address) => address !== null)) throw refuse();
+    const addresses = await Promise.race([resolveHost(host, options.allowPrivate), deadline]);
 
     const init = { method: options.method, headers: options.headers, body: options.body, signal, redirect: "error" as const };
     try {
@@ -203,7 +224,7 @@ export async function safeFetch(target: string | URL, options: SafeFetchOptions)
       throw new SafeFetchError("request", "Outbound request could not be fetched");
     }
     const { status, headers } = response;
-    if (REDIRECT_STATUSES.has(status)) throw new SafeFetchError("request", "Outbound redirects are refused");
+    if (REDIRECT_STATUSES.has(status) && !options.acceptStatuses?.includes(status)) throw new SafeFetchError("request", "Outbound redirects are refused");
     if ((status < 200 || status >= 300) && !options.acceptStatuses?.includes(status)) {
       throw new SafeFetchError("status", `Outbound request failed (HTTP ${status})`, status);
     }

@@ -6,7 +6,7 @@ import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv
 import { featureNames, serverFeatures, type ServerFeature } from "@reslope/contracts/features";
 import { expect, it, onTestFinished } from "vitest";
 import { clients } from "@/lib/client-directory";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { createArtifactClient } from "../packages/client/src";
 import contract from "../packages/contracts/routes/instance.json";
 

@@ -17,7 +17,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 23 | 0 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 250 | 4 | 0 |
+| Sites on their own host names | 121 | 0 | 0 |
+| **All** | 371 | 4 | 0 |
 
 ## Signing in and accounts
 
@@ -327,6 +328,132 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Run maintenance: index text | server admin | `reslope admin maintenance run` | `reslope_admin_maintenance` |
 | Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` | `reslope_admin_maintenance` |
 | Check that the server is up and ready | server admin | `reslope server info --check` |  |
+
+## Sites on their own host names
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account | anyone | `reslope grants credential create` | `reslope_sites_write` |
+| End the management credential that sends this request | site owner | `reslope grants credential revoke` | `reslope_sites_write` |
+| Give an agent a restricted token for listed artifacts, host names and scopes | site owner | `reslope grants create` | `reslope_sites_write` |
+| List your agent grants and what each one may do | site owner | `reslope grants list` | `reslope_sites_read` |
+| Change the scopes, artifacts, host names, limits or end of a grant | site owner | `reslope grants update` | `reslope_sites_write` |
+| End a grant at once | site owner | `reslope grants revoke` | `reslope_sites_write` |
+| End a grant and take back what it published | site owner | `reslope grants recover` | `reslope_sites_write` |
+| Give the same rights to an app that is already connected, such as an MCP client | site owner | `reslope grants connect` | `reslope_sites_write` |
+| List the agent grants of every account on this server | server admin | `reslope admin grants list` | `reslope_sites_read` |
+| End anybody's agent grant as a safety action | server admin | `reslope admin grants revoke` | `reslope_sites_write` |
+| Read what was changed on your sites, by whom and with which credential, including refused attempts | site owner | `reslope sites audit` | `reslope_sites_read` |
+| Show whether publications of this site need a second approval | site owner | `reslope sites policy show` | `reslope_sites_read` |
+| Turn the second approval for publications of this site on or off | site owner | `reslope sites policy set` | `reslope_sites_write` |
+| Show the policy of this server for sites: same-site host names and the default for second approvals | server admin | `reslope admin sites-policy show` | `reslope_sites_read` |
+| Change the policy of this server for sites | server admin | `reslope admin sites-policy set` | `reslope_sites_write` |
+| Add a domain or a pattern such as *.sites.example.com to the pool | server admin | `reslope admin domains add` | `reslope_sites_write` |
+| List the domains of the pool with their DNS record, their state and their host names | server admin | `reslope admin domains list` | `reslope_sites_read` |
+| Look the DNS record up now and trust the domain if it is there | server admin | `reslope admin domains verify` | `reslope_sites_write` |
+| Stop trusting a domain at once | server admin | `reslope admin domains suspend` | `reslope_sites_write` |
+| Trust a suspended domain again after a successful DNS check | server admin | `reslope admin domains restore` | `reslope_sites_write` |
+| Remove a domain from the pool | server admin | `reslope admin domains remove` | `reslope_sites_write` |
+| Let a host name that served another artifact be bound to this one, once, within 24 hours | server admin | `reslope admin domains unlock-reuse` | `reslope_sites_write` |
+| Show the certificate that this server presents for a host name, before or after its DNS moves | server admin | `reslope admin domains certificate` | `reslope_sites_read` |
+| Ask the web server in front for the certificate of a bound host name now, before its first visitor | server admin | `reslope admin domains issue-certificate` | `reslope_sites_write` |
+| List the workspaces of Reslope Cloud with their address, their use and their quotas | server admin | `reslope admin workspaces list` | `reslope_sites_read` |
+| Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas | server admin | `reslope admin workspaces show` | `reslope_sites_read` |
+| Make a workspace on Reslope Cloud with its own address and its first administrator | server admin | `reslope admin workspaces create` | `reslope_sites_write` |
+| Rename a workspace of Reslope Cloud or change its quotas | server admin | `reslope admin workspaces update` | `reslope_sites_write` |
+| Close a workspace at once | server admin | `reslope admin workspaces suspend` | `reslope_sites_write` |
+| Open a suspended workspace again | server admin | `reslope admin workspaces restore` | `reslope_sites_write` |
+| Take one artifact of any workspace down at once, with each of its host names and shares | server admin | `reslope admin workspaces suspend-site` | `reslope_sites_write` |
+| Put an artifact back that was taken down | server admin | `reslope admin workspaces restore-site` | `reslope_sites_write` |
+| Show the quotas that every workspace starts with, and whether new sites wait for a review | server admin | `reslope admin workspaces policy show` | `reslope_sites_read` |
+| Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review | server admin | `reslope admin workspaces policy set` | `reslope_sites_write` |
+| List the new sites that wait for the review of this server | server admin | `reslope admin workspaces new-sites` | `reslope_sites_read` |
+| Show where anybody can report abuse of a site on this server | anyone | `reslope reports contact` | `reslope_sites_read` |
+| Report phishing, malware or other abuse of a site on this server | anyone | `reslope reports create` | `reslope_sites_write` |
+| List the reports of abuse, the open ones first | server admin | `reslope reports list` | `reslope_sites_read` |
+| Close a report of abuse with what was decided | server admin | `reslope reports close` | `reslope_sites_write` |
+| List the plugins of this server with what each may do and which sites use it | server admin | `reslope admin plugins list` | `reslope_sites_read` |
+| Show one plugin with its settings and its code | server admin | `reslope admin plugins show` | `reslope_sites_read` |
+| Install a plugin or a new version of it from one JavaScript file | server admin | `reslope admin plugins install` | `reslope_sites_write` |
+| Let sites use a plugin, and allow exactly what it asks for | server admin | `reslope admin plugins enable` | `reslope_sites_write` |
+| Switch a plugin off on every site at once | server admin | `reslope admin plugins disable` | `reslope_sites_write` |
+| Change settings of a plugin | server admin | `reslope admin plugins configure` | `reslope_sites_write` |
+| Remove a plugin with its settings | server admin | `reslope admin plugins remove` | `reslope_sites_write` |
+| List your sites with their host names, what each serves, and why one is offline | site owner | `reslope sites list` | `reslope_sites_read` |
+| Read the JSON Schema of reslope.site.json, the file with the rules of a site | anyone | `reslope sites schema` | `reslope_sites_read` |
+| Create a site from your files, or from a small starter | site owner | `reslope sites create` | `reslope_sites_write` |
+| Show a site: its latest and its official version, who can open it, its rules, collections and host names | site owner | `reslope sites show` | `reslope_sites_read` |
+| List the files of a version | site owner | `reslope sites files list` | `reslope_sites_read` |
+| Read one file of a version, as text or as base64 | site owner | `reslope sites files get` | `reslope_sites_read` |
+| Save a new version made of exactly these files | site owner | `reslope sites upload` | `reslope_sites_write` |
+| Save a new version with some files added, replaced or deleted | site owner | `reslope sites files update` | `reslope_sites_write` |
+| Check the rules of a version, or of your changes to it, without saving anything | site owner | `reslope sites validate` | `reslope_sites_write` |
+| Compare a site with the website that it takes the place of: status, type, title, canonical address and content of every address | site owner | `reslope sites compare` | `reslope_sites_write` |
+| Make one exact version the official one | site owner | `reslope sites publish` | `reslope_sites_write` |
+| Clear the official version | site owner | `reslope sites unpublish` | `reslope_sites_write` |
+| Open the main link of a site to everybody, or close it | site owner | `reslope sites access` | `reslope_sites_write` |
+| List every change that visitors saw: versions, records and who published them | site owner | `reslope sites history` | `reslope_sites_read` |
+| Go back to an earlier published version, and to the records of that moment if you ask for them | site owner | `reslope sites rollback` | `reslope_sites_write` |
+| List the records of a site with their drafts and what is published | site owner | `reslope sites records list` | `reslope_sites_read` |
+| Read a record: its latest draft, or the revision that you name | site owner | `reslope sites records get` | `reslope_sites_read` |
+| Write a new record, such as an article | site owner | `reslope sites records create` | `reslope_sites_write` |
+| Save a new draft of a record | site owner | `reslope sites records save` | `reslope_sites_write` |
+| Write up to 200 records at once | site owner | `reslope sites records import` | `reslope_sites_write` |
+| Show one exact revision to visitors, now or at a time | site owner | `reslope sites records publish` | `reslope_sites_write` |
+| Take a record away from visitors | site owner | `reslope sites records unpublish` | `reslope_sites_write` |
+| Unpublish a record and put it away | site owner | `reslope sites records archive` | `reslope_sites_write` |
+| Delete a record with its history | site owner | `reslope sites records delete` | `reslope_sites_write` |
+| List the revisions of a record, newest first | site owner | `reslope sites records history` | `reslope_sites_read` |
+| Make a new draft from an earlier revision | site owner | `reslope sites records restore` | `reslope_sites_write` |
+| Publish an earlier published revision again | site owner | `reslope sites records rollback` | `reslope_sites_write` |
+| List the planned publications of a site and what became of them | site owner | `reslope sites records plans` | `reslope_sites_read` |
+| Cancel the planned publication of a record | site owner | `reslope sites records unplan` | `reslope_sites_write` |
+| Free an earlier slug of a record, so that another record can have it | site owner | `reslope sites records release-slug` | `reslope_sites_write` |
+| List the collections that moved from artifact data into records, and read the copy that was kept | site owner | `reslope sites records copies` | `reslope_sites_read` |
+| Delete the kept copy of a collection that moved into records | site owner | `reslope sites records delete-copy` | `reslope_sites_write` |
+| Add a picture or a document to the media store of a site | site owner | `reslope sites media upload` | `reslope_sites_write` |
+| List the media store of a site | site owner | `reslope sites media list` | `reslope_sites_read` |
+| Show one object with its sizes and the published content that shows it | site owner | `reslope sites media show` | `reslope_sites_read` |
+| Read the file of an object as base64 | site owner | `reslope sites media read` | `reslope_sites_read` |
+| Change the description of an object that is not published | site owner | `reslope sites media update` | `reslope_sites_write` |
+| Add a new object in place of another | site owner | `reslope sites media replace` | `reslope_sites_write` |
+| Delete an object and its file | site owner | `reslope sites media delete` | `reslope_sites_write` |
+| Read all records and the list of the media store as one JSON document, to copy or keep | site owner | `reslope sites content export` | `reslope_sites_read` |
+| Write the records and media of an export into this site, as drafts unless you publish them | site owner | `reslope sites content import` | `reslope_sites_write` |
+| Ask for the approval of one exact version, or of one exact revision of a record | site owner | `reslope sites reviews submit` | `reslope_sites_write` |
+| Take back a request for approval that nobody has answered | site owner | `reslope sites reviews withdraw` | `reslope_sites_write` |
+| List what waits for an approval, and what was approved or rejected | site owner | `reslope sites reviews list` | `reslope_sites_read` |
+| Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now | site owner | `reslope sites reviews compare` | `reslope_sites_read` |
+| Approve or reject one exact version or revision | site owner | `reslope sites reviews decide` | `reslope_sites_write` |
+| Comment on a record, on one of its fields or on words in it, or answer a comment | site owner | `reslope sites comments create` | `reslope_sites_write` |
+| List the comments on the records of a site, each with its answers | site owner | `reslope sites comments list` | `reslope_sites_read` |
+| Close a comment, and name the revision that settled it | site owner | `reslope sites comments resolve` | `reslope_sites_write` |
+| Make a private preview of drafts | site owner | `reslope sites previews create` | `reslope_sites_write` |
+| List the previews of a site that can still be used | site owner | `reslope sites previews list` | `reslope_sites_read` |
+| Read one page of a preview as visitors would get it: its status, its headers and its text | site owner | `reslope sites previews page` | `reslope_sites_read` |
+| End a preview at once | site owner | `reslope sites previews revoke` | `reslope_sites_write` |
+| Send signed messages about a site to an HTTPS address | site owner | `reslope sites webhooks create` | `reslope_sites_write` |
+| List the webhooks of a site | site owner | `reslope sites webhooks list` | `reslope_sites_read` |
+| Change the address or the events of a webhook, or switch it off and on | site owner | `reslope sites webhooks update` | `reslope_sites_write` |
+| Delete a webhook and its log | site owner | `reslope sites webhooks delete` | `reslope_sites_write` |
+| Read what was sent to a webhook and how it answered | site owner | `reslope sites webhooks deliveries` | `reslope_sites_read` |
+| Send one message again | site owner | `reslope sites webhooks redeliver` | `reslope_sites_write` |
+| Read records from the JSON API of another CMS into a collection, as drafts | site owner | `reslope sites imports set` | `reslope_sites_write` |
+| List the imports of a site and how each one ended last | site owner | `reslope sites imports list` | `reslope_sites_read` |
+| Import now | site owner | `reslope sites imports run` | `reslope_sites_write` |
+| Forget an import and its key | site owner | `reslope sites imports delete` | `reslope_sites_write` |
+| List the domains whose host names you can bind | site owner | `reslope sites domains` | `reslope_sites_read` |
+| Bind a host name from a verified domain to your artifact | site owner | `reslope sites bind` | `reslope_sites_write` |
+| Make a host name the main address, or turn it into a staging address and back | site owner | `reslope sites host` | `reslope_sites_write` |
+| Take a host name off the artifact | site owner | `reslope sites unbind` | `reslope_sites_write` |
+| Serve the exact official version on this host name, without the sandbox of the app | site owner | `reslope sites enable` | `reslope_sites_write` |
+| Take a host name offline from the next request | site owner | `reslope sites disable` | `reslope_sites_write` |
+| List the links that anybody can open, and which of them are open on the share domain | site owner | `reslope sites shares list` | `reslope_sites_read` |
+| Open a public link on the share domain, without the sandbox of the app | site owner | `reslope sites shares enable` | `reslope_sites_write` |
+| Take a shared page off the share domain | site owner | `reslope sites shares disable` | `reslope_sites_write` |
+| Create a link of its own to one exact version, which anybody can open | site owner | `reslope sites shares create-link` | `reslope_sites_write` |
+| Fix a link to another version, or change its mode or its end | site owner | `reslope sites shares update-link` | `reslope_sites_write` |
+| End a link for good, here and on the share domain | site owner | `reslope sites shares revoke-link` | `reslope_sites_write` |
 
 ## Only in a browser
 

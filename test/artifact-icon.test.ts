@@ -12,7 +12,7 @@ import { createSite, forkSite, replaceSiteContent, rollbackTo } from "@/lib/site
 import { hashToken } from "@/lib/share";
 import { getStorage } from "@/lib/storage";
 import type { Site } from "@/lib/types";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { configureLogin, personalToken, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { testAudit } from "./helpers";
 

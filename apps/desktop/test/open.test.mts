@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
+import { pageFetch } from "../parts/page-fetch.mts";
 import { buildWithApi } from "./build.mts";
 import { openApp, type App } from "../parts/open-app.mts";
 import { contrast } from "../src/app/tint.ts";
@@ -26,7 +27,7 @@ async function personAt(server: Server, account: "owner" | "collaborator") {
   await person.signIn();
   const cookie = "reslope_session=" + person.session();
   return { person, async ask(path: string, init?: RequestInit) {
-    const answer = await fetch(server.address + "/api/v1" + path, { ...init, headers: { ...init?.headers as Record<string, string>, cookie, origin: server.address } });
+    const answer = await pageFetch(server.address + "/api/v1" + path, { ...init, headers: { ...init?.headers as Record<string, string>, cookie, origin: server.address } });
     const text = await answer.text();
     assert.ok(answer.ok, `${path}: ${answer.status} ${text}`);
     return text && JSON.parse(text);

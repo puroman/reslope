@@ -10,6 +10,7 @@ import { errorResponse, privateJson } from "@/lib/api-http";
 import { canReadSite, canReadVersion, logShareView, resolveShareAccess } from "@/lib/share";
 import { readCardDescription, shareTarget, thumbnailKeyFor } from "@/lib/share-card";
 import { resolveSession } from "@/lib/session";
+import { sharedElsewhere } from "@/lib/application/site";
 import { readerVersionAllowed } from "@/lib/version-access";
 
 export { readCardDescription as readShareDescription } from "@/lib/share-card";
@@ -56,6 +57,7 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
         mode: share.mode,
         version: { id: version.id },
         publicCard,
+        ...(!result.userId && await sharedElsewhere(site.id, share.id)),
         ...(config.oidcEnabled && policy.createPolicy === "login" && !result.userId ? { forkNeedsLogin: true } : {}),
         ...(publicCard && { cardImageKey: await thumbnailKeyFor(site.id, version.id).catch(() => null) }),
         ...(discussion ? { visit: await readerVisit(site, version.entry, 1, share.versionId), discussion: {

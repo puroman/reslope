@@ -27,10 +27,11 @@ const commenter = [...viewer, "comment.read", "comment.create", "comment.reply",
 const editLink = [...commenter, "site.content.edit", "site.data.write", "site.source.export", "site.history.read", "comment.resolve"];
 const editor = [...editLink, "site.rename", "site.version.rollback", "site.version.official.manage", "site.lifecycle.manage",
   "site.sharing.manage", "site.members.manage", "site.audit.read", "comment.moderate", "comment.aggregate"];
-const owner = [...editor, "site.admins.manage", "site.delete", "site.owner.transfer"];
+const siteAdmin = [...editor, "site.publish"];
+const owner = [...siteAdmin, "site.admins.manage", "site.delete", "site.owner.transfer"];
 const manager = [...owner, "site.create", "tenant.manage", "tenant.members.manage"];
 const grants: Record<ResourceRole, string[]> = {
-  viewer, commenter, editor, owner, "site-admin": editor, "tenant-admin": manager,
+  viewer, commenter, editor, owner, "site-admin": siteAdmin, "tenant-admin": manager,
   "tenant-member": ["site.create", "site.data.read", "site.data.write"],
   "platform-admin": [...manager, "platform.users.manage", "platform.tenants.manage"],
 };

@@ -1,7 +1,7 @@
 import { RequestError } from "@reslope/connections/requests";
 import pg from "pg";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { inProcess, localFront } from "../apps/api/src/http/local-front";
 import { applyLocalSettings } from "../apps/api/src/local-settings";
 import { createLibraryRequests } from "../apps/desktop/src/local/requests";
@@ -285,12 +285,12 @@ describe("server", () => {
         endSession: () => server.owner.endEarlierSessions(),
         sites: async () => (await rbacQuery("SELECT slug FROM sites", [])).length,
         publish: (init: RequestInit = {}) => requests.fetch("/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(draft), ...init }),
-        /** Those that are not the question who is signed in. */
-        asked: () => sent.filter(({ url }) => !url.endsWith("/auth/me")),
+        /** Those that are neither the question who is signed in nor the one for the token of the session. */
+        asked: () => sent.filter(({ url }) => !/\/auth\/(?:me|csrf)$/.test(url)),
       };
       const requests = createLibraryRequests(async (url, init) => {
         sent.push({ url, init, cookie });
-        if (app.instead && !url.endsWith("/auth/me")) return app.instead(init);
+        if (app.instead && !/\/auth\/(?:me|csrf)$/.test(url)) return app.instead(init);
         const answer = await server.send(url.slice(new URL(url).origin.length), { ...init, headers: { ...init.headers as Record<string, string>, ...init.credentials === "include" && { cookie } } }, new URL(url).host);
         app.answered?.();
         return answer;
@@ -309,7 +309,7 @@ describe("server", () => {
       expect(reply.status).toBe(200);
       expect((await (await fetch(`/api/v1/artifacts/${slug}`)).json()).title).toBe(draft.title);
       expect(app.asked().map(({ url }) => url)).toEqual([`${origin}/api/v1/artifacts`, `${origin}/api/v1/artifacts/${slug}`]);
-      expect(app.sent.map(({ init }) => init.redirect)).toEqual(["error", "error", "error"]);
+      expect(app.sent.map(({ init }) => init.redirect)).toEqual(["error", "error", "error", "error"]);
       // An answer of the server is an answer, also a refusal.
       expect((await fetch("/api/v1/artifacts/none")).status).toBe(404);
     });

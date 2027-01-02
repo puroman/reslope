@@ -376,6 +376,47 @@
         "description": "Takes no body. Ends the sessions of the request's cookies and succeeds when there is none. A token sent here is not ended."
       }
     },
+    "/api/v1/auth/csrf": {
+      "get": {
+        "operationId": "getCsrfToken",
+        "x-agent": {"permanent": {"category": "protocol", "reason": "Guards writes that a browser signs with a cookie. A bearer token needs none."}},
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {}
+        ],
+        "summary": "Get the token for writes signed with a cookie",
+        "description": "Send it in Reslope-CSRF with each write. Only the server's own pages may read it.",
+        "responses": {
+          "200": {
+            "description": "The token, or null without a session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["token"],
+                  "properties": {
+                    "token": {
+                      "type": ["string", "null"]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The session has ended."
+          },
+          "403": {
+            "description": "The request comes from another origin."
+          }
+        }
+      }
+    },
     "/api/auth/backchannel-logout": {
       "post": {
         "operationId": "endIdentityProviderSession",

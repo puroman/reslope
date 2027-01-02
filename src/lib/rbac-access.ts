@@ -15,6 +15,7 @@ import { putTenantAdmin } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
 import { auditor, personalTokenId, requirePower, tokenHas, type Auditor } from "@/lib/token-powers";
 import type { AdminAction, Session, Site } from "@/lib/types";
+import { workspaceHost } from "@/lib/workspace-host";
 
 export async function tenantActive(id: string) {
   const [tenant] = await rbacQuery("SELECT id FROM tenants WHERE id=$1 AND disabled_at IS NULL", [id]);
@@ -122,7 +123,7 @@ export async function serverManager(request: Request, tenant: string, session: S
 
 export async function creationTenant(user: string | null, requested?: string) {
   if (user) {
-    const tenant = requested || (await getUser(user))?.tenantId || INIT_TENANT;
+    const tenant = requested || workspaceHost()?.id || (await getUser(user))?.tenantId || INIT_TENANT;
     if (tenant !== ANONYMOUS_TENANT && await memberRole(tenant, user)) return tenant;
     throw new EditForbiddenError("Active tenant membership required to create artifacts");
   }

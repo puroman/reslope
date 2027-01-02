@@ -16,6 +16,7 @@ import { SKILLS_EXTENSION } from "@/lib/agent-bundle";
 import { getAgentGuide, GUIDE_TOPICS, GUIDE_URI, instanceLabel, instanceTitle, serverInstructions } from "@/lib/agent-guide";
 import { getPreviewSkill, getPreviewTemplate, PREVIEW_SKILL_URI, PREVIEW_TEMPLATE_URI } from "@/lib/agent-preview";
 import * as operations from "@/lib/application/agent-operations";
+import { presentsAgentToken } from "@/lib/application/hosted-sites/http";
 import { passcodeProof } from "@/lib/application/api-dispatch";
 import { MAX_WAIT_SECONDS, waitForChange } from "@/lib/application/change-wait";
 import { config } from "@/lib/config";
@@ -36,6 +37,7 @@ import { cancelUpload, CHUNK_BYTES, writeFileChunk } from "./files";
 import { newNames } from "./new-names";
 import { outputSchemas, structured } from "./output-schemas";
 import { registerWorkflowPrompts } from "./prompts";
+import { registerSiteTools } from "./sites";
 import * as signIns from "./sign-ins";
 import { registerSkill } from "./skills";
 import { listTemplates, registerLibraryResource, registerTemplateResource, templateCard } from "./templates";
@@ -159,7 +161,7 @@ export function createRemoteMcpServer(source: Request) {
   const url = new URL(source.url);
   const fallback = new Headers({ host: url.host, "x-forwarded-proto": url.protocol.slice(0, -1) });
   const base = resolvePublicBase({ get: field => source.headers.get(field) ?? fallback.get(field) });
-  const server = new McpServer({ name: "reslope", title: instanceTitle(), version: "0.6.6", websiteUrl: base }, { instructions: serverInstructions(base), capabilities: { extensions: { [SKILLS_EXTENSION]: {} } } });
+  const server = new McpServer({ name: "reslope", title: instanceTitle(), version: "0.7.0", websiteUrl: base }, { instructions: serverInstructions(base), capabilities: { extensions: { [SKILLS_EXTENSION]: {} } } });
   function tool<S extends z.ZodRawShape>(key: Tool, description: string, fields: S, run: (args: z.infer<z.ZodObject<S>>, context: Context) => unknown) {
     const name = `reslope_${key}` as const;
     const inputSchema = z.strictObject({ ...fields, ...(keyed.has(key) && { operation_key: operationKey }), ...(key.startsWith("template_") ? templateContext : linked.has(key) || (key.startsWith("admin_") && key !== "admin_activity") ? {} : contextFields), ...(unlockable.has(key) && unlockProof) });
@@ -182,6 +184,8 @@ export function createRemoteMcpServer(source: Request) {
       }
     });
   }
+  if (config.hostedSites) registerSiteTools(server, source, base, instanceLabel(base));
+  if (presentsAgentToken(source) || /^Bearer eyJ/.test(source.headers.get("authorization") ?? "")) return server;
   tool("guide", "The short guide to using this library well: the find, publish, access and iterate loop, access levels, tag and preview rules, shared artifact data, and this deployment's agent policy. Call it once before your first publish or share in a session. Use topic data to publish a UI once and seed or refresh its data separately. Read-only; the whole guide is also the reslope://guide resource.", { topic: z.enum(GUIDE_TOPICS).optional().describe("Choose publish, share, preview, templates, comments, data (persistent JSON), workflows (the steps behind the slash-command prompts), or import (host a full copy of work from Claude, ChatGPT, Grok, Gemini, v0, Lovable and other providers). Omit for the whole guide (under 8 KB).") }, ({ topic }) => getAgentGuide(base, topic));
   tool("connection", `Check which remote ${config.instanceDisplayName} account/server is connected, diagnose authentication, or check upload size limits. Returns identity, operator status and transfer limits. Authentication is already configured; do not request a token in chat. Operator credentials have no personal library. This is optional diagnostics, not a prerequisite for finding or publishing artifacts.`, {}, (_, { request }) => operations.connection(request, base));
   tool("sign_in_start", "Start a device sign-in for another program or machine. Returns the user_code and link to approve, and the device_code to collect the token with sign_in_poll. Gives no access until it is approved.", signIns.startFields, (body, { api }) => api("sign_in_start", { body }));

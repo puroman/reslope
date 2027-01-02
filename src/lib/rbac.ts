@@ -12,7 +12,7 @@ export const PERMISSIONS = [
   "tenant.manage", "tenant.members.manage",
   "site.read", "site.data.read", "site.data.write", "site.content.edit", "site.history.read",
   "site.rename", "site.version.rollback", "site.version.official.manage", "site.lifecycle.manage",
-  "site.sharing.manage", "site.members.manage", "site.admins.manage",
+  "site.publish", "site.sharing.manage", "site.members.manage", "site.admins.manage",
   "site.delete", "site.owner.transfer", "site.audit.read", "site.source.export",
   "comment.read", "comment.create", "comment.reply", "comment.editOwn", "comment.deleteOwn",
   "comment.resolveOwn", "comment.resolve", "comment.moderate", "comment.aggregate",

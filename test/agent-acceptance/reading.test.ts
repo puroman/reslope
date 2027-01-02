@@ -3,6 +3,7 @@ import { POST as shareFolder } from "@/lib/application/account/sharing-scopes";
 import { PATCH as moderate } from "@/lib/application/account/admin-site";
 import { rbacQuery } from "@/lib/db";
 import { createUserFolder } from "@/lib/filing-service";
+import { version } from "../../package.json";
 import { bearer, member, open, origin, type Peer } from "../remote-mcp/session";
 
 async function publish(owner: Peer, title: string, extra: object = {}) {
@@ -12,7 +13,9 @@ async function publish(owner: Peer, title: string, extra: object = {}) {
 it("reads the server's public settings", async () => {
   vi.stubEnv("RESLOPE_PUBLIC_URL", origin);
   vi.stubEnv("RESLOPE_INSTANCE_DISPLAY_NAME", "Tide library");
-  const info = await (await member()).ok("server_info");
+  const agent = await member();
+  expect(agent.sdk.getServerVersion()?.version).toBe(version);
+  const info = await agent.ok("server_info");
   expect(info).toMatchObject({ displayName: "Tide library", signInEnabled: true, apiVersions: ["1"] });
   expect(info.features).toContain("library-search");
 });

@@ -12,6 +12,10 @@ export const mainSharingActiveSql = `NOT EXISTS (
 export const sharingJoin = `LEFT JOIN site_sharing_state state ON state.site_id=s.id LEFT JOIN sharing_scopes active_scope ON active_scope.id=state.source_id AND active_scope.enabled=1 AND active_scope.owner_id=state.owner_id AND ${sameTerms("state", "active_scope")}`;
 export const joinedSharingActive = "(state.source IS NULL OR state.source NOT IN ('folder','all') OR (state.owner_id=s.owner_id AND active_scope.id IS NOT NULL))";
 
+/** Whether `s` is served without a sandbox somewhere: on a host name that its owner switched on, or as a share on the share domain. */
+export const activatedSql = `(EXISTS (SELECT 1 FROM hosted_sites_bindings hb WHERE hb.site_id=s.id AND hb.state='on')
+  OR EXISTS (SELECT 1 FROM hosted_sites_shares hs WHERE hs.site_id=s.id AND hs.revoked_at IS NULL))`;
+
 export function teamReadableSql(user: string, joined = false) {
   const alias = joined ? "state" : "tst";
   const audience = `(${alias}.audience='login' OR (${alias}.audience='tenant'
@@ -26,7 +30,7 @@ export function teamReadableSql(user: string, joined = false) {
  * It reads the saved installation setting itself, since other servers cache settings for a while. `environment` is what counts without one.
  */
 export function viewerEditSql(user: string, environment: "edit" | "view") {
-  return `(s.owner_id IS NOT NULL AND s.tenant_id<>'anonymous' AND s.deleted_at IS NULL AND s.taken_down_at IS NULL
+  return `(s.owner_id IS NOT NULL AND s.tenant_id<>'anonymous' AND s.deleted_at IS NULL AND s.taken_down_at IS NULL AND NOT ${activatedSql}
     AND COALESCE((SELECT a.access FROM site_viewer_access a WHERE a.site_id=s.id),
       (SELECT a.access FROM tenant_viewer_access a WHERE a.tenant_id=s.tenant_id),
       (SELECT CASE g.value WHEN '"edit"' THEN 'edit' WHEN '"view"' THEN 'view' END FROM settings g WHERE g.scope='global' AND g.key='defaultViewerAccess'),

@@ -75,6 +75,7 @@ pictures_memory() {
   else echo 400m; fi
 }
 bundled_caddy()     { [ "${RESLOPE_WITH_CADDY:-}" = on ]; }
+sites_on()          { [ "${RESLOPE_SITES:-}" = on ]; }
 # The same choice as storageDriver in src/lib/config.ts: a named driver, or else S3 when there is a bucket.
 local_files() {
   case "$(trim "${RESLOPE_STORAGE_DRIVER:-}")" in
@@ -90,11 +91,15 @@ compose_files() {
   if bundled_gotenberg; then files="$files compose/gotenberg.yml"; fi
   if bundled_pictures; then files="$files compose/pictures.yml"; fi
   if bundled_caddy; then files="$files compose/caddy.yml"; fi
+  if sites_on; then files="$files compose/sites.yml"; fi
+  if sites_on && bundled_caddy; then files="$files compose/sites-caddy.yml"; fi
   printf '%s\n' "$files"
 }
 
 compose() {
   local file options=(--project-directory "$ROOT")
+  # Only a start reads the generated files, so wrong settings never keep `make down` from working.
+  case " $* " in *" up "*|*" run "*|*" create "*) if sites_on; then "$ROOT/scripts/deploy/sites-config.sh" || return 1; fi ;; esac
   for file in $(compose_files); do options+=(-f "$ROOT/$file"); done
   RESLOPE_PICTURES_MEMORY="$(pictures_memory)" docker compose "${options[@]}" "$@"
 }

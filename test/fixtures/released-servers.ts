@@ -8,6 +8,7 @@ import { createRequests } from "@reslope/connections/requests";
 import { createSignIn } from "@reslope/connections/sign-in";
 import { seedFeedFixture, type FeedAccount } from "../../apps/api/test/feed-fixture.mjs";
 import { disposableDatabase, exec, serverEntry, startApi } from "../../apps/api/test/fixture.mjs";
+import { pageFetch } from "./csrf";
 
 /** The code of this checkout, which has to be built already. */
 export const CURRENT = "this checkout";
@@ -82,7 +83,7 @@ async function approve({ base, actors, database }: ReleasedServer, account: Feed
   const { search } = afterLogin ? new URL(afterLogin, address) : first;
   const page = await (await fetch(base + "/api/v1/oauth/authorize" + search, { headers })).json();
   if (page.kind !== "consent") throw new Error("Unexpected approval page: " + JSON.stringify(page));
-  const answer = await fetch(base + "/oauth/decision", { method: "POST", redirect: "manual", headers, body: new URLSearchParams({ request: page.requestId, decision: "allow" }) });
+  const answer = await pageFetch(new URL(base).pathname.replace(/\/$/, ""))(base + "/oauth/decision", { method: "POST", redirect: "manual", headers, body: new URLSearchParams({ request: page.requestId, decision: "allow" }) });
   return answer.headers.get("location")!;
 }
 

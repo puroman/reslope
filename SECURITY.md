@@ -33,8 +33,22 @@ Reslope shows HTML that somebody uploaded to other people. We assume that the up
 - A change from a browser must come from the same origin. Requests with a valid token in a header are exempt, because browsers do not send those by themselves.
 - Session cookies are `HttpOnly` and `SameSite=Lax`, and have the `__Host-` prefix over HTTPS.
 - Writes are rate limited by credential or address. The address comes from the proxy, so visitors must not be able to reach the gateway around it. See [reverse proxy](SELFHOST.md#behind-a-reverse-proxy).
-- The server fetches addresses that others chose in two cases: the description of an OAuth client, and [connectors](docs/LIVE-ARTIFACTS.md) that an owner approved. Both allow only HTTPS to public addresses, follow no redirects, and limit time and size.
+- The server fetches addresses that others chose in a few cases: the description of an OAuth client, [connectors](docs/LIVE-ARTIFACTS.md) that an owner approved, and for [sites](docs/SITES.md) their webhooks, imports and the host names that an administrator allowed to a plugin. All of them allow only HTTPS to public addresses, follow no redirects, and limit time and size. `RESLOPE_PRIVATE_DESTINATIONS` is the operator's list of exceptions.
 - Agents sign in with OAuth and PKCE. A client can return only to the addresses it registered. A person approves each client in the browser, and the approval page names it. See [MCP](docs/MCP.md#oauth).
+
+### Sites
+
+[Sites](docs/SITES.md) shows a page outside the sandbox, on a host name of its own. It is off until the operator sets `RESLOPE_SITES=on`.
+
+- **No page of a site gets anything of the app.** The host name decides which server answers, before any path is read. Site hosts have no app, API, sign-in or MCP, and get no cookie. Session cookies belong to the app's host name alone, and every change from a browser also needs a token that only the app's own pages can read.
+- **Only what was approved is public.** A host name serves one version, which somebody with the right to do so named exactly. It answers `404` from the next request when the audience, the version, the domain or the approval changes, and `503` when the server cannot tell.
+- **Agents need a grant.** It names its rights, artifacts and host names, ends after 90 days at most, and works until it is revoked. Only the management credential of its person can create one. No agent, administrator or operator token can get that credential, and no person gets the one of somebody else.
+- **Domains are proven.** An administrator adds a domain and proves it with a DNS record. Certificates are only requested for host names that a site uses.
+- **Pages get a strict policy.** Inline scripts, other frames and the app as a source cannot be allowed by the rules of a site. Values in templates are escaped for their place, and Markdown loses scripts, frames and styles.
+- **One site cannot stop the others.** Pages, rules and plugins run in threads that are ended after 5 seconds of work. One site never gets all of them.
+- **Plugins** are code that an administrator installs. They run in an engine without files, network or database, and get only what the administrator allowed.
+- **A site on the app's own domain** is in the same "site" for browsers. It can set cookies for the whole domain and send requests that carry `SameSite` cookies. Reslope refuses what such requests could do, and the person who administers the server has to allow these host names first. Use another registrable domain where you can.
+- **The web servers in front must pass the original host name** and keep the API's internal port private. The Compose files of this repository do both. See [SELFHOST.md](SELFHOST.md#sites).
 
 ### Local mode
 
@@ -53,6 +67,8 @@ Reslope shows HTML that somebody uploaded to other people. We assume that the up
 | Passcodes of share links | Hash |
 | Passcode of the main link | Encrypted, with a key in the same database |
 | Tokens of share links | Readable, so that owners can copy their links again |
+| Agent grants, management credentials, preview links | SHA-256 hash |
+| Secrets of webhooks, imports and plugins | Encrypted with `RESLOPE_SECRET_KEYS`. Without that setting, readable |
 | Connector credentials | Encrypted with `RESLOPE_SECRET_KEYS`, which is not in the database |
 
 Treat a database backup like a password. It contains working share links.
@@ -63,6 +79,7 @@ Treat a database backup like a password. It contains working share links.
 - Anyone who has a link that is open to everyone can pass it on.
 - Rate limits are counted in each process. With several replicas, the total is higher.
 - Office files are sent to Gotenberg for conversion. Let only the API reach it.
+- A site can do with its visitors whatever a website can: count them, ask them for data, or look like another one. Decide who may use Sites.
 - Other applications on the same domain are not separated from Reslope, even under another path.
 
 ## Supported versions

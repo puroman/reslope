@@ -28,6 +28,9 @@ const INBOX = `FROM user_notifications n JOIN notification_events e ON e.id=n.ev
 const UNREAD = `AND n.read_at IS NULL AND m.deleted_at IS NULL
   AND EXISTS(SELECT 1 FROM sites s WHERE s.id=sp.site_id AND s.deleted_at IS NULL)`;
 
+/** What the server itself tells this person. These rows have no discussion. */
+const NOTICES = "FROM hosted_sites_notices n WHERE n.user_id=$1 AND n.created_at>$2";
+
 const owned = (inbox: Inbox) => [inbox.userId, Date.now() - inbox.retentionDays * DAY];
 const scopeOf = (row: Row): CommentScope => ({
   siteId: String(row.site_id), versionId: String(row.version_id),
@@ -76,6 +79,7 @@ function present(row: Row, opened: Opened | null, content: Row | undefined, tena
   const base = {
     id: String(row.id), createdAt: Number(row.created_at), readAt: row.read_at == null ? null : Number(row.read_at),
   };
+  if (row.notice != null) return { ...base, available: false, notice: String(row.notice) };
   if (!opened || !content) return { ...base, available: false };
   const { site, versionId } = opened;
   const author = tenants.has(site.tenantId) ? content.display_name : content.public_display_name;
@@ -101,17 +105,17 @@ export async function listNotifications(
   inbox: Inbox, { unread = false, before }: { unread?: boolean; before?: NotificationCursor } = {},
 ): Promise<NotificationPage> {
   for (let cursor = before; ;) {
-    const rows = await inbox.q(
-      `SELECT ${ENTRY} ${INBOX} ${unread ? UNREAD : ""} ${cursor ? "AND (n.created_at<$3 OR (n.created_at=$3 AND n.id<$4))" : ""}
-      ORDER BY n.created_at DESC,n.id DESC LIMIT ${PAGE + 1}`,
-      [...owned(inbox), ...(cursor ? [cursor.time, cursor.id] : [])],
-    );
-    const content = await messageContent(inbox.q, rows.slice(0, PAGE).filter(row => row.deleted_at == null).map(row => String(row.message_id)));
+    const part = `${cursor ? "AND (n.created_at<$3 OR (n.created_at=$3 AND n.id<$4))" : ""} ORDER BY n.created_at DESC,n.id DESC LIMIT ${PAGE + 1}`;
+    const values = [...owned(inbox), ...(cursor ? [cursor.time, cursor.id] : [])];
+    const messages = await inbox.q(`SELECT ${ENTRY} ${INBOX} ${unread ? UNREAD : ""} ${part}`, values);
+    const notices = await inbox.q(`SELECT n.id,n.created_at,n.read_at,n.message AS notice ${NOTICES} ${unread ? "AND n.read_at IS NULL" : ""} ${part}`, values);
+    const rows = notices.length ? [...messages, ...notices].sort((a, b) => Number(b.created_at) - Number(a.created_at) || (String(a.id) < String(b.id) ? 1 : -1)) : messages;
+    const content = await messageContent(inbox.q, rows.slice(0, PAGE).filter(row => row.notice == null && row.deleted_at == null).map(row => String(row.message_id)));
     const open = spaceAccess(inbox), tenants = await inbox.peopleTenants();
     const page: { row: Row; opened: Opened | null }[] = [];
-    for (const row of rows.slice(0, PAGE)) page.push({ row, opened: row.deleted_at == null ? await open(row) : null });
+    for (const row of rows.slice(0, PAGE)) page.push({ row, opened: row.notice == null && row.deleted_at == null ? await open(row) : null });
     const items = page.map(({ row, opened }) => present(row, opened, content.get(String(row.message_id)), tenants))
-      .filter(item => !unread || item.available);
+      .filter(item => !unread || item.available || item.notice);
     const last = page.at(-1)?.row;
     const nextCursor = last && rows.length > PAGE ? { time: Number(last.created_at), id: String(last.id) } : null;
     if (!unread || items.length || !nextCursor) return { items, nextCursor };
@@ -120,6 +124,7 @@ export async function listNotifications(
 }
 
 export async function hasUnreadNotifications(inbox: Inbox): Promise<boolean> {
+  if ((await inbox.q(`SELECT 1 ${NOTICES} AND n.read_at IS NULL LIMIT 1`, owned(inbox))).length) return true;
   const spaces = await inbox.q(
     `SELECT ${SPACE} ${INBOX} ${UNREAD}
     GROUP BY sp.id,sp.site_id,sp.version_id,sp.kind,sp.share_id ORDER BY MAX(n.created_at) DESC`,
@@ -141,8 +146,8 @@ export async function markNotificationsRead(
   q: RbacQuery, userId: string, { id, through }: { id?: string; through?: number },
 ): Promise<void> {
   const now = Date.now();
-  await q(
-    `UPDATE user_notifications SET read_at=$1 WHERE recipient_user_id=$2 AND read_at IS NULL AND ${id === undefined ? "created_at<=$3" : "id=$3"}`,
+  for (const [table, owner] of [["user_notifications", "recipient_user_id"], ["hosted_sites_notices", "user_id"]]) await q(
+    `UPDATE ${table} SET read_at=$1 WHERE ${owner}=$2 AND read_at IS NULL AND ${id === undefined ? "created_at<=$3" : "id=$3"}`,
     [now, userId, id ?? Math.min(through ?? now, now)],
   );
 }
@@ -157,6 +162,7 @@ export async function pruneNotifications(q: RbacQuery, now: number, defaultReten
     "DELETE FROM notification_events WHERE id IN (SELECT id FROM notification_events WHERE created_at<$1 ORDER BY created_at LIMIT 1000)",
     [now - days * DAY],
   );
+  await q("DELETE FROM hosted_sites_notices WHERE id IN (SELECT id FROM hosted_sites_notices WHERE created_at<$1 ORDER BY created_at LIMIT 1000)", [now - days * DAY]);
   await q(
     "DELETE FROM share_access_receipts WHERE (user_id,space_id) IN (SELECT user_id,space_id FROM share_access_receipts WHERE expires_at<$1 OR revoked_at IS NOT NULL LIMIT 1000)",
     [now],

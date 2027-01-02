@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { answersOldNames, KEPT, NEW_NAMES, withNewNames } from "@reslope/contracts/api-names";
 import { createSite } from "@/lib/sites";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 // @ts-expect-error The generator is a plain script without types.
 import document from "../scripts/migration/openapi.mjs";
 import { home, member, separateAccounts } from "./fixtures/agent-account";

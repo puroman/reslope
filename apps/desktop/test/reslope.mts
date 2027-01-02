@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { createServer, request as forward, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { pageFetch } from "../parts/page-fetch.mts";
 import { listen } from "./server.mts";
 
 export interface Call { method: string; path: string; query: string; headers: IncomingHttpHeaders; status?: number; cookies: string[]; body: string; at: number }
@@ -51,7 +52,7 @@ export async function startReslope() {
   function browser(account: "owner" | "collaborator") {
     const jar = new Map<string, string>();
     async function open(url: string, init: RequestInit = {}) {
-      const answer = await fetch(url, { ...init, redirect: "manual", headers: { ...init.headers, cookie: [...jar].map(pair => pair.join("=")).join("; ") } });
+      const answer = await pageFetch(url, { ...init, redirect: "manual", headers: { ...init.headers, cookie: [...jar].map(pair => pair.join("=")).join("; ") } });
       for (const line of answer.headers.getSetCookie()) {
         const [name, ...value] = line.split(";")[0].split("=");
         jar.set(name, value.join("="));

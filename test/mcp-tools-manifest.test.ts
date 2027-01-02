@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { beforeAll, expect, it, vi } from "vitest";
-import { mcpTools, dataMcpTools } from "@reslope/contracts/mcp-tools";
+import { mcpTools, dataMcpTools, siteMcpTools } from "@reslope/contracts/mcp-tools";
 import { createRemoteMcpServer } from "@/lib/mcp/server";
 
 // Read the public SDK responses, including fields which aren't part of the CLI bundle.
@@ -25,13 +25,15 @@ beforeAll(async () => {
   vi.stubEnv("RESLOPE_INSTANCE_DISPLAY_NAME", "artifact");
   vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "");
   vi.stubEnv("RESLOPE_AGENT_POLICY", "");
+  for (const [name, value] of Object.entries({ SITES: "on", DOMAIN: "library.example.test", PUBLIC_URL: "https://library.example.test" })) vi.stubEnv("RESLOPE_" + name, value);
   try { catalog = await discover(); } finally { vi.unstubAllEnvs(); }
 });
 
 it("advertises the complete wire catalog in order, including descriptions and schemas", () => {
-  const saved = readFileSync("test/fixtures/mcp-discovery.json", "utf8");
+  const file = "test/fixtures/mcp-discovery.json";
+  const saved = readFileSync(file, "utf8");
   expect(catalog).toEqual(JSON.parse(saved).map((reply: { result: unknown }) => reply.result));
-  expect(catalog[0].tools.map(tool => [tool.name, tool.title])).toEqual([...mcpTools, ...dataMcpTools]);
+  expect(catalog[0].tools.map(tool => [tool.name, tool.title])).toEqual([...siteMcpTools, ...mcpTools, ...dataMcpTools]);
 });
 
 // Offline discovery has no deployment, so no tool names one. Only the connection copy,

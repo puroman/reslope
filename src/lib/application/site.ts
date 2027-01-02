@@ -34,6 +34,7 @@ import { deleteSite, getSiteView, publicSite, renameSite, siteUrl } from "@/lib/
 import { getStorage } from "@/lib/storage";
 import { getSiteTags, listTagGroups } from "@/lib/tags";
 import type { Session, Site, Version } from "@/lib/types";
+import { shareAddress } from "@/lib/site-shares";
 import { isSitePinned, loadSiteParticipants } from "@/lib/user-pins";
 import { versionCapabilities } from "@/lib/version-capabilities";
 import { readerDataLevel } from "./artifact-data";
@@ -114,6 +115,12 @@ async function readerControls(request: Request, view: View, permissions: Permiss
   };
 }
 
+/** Somebody without an account reads an opened link on the share domain. People with one stay with the comments and versions of the reader. */
+export async function sharedElsewhere(siteId: string, link: string | null) {
+  const publicAddress = await shareAddress(siteId, link);
+  return publicAddress ? { publicAddress } : {};
+}
+
 async function projection(request: Request, view: View, controls: string | null) {
   const { site, version, session } = view, reader = controls === "reader";
   const permissions = reader || controls === "sharing" ? await describePermissions(request, site, session) : null;
@@ -121,6 +128,7 @@ async function projection(request: Request, view: View, controls: string | null)
   return {
     status: await projectStatus(request, site, session, version.id, permissions?.canManageLifecycle),
     ...(reader && permissions && await readerControls(request, view, permissions, description)),
+    ...(reader && !session && await sharedElsewhere(site.id, null)),
     ...(permissions?.canManageSharing && { management: {
       visibility: site.visibility, viewerId: session?.userId ?? null, emailDomains: config.allowedEmailDomains,
     } }),

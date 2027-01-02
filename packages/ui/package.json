@@ -12,6 +12,7 @@
     "./templates/model": "./templates/model.ts",
     "./templates/cover": "./templates/cover.tsx",
     "./page-account": "./page-account.ts",
+    "./guard-writes": "./guard-writes.ts",
     "./me-redirect": "./me-redirect.ts",
     "./platform-metadata": "./platform-metadata.ts",
     "./next-row": "./next-row.ts",

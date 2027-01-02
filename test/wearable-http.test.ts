@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { AccessDenied, Changed, wearableClient } from "../apps/web/src/wearables/connection";
 import { parseWorkouts } from "../apps/web/src/wearables/model";
 import { closeDbForTests } from "@/lib/db";

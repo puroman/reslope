@@ -139,6 +139,11 @@ Commands:
                                    but the list needs extra powers (reslope
                                    login --allow) or the operator token of the
                                    server
+  grants                           Restricted tokens for agents that run your
+                                   sites. Needs the management credential
+  sites                            Sites on their own host names, for people and
+                                   agents
+  reports                          Reports of abuse of a site
   server                           What the server says about itself
   delete [options] <slug...>       Delete artifacts you own. Several are shown
                                    first, and need a yes
@@ -613,6 +618,11 @@ Commands:
                           Changes nothing
   apply [options] <file>  Change the server to what a file of "admin export"
                           says. Without --prune it removes nobody
+  grants                  The agent tokens of every account
+  sites-policy            More about sites-policy
+  domains                 The domains of this server for sites
+  workspaces              The workspaces of Reslope Cloud
+  plugins                 The plugins of this server for sites
   help [command]          display help for command",
   "reslope admin apply": "Usage: reslope admin apply [options] <file>
 
@@ -1063,6 +1073,146 @@ Arguments:
 Options:
   -h, --help  display help for command
 Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server. The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.",
+  "reslope admin domains": "Usage: reslope admin domains [options] [command]
+
+The domains of this server for sites
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  add [options]                      Add a domain or a pattern such as
+                                     *.sites.example.com to the pool. The answer
+                                     holds the DNS record that proves control.
+  list                               List the domains of the pool with their DNS
+                                     record, their state and their host names.
+  verify <domain>                    Look the DNS record up now and trust the
+                                     domain if it is there.
+  suspend [options] <domain>         Stop trusting a domain at once. Each of its
+                                     host names goes offline.
+  restore [options] <domain>         Trust a suspended domain again after a
+                                     successful DNS check. One that a person
+                                     suspended never comes back by itself. Its
+                                     host names return to their earlier state.
+  remove <domain>                    Remove a domain from the pool. Each of its
+                                     host names goes offline and is unbound.
+                                     Only an administrator of the server removes
+                                     a suspended one.
+  unlock-reuse [options] <hostname>  Let a host name that served another
+                                     artifact be bound to this one, once, within
+                                     24 hours.
+  certificate <hostname>             Show the certificate that this server
+                                     presents for a host name, before or after
+                                     its DNS moves.
+  issue-certificate <hostname>       Ask the web server in front for the
+                                     certificate of a bound host name now,
+                                     before its first visitor.
+  help [command]                     display help for command",
+  "reslope admin domains add": "Usage: reslope admin domains add [options]
+
+Add a domain or a pattern such as *.sites.example.com to the pool. The answer
+holds the DNS record that proves control.
+
+Options:
+  --domain <value>         A domain such as example.com, or a pattern such as
+                           *.sites.example.com.
+  --include-subdomains     Every name below the domain can be used too.
+  --workspace <value>      The ID of the only workspace that may use it.
+  --trust-local            Trust it without DNS, for an internal network. Needs
+                           the option trustLocal.
+  --auto-restore           Trust it again by itself when a failed DNS check
+                           succeeds later.
+  --acknowledge-same-site  Confirms the warning that the site and the app share
+                           a registrable domain.
+  -h, --help               display help for command",
+  "reslope admin domains certificate": "Usage: reslope admin domains certificate [options] <hostname>
+
+Show the certificate that this server presents for a host name, before or after
+its DNS moves.
+
+Arguments:
+  hostname    A host name such as www.example.com, without https:// and without
+              a port.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains issue-certificate": "Usage: reslope admin domains issue-certificate [options] <hostname>
+
+Ask the web server in front for the certificate of a bound host name now, before
+its first visitor.
+
+Arguments:
+  hostname    A host name such as www.example.com, without https:// and without
+              a port.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains list": "Usage: reslope admin domains list [options]
+
+List the domains of the pool with their DNS record, their state and their host
+names.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains remove": "Usage: reslope admin domains remove [options] <domain>
+
+Remove a domain from the pool. Each of its host names goes offline and is
+unbound. Only an administrator of the server removes a suspended one.
+
+Arguments:
+  domain      A domain such as example.com, or a pattern such as
+              *.sites.example.com.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin domains restore": "Usage: reslope admin domains restore [options] <domain>
+
+Trust a suspended domain again after a successful DNS check. One that a person
+suspended never comes back by itself. Its host names return to their earlier
+state.
+
+Arguments:
+  domain          A domain such as example.com, or a pattern such as
+                  *.sites.example.com.
+
+Options:
+  --auto-restore  Trust it again by itself after a later failed DNS check. A
+                  suspension by a person switched this off.
+  -h, --help      display help for command",
+  "reslope admin domains suspend": "Usage: reslope admin domains suspend [options] <domain>
+
+Stop trusting a domain at once. Each of its host names goes offline.
+
+Arguments:
+  domain            A domain such as example.com, or a pattern such as
+                    *.sites.example.com.
+
+Options:
+  --reason <value>  reason
+  -h, --help        display help for command",
+  "reslope admin domains unlock-reuse": "Usage: reslope admin domains unlock-reuse [options] <hostname>
+
+Let a host name that served another artifact be bound to this one, once, within
+24 hours.
+
+Arguments:
+  hostname            A host name such as www.example.com, without https:// and
+                      without a port.
+
+Options:
+  --artifact <value>  The artifact, by the last part of its address /s/<slug>.
+  --reason <value>    reason
+  -h, --help          display help for command",
+  "reslope admin domains verify": "Usage: reslope admin domains verify [options] <domain>
+
+Look the DNS record up now and trust the domain if it is there.
+
+Arguments:
+  domain      A domain such as example.com, or a pattern such as
+              *.sites.example.com.
+
+Options:
+  -h, --help  display help for command",
   "reslope admin export": "Usage: reslope admin export [options]
 
 Write the settings, tag groups, workspaces and members of the server as YAML.
@@ -1074,6 +1224,31 @@ Options:
   --force       replace the file if it exists
   -h, --help    display help for command
 The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link. A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it.",
+  "reslope admin grants": "Usage: reslope admin grants [options] [command]
+
+The agent tokens of every account
+
+Options:
+  -h, --help                   display help for command
+
+Commands:
+  list                         List the agent grants of every account on this
+                               server.
+  revoke [options] <grant-id>  End anybody's agent grant as a safety action.
+  help [command]               display help for command",
+  "reslope admin grants list": "Usage: reslope admin grants list [options]
+
+List the agent grants of every account on this server.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin grants revoke": "Usage: reslope admin grants revoke [options] <grant-id>
+
+End anybody's agent grant as a safety action.
+
+Options:
+  --reason <value>  reason
+  -h, --help        display help for command",
   "reslope admin log": "Usage: reslope admin log [options]
 
 Show what administrators did on this server, newest first
@@ -1118,6 +1293,94 @@ prune-audit: The setting auditRetentionDays decides. Older entries are removed f
 sweep-uploads: Uploads that began more than 6 hours ago and were never published lose their files for good. No setting decides this.
 backfill-text: The search reads the text of artifacts that it does not know yet. Nothing is removed.
 reconcile: Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs. Pictures of comments that nobody can see any more go too, also those uploaded for a comment that was not sent within 7 days. The preview does not count them. No setting decides this.",
+  "reslope admin plugins": "Usage: reslope admin plugins [options] [command]
+
+The plugins of this server for sites
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  list                          List the plugins of this server with what each
+                                may do and which sites use it.
+  show <plugin>                 Show one plugin with its settings and its code.
+  install <file>                Install a plugin or a new version of it from one
+                                JavaScript file. It does nothing until it is
+                                enabled. A new version that asks for more is
+                                switched off again.
+  enable [options] <plugin>     Let sites use a plugin, and allow exactly what
+                                it asks for.
+  disable <plugin>              Switch a plugin off on every site at once. Its
+                                settings stay.
+  configure [options] <plugin>  Change settings of a plugin. Null puts one back
+                                to its default.
+  remove <plugin>               Remove a plugin with its settings.
+  help [command]                display help for command",
+  "reslope admin plugins configure": "Usage: reslope admin plugins configure [options] <plugin>
+
+Change settings of a plugin. Null puts one back to its default.
+
+Arguments:
+  plugin              The name of the plugin.
+
+Options:
+  --settings <value>  The settings as JSON, such as {"color": "red"}.
+  -h, --help          display help for command",
+  "reslope admin plugins disable": "Usage: reslope admin plugins disable [options] <plugin>
+
+Switch a plugin off on every site at once. Its settings stay.
+
+Arguments:
+  plugin      The name of the plugin.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins enable": "Usage: reslope admin plugins enable [options] <plugin>
+
+Let sites use a plugin, and allow exactly what it asks for.
+
+Arguments:
+  plugin           The name of the plugin.
+
+Options:
+  --allow <value>  Everything that its manifest asks for: files, records, and
+                   network:<host> for each host name.
+  -h, --help       display help for command",
+  "reslope admin plugins install": "Usage: reslope admin plugins install [options] <file>
+
+Install a plugin or a new version of it from one JavaScript file. It does
+nothing until it is enabled. A new version that asks for more is switched off
+again.
+
+Arguments:
+  file        the file to send; - reads standard input
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins list": "Usage: reslope admin plugins list [options]
+
+List the plugins of this server with what each may do and which sites use it.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins remove": "Usage: reslope admin plugins remove [options] <plugin>
+
+Remove a plugin with its settings.
+
+Arguments:
+  plugin      The name of the plugin.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin plugins show": "Usage: reslope admin plugins show [options] <plugin>
+
+Show one plugin with its settings and its code.
+
+Arguments:
+  plugin      The name of the plugin.
+
+Options:
+  -h, --help  display help for command",
   "reslope admin preview-key": "Usage: reslope admin preview-key [options] [command]
 
 See the age of the key behind the addresses of previews, and replace it
@@ -1144,6 +1407,42 @@ Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and wi
 
 Show the revision of the key and when it was made. The secret itself is never
 shown
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin sites-policy": "Usage: reslope admin sites-policy [options] [command]
+
+More about sites-policy
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  show            Show the policy of this server for sites: same-site host names
+                  and the default for second approvals.
+  set [options]   Change the policy of this server for sites. Each loosened rule
+                  comes back as a warning.
+  help [command]  display help for command",
+  "reslope admin sites-policy set": "Usage: reslope admin sites-policy set [options]
+
+Change the policy of this server for sites. Each loosened rule comes back as a
+warning.
+
+Options:
+  --same-site <value>             Whether sites may share the registrable domain
+                                  of the app. Only for a server with a single
+                                  account. (allow, deny)
+  --require-review-by-default     Whether a new site needs a second approval to
+                                  publish.
+  --no-require-review-by-default  the opposite
+  --acknowledge-same-site         Confirms the warning that the site and the app
+                                  share a registrable domain.
+  --no-acknowledge-same-site      the opposite
+  -h, --help                      display help for command",
+  "reslope admin sites-policy show": "Usage: reslope admin sites-policy show [options]
+
+Show the policy of this server for sites: same-site host names and the default
+for second approvals.
 
 Options:
   -h, --help  display help for command",
@@ -1267,6 +1566,168 @@ Options:
   --dry-run   show the account and what would happen, and send no change
   -h, --help  display help for command
 The person joins the workspace as a member if they are not in it. Other memberships, roles and existing artifacts stay as they are. Guests can only have the shared workspace, init.",
+  "reslope admin workspaces": "Usage: reslope admin workspaces [options] [command]
+
+The workspaces of Reslope Cloud
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  list [options]                 List the workspaces of Reslope Cloud with their
+                                 address, their use and their quotas.
+  show <workspace>               Show one workspace of Reslope Cloud: its
+                                 address, its administrators, its use of this
+                                 month and its quotas.
+  create [options]               Make a workspace on Reslope Cloud with its own
+                                 address and its first administrator.
+  update [options] <workspace>   Rename a workspace of Reslope Cloud or change
+                                 its quotas.
+  suspend [options] <workspace>  Close a workspace at once. Its app, its
+                                 artifacts and all its sites stop from the next
+                                 request.
+  restore <workspace>            Open a suspended workspace again. Its sites
+                                 serve what they served before.
+  suspend-site [options] <slug>  Take one artifact of any workspace down at
+                                 once, with each of its host names and shares.
+  restore-site <slug>            Put an artifact back that was taken down.
+  policy                         What every workspace of Reslope Cloud starts
+                                 with
+  new-sites [options]            List the new sites that wait for the review of
+                                 this server. Answer with review_decide.
+  help [command]                 display help for command",
+  "reslope admin workspaces create": "Usage: reslope admin workspaces create [options]
+
+Make a workspace on Reslope Cloud with its own address and its first
+administrator.
+
+Options:
+  --name <value>           name
+  --slug <value>           The name in its address, such as acme. It never
+                           changes.
+  --administrator <value>  The verified email address or the ID of an active
+                           account.
+  --quotas <value>         Numbers for liveSites (sites with a host name),
+                           domains, mediaBytes and trafficBytes of a month. Null
+                           takes the normal one. (liveSites, domains,
+                           mediaBytes, trafficBytes)
+  -h, --help               display help for command",
+  "reslope admin workspaces list": "Usage: reslope admin workspaces list [options]
+
+List the workspaces of Reslope Cloud with their address, their use and their
+quotas.
+
+Options:
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope admin workspaces new-sites": "Usage: reslope admin workspaces new-sites [options]
+
+List the new sites that wait for the review of this server. Answer with
+review_decide.
+
+Options:
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope admin workspaces policy": "Usage: reslope admin workspaces policy [options] [command]
+
+What every workspace of Reslope Cloud starts with
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  show            Show the quotas that every workspace starts with, and whether
+                  new sites wait for a review.
+  set [options]   Change the quotas that every workspace starts with, and
+                  whether the first publication of a new site waits for a
+                  review.
+  help [command]  display help for command",
+  "reslope admin workspaces policy set": "Usage: reslope admin workspaces policy set [options]
+
+Change the quotas that every workspace starts with, and whether the first
+publication of a new site waits for a review.
+
+Options:
+  --quotas <value>       Numbers for liveSites (sites with a host name),
+                         domains, mediaBytes and trafficBytes of a month. Null
+                         takes the normal one. (liveSites, domains, mediaBytes,
+                         trafficBytes)
+  --review-new-sites     The first version of each site needs an approval by an
+                         administrator of this server.
+  --no-review-new-sites  the opposite
+  -h, --help             display help for command",
+  "reslope admin workspaces policy show": "Usage: reslope admin workspaces policy show [options]
+
+Show the quotas that every workspace starts with, and whether new sites wait for
+a review.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin workspaces restore": "Usage: reslope admin workspaces restore [options] <workspace>
+
+Open a suspended workspace again. Its sites serve what they served before.
+
+Arguments:
+  workspace   The workspace, by its ID or by the name in its address.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin workspaces restore-site": "Usage: reslope admin workspaces restore-site [options] <slug>
+
+Put an artifact back that was taken down.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin workspaces show": "Usage: reslope admin workspaces show [options] <workspace>
+
+Show one workspace of Reslope Cloud: its address, its administrators, its use of
+this month and its quotas.
+
+Arguments:
+  workspace   The workspace, by its ID or by the name in its address.
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin workspaces suspend": "Usage: reslope admin workspaces suspend [options] <workspace>
+
+Close a workspace at once. Its app, its artifacts and all its sites stop from
+the next request.
+
+Arguments:
+  workspace         The workspace, by its ID or by the name in its address.
+
+Options:
+  --reason <value>  reason
+  -h, --help        display help for command",
+  "reslope admin workspaces suspend-site": "Usage: reslope admin workspaces suspend-site [options] <slug>
+
+Take one artifact of any workspace down at once, with each of its host names and
+shares.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --reason <value>  reason
+  -h, --help        display help for command",
+  "reslope admin workspaces update": "Usage: reslope admin workspaces update [options] <workspace>
+
+Rename a workspace of Reslope Cloud or change its quotas.
+
+Arguments:
+  workspace         The workspace, by its ID or by the name in its address.
+
+Options:
+  --name <value>    name
+  --quotas <value>  Numbers for liveSites (sites with a host name), domains,
+                    mediaBytes and trafficBytes of a month. Null takes the
+                    normal one. (liveSites, domains, mediaBytes, trafficBytes)
+  -h, --help        display help for command",
   "reslope apps": "Usage: reslope apps [options] [command]
 
 The apps that are connected to my account: list, approve and disconnect them
@@ -2337,6 +2798,153 @@ Options:
                      much; copies nothing
   -h, --help         display help for command
 Without --with-data the copy starts with empty data. With it, the copy gets the shared data that you can read. Values that belong to one person are never copied. If the data cannot be copied, nothing is copied. If the answer is lost, look with reslope find before you repeat the command: a repeat makes one more copy.",
+  "reslope grants": "Usage: reslope grants [options] [command]
+
+Restricted tokens for agents that run your sites. Needs the management
+credential
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  credential                         The management credential of your own
+                                     account
+  create [options]                   Give an agent a restricted token for listed
+                                     artifacts, host names and scopes. The
+                                     secret is shown once.
+  list                               List your agent grants and what each one
+                                     may do.
+  update [options] <grant-id>        Change the scopes, artifacts, host names,
+                                     limits or end of a grant. It counts from
+                                     the next request.
+  revoke <grant-id>                  End a grant at once. Its scheduled
+                                     publications are cancelled and its previews
+                                     stop. Published content stays.
+  recover [options] <grant-id>       End a grant and take back what it
+                                     published. Without apply it only lists the
+                                     changes and the conflicts.
+  connect [options] <connection-id>  Give the same rights to an app that is
+                                     already connected, such as an MCP client.
+                                     It keeps its own token.
+  help [command]                     display help for command",
+  "reslope grants connect": "Usage: reslope grants connect [options] <connection-id>
+
+Give the same rights to an app that is already connected, such as an MCP client.
+It keeps its own token.
+
+Options:
+  --name <value>           What the token is for. It is shown in the audit log.
+  --scopes <value>         scopes (sites:write, sites:publish, sites:bind,
+                           sites:unsandbox, sites:preview, sites:review,
+                           domains:admin, plugins:admin, tenants:admin)
+  --artifacts <value>      The artifacts that the token may change, by slug.
+  --allow-create           Lets the token create sites. Each one belongs to you
+                           and joins the artifacts of the token.
+  --no-allow-create        the opposite
+  --hostnames <value>      The host names that the token may bind and publish
+                           to.
+  --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
+                           configurePolicy)
+  --expires <value>        expires in days
+  --limits <value>         limits (publishesPerHour, bindingsPerDay,
+                           domainsPerDay, sitesPerDay)
+  -h, --help               display help for command",
+  "reslope grants create": "Usage: reslope grants create [options]
+
+Give an agent a restricted token for listed artifacts, host names and scopes.
+The secret is shown once.
+
+Options:
+  --name <value>           What the token is for. It is shown in the audit log.
+  --scopes <value>         scopes (sites:write, sites:publish, sites:bind,
+                           sites:unsandbox, sites:preview, sites:review,
+                           domains:admin, plugins:admin, tenants:admin)
+  --artifacts <value>      The artifacts that the token may change, by slug.
+  --allow-create           Lets the token create sites. Each one belongs to you
+                           and joins the artifacts of the token.
+  --hostnames <value>      The host names that the token may bind and publish
+                           to.
+  --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
+                           configurePolicy)
+  --expires <value>        expires in days
+  --limits <value>         limits (publishesPerHour, bindingsPerDay,
+                           domainsPerDay, sitesPerDay)
+  --out <file>             write the secret to this new file, readable only by
+                           you, instead of showing it
+  -h, --help               display help for command",
+  "reslope grants credential": "Usage: reslope grants credential [options] [command]
+
+The management credential of your own account
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  create [options] <file>  Exchange a token of the sign-in provider, made for
+                           this purpose, for the management credential of your
+                           own account.
+  revoke                   End the management credential that sends this
+                           request.
+  help [command]           display help for command",
+  "reslope grants credential create": "Usage: reslope grants credential create [options] <file>
+
+Exchange a token of the sign-in provider, made for this purpose, for the
+management credential of your own account.
+
+Arguments:
+  file          the file to send; - reads standard input
+
+Options:
+  --out <file>  write the secret to this new file, readable only by you, instead
+                of showing it
+  -h, --help    display help for command",
+  "reslope grants credential revoke": "Usage: reslope grants credential revoke [options]
+
+End the management credential that sends this request.
+
+Options:
+  -h, --help  display help for command",
+  "reslope grants list": "Usage: reslope grants list [options]
+
+List your agent grants and what each one may do.
+
+Options:
+  -h, --help  display help for command",
+  "reslope grants recover": "Usage: reslope grants recover [options] <grant-id>
+
+End a grant and take back what it published. Without apply it only lists the
+changes and the conflicts.
+
+Options:
+  --apply     Make the changes. Otherwise nothing changes.
+  -h, --help  display help for command",
+  "reslope grants revoke": "Usage: reslope grants revoke [options] <grant-id>
+
+End a grant at once. Its scheduled publications are cancelled and its previews
+stop. Published content stays.
+
+Options:
+  -h, --help  display help for command",
+  "reslope grants update": "Usage: reslope grants update [options] <grant-id>
+
+Change the scopes, artifacts, host names, limits or end of a grant. It counts
+from the next request.
+
+Options:
+  --name <value>           What the token is for. It is shown in the audit log.
+  --scopes <value>         scopes (sites:write, sites:publish, sites:bind,
+                           sites:unsandbox, sites:preview, sites:review,
+                           domains:admin, plugins:admin, tenants:admin)
+  --artifacts <value>      artifacts
+  --allow-create           allow create
+  --no-allow-create        the opposite
+  --hostnames <value>      hostnames
+  --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
+                           configurePolicy)
+  --expires <value>        expires in days
+  --limits <value>         limits (publishesPerHour, bindingsPerDay,
+                           domainsPerDay, sitesPerDay)
+  -h, --help               display help for command",
   "reslope grep": "Usage: reslope grep [options] <pattern> <slug>
 
 Find literal text inside one remote artifact
@@ -2727,6 +3335,60 @@ Renamed: use set --title
 
 Options:
   -h, --help  display help for command",
+  "reslope reports": "Usage: reslope reports [options] [command]
+
+Reports of abuse of a site
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  contact                   Show where anybody can report abuse of a site on
+                            this server.
+  create [options]          Report phishing, malware or other abuse of a site on
+                            this server. Nobody needs an account for it.
+  list [options]            List the reports of abuse, the open ones first.
+  close [options] <report>  Close a report of abuse with what was decided.
+                            Suspend the site or its workspace with site_suspend
+                            or workspace_suspend.
+  help [command]            display help for command",
+  "reslope reports close": "Usage: reslope reports close [options] <report>
+
+Close a report of abuse with what was decided. Suspend the site or its workspace
+with site_suspend or workspace_suspend.
+
+Arguments:
+  report              The ID of the report.
+
+Options:
+  --decision <value>  What you found and did.
+  -h, --help          display help for command",
+  "reslope reports contact": "Usage: reslope reports contact [options]
+
+Show where anybody can report abuse of a site on this server.
+
+Options:
+  -h, --help  display help for command",
+  "reslope reports create": "Usage: reslope reports create [options]
+
+Report phishing, malware or other abuse of a site on this server. Nobody needs
+an account for it.
+
+Options:
+  --address <value>  The address of the page.
+  --reason <value>   What is wrong with it.
+  --contact <value>  An email address for questions. Only the administrators see
+                     it.
+  -h, --help         display help for command",
+  "reslope reports list": "Usage: reslope reports list [options]
+
+List the reports of abuse, the open ones first.
+
+Options:
+  --state <value>   state (open, closed)
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
   "reslope revoke-share": "Usage: reslope revoke-share [options] [words...]
 
 Renamed: use access links revoke
@@ -2873,6 +3535,1309 @@ Arguments:
 
 Options:
   -h, --help  display help for command",
+  "reslope sites": "Usage: reslope sites [options] [command]
+
+Sites on their own host names, for people and agents
+
+Options:
+  -h, --help                          display help for command
+
+Commands:
+  audit [options]                     Read what was changed on your sites, by
+                                      whom and with which credential, including
+                                      refused attempts.
+  policy                              More about policy
+  list [options]                      List your sites with their host names,
+                                      what each serves, and why one is offline.
+  schema                              Read the JSON Schema of reslope.site.json,
+                                      the file with the rules of a site.
+  create [options] [folder]           Create a site from your files, or from a
+                                      small starter. It is private and has no
+                                      host name yet.
+  show [options] <slug>               Show a site: its latest and its official
+                                      version, who can open it, its rules,
+                                      collections and host names.
+  files                               The files of a version
+  upload [options] <slug> <folder>    Save a new version made of exactly these
+                                      files. Visitors see it only after you
+                                      publish it.
+  validate [options] <slug> [folder]  Check the rules of a version, or of your
+                                      changes to it, without saving anything.
+  compare [options] <slug>            Compare a site with the website that it
+                                      takes the place of: status, type, title,
+                                      canonical address and content of every
+                                      address. It asks the web server in front
+                                      directly, so it works before the DNS
+                                      moves.
+  publish [options] <slug>            Make one exact version the official one.
+                                      Every host name that is on shows it at
+                                      once.
+  unpublish [options] <slug>          Clear the official version. The site is
+                                      offline on every host name from the next
+                                      request.
+  access [options] <slug>             Open the main link of a site to everybody,
+                                      or close it. A closed site is offline on
+                                      every host name.
+  history [options] <slug>            List every change that visitors saw:
+                                      versions, records and who published them.
+  rollback [options] <slug>           Go back to an earlier published version,
+                                      and to the records of that moment if you
+                                      ask for them.
+  records                             The articles and other records of a site
+  media                               The pictures and documents of a site
+  content                             All content of a site as one file
+  reviews                             More about reviews
+  comments                            More about comments
+  previews                            More about previews
+  webhooks                            Signed messages about a site to your own
+                                      address
+  imports                             Records from the JSON API of another CMS
+  domains                             List the domains whose host names you can
+                                      bind.
+  bind [options] <slug>               Bind a host name from a verified domain to
+                                      your artifact. It serves nothing until it
+                                      is switched on.
+  host [options] <slug> <hostname>    Make a host name the main address, or turn
+                                      it into a staging address and back.
+  unbind [options] <slug> <hostname>  Take a host name off the artifact. It can
+                                      redirect to the main address for a while,
+                                      which only the owner's credentials can ask
+                                      for.
+  enable [options] <slug> <hostname>  Serve the exact official version on this
+                                      host name, without the sandbox of the app.
+  disable <slug> <hostname>           Take a host name offline from the next
+                                      request. It stays bound.
+  shares                              Public links, and their pages on the share
+                                      domain
+  help [command]                      display help for command",
+  "reslope sites access": "Usage: reslope sites access [options] <slug>
+
+Open the main link of a site to everybody, or close it. A closed site is offline
+on every host name.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --audience <value>  public is listed too, anyone needs the link, and private
+                      takes the site offline. (public, anyone, private)
+  -h, --help          display help for command",
+  "reslope sites audit": "Usage: reslope sites audit [options]
+
+Read what was changed on your sites, by whom and with which credential,
+including refused attempts.
+
+Options:
+  --slug <value>      The artifact, by the last part of its address /s/<slug>.
+  --grant-id <value>  grant id
+  --limit <value>     limit
+  --cursor <value>    nextCursor of the previous page.
+  -h, --help          display help for command",
+  "reslope sites bind": "Usage: reslope sites bind [options] <slug>
+
+Bind a host name from a verified domain to your artifact. It serves nothing
+until it is switched on.
+
+Arguments:
+  slug                     The artifact, by the last part of its address
+                           /s/<slug>.
+
+Options:
+  --hostname <value>       A host name such as www.example.com, without https://
+                           and without a port.
+  --canonical              The main address. The others redirect to it. The
+                           first host name becomes it by itself.
+  --staging                Serves the same content, hidden from search engines.
+  --enable <value>         Switch it on as well, for this exact official
+                           version. Needs sites:unsandbox.
+  --acknowledge-same-site  Confirms the warning that the site and the app share
+                           a registrable domain.
+  -h, --help               display help for command",
+  "reslope sites comments": "Usage: reslope sites comments [options] [command]
+
+More about comments
+
+Options:
+  -h, --help                                     display help for command
+
+Commands:
+  create [options] <slug> <collection> <record>  Comment on a record, on one of its fields or on words in it, or answer a comment.
+  list [options] <slug>                          List the comments on the records of a site, each with its answers.
+  resolve [options] <slug> <comment>             Close a comment, and name the revision that settled it. Or open it again.
+  help [command]                                 display help for command",
+  "reslope sites comments create": "Usage: reslope sites comments create [options] <slug> <collection> <record>
+
+Comment on a record, on one of its fields or on words in it, or answer a
+comment.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  collection          A collection that the rules declare, such as posts.
+  record              The ID of the record.
+
+Options:
+  --body <value>      body
+  --field <value>     The field that it is about.
+  --quote <value>     The words in that field that it is about.
+  --reply-to <value>  The comment that this one answers.
+  --revision <value>  The revision that you read. The default is the latest one.
+  -h, --help          display help for command",
+  "reslope sites comments list": "Usage: reslope sites comments list [options] <slug>
+
+List the comments on the records of a site, each with its answers.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --state <value>       state (open, resolved)
+  --limit <value>       limit
+  --cursor <value>      nextCursor of the previous page.
+  -h, --help            display help for command",
+  "reslope sites comments resolve": "Usage: reslope sites comments resolve [options] <slug> <comment>
+
+Close a comment, and name the revision that settled it. Or open it again.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  comment             The ID of the comment.
+
+Options:
+  --resolved          resolved
+  --no-resolved       the opposite
+  --revision <value>  The revision that does what the comment asks for.
+  -h, --help          display help for command",
+  "reslope sites compare": "Usage: reslope sites compare [options] <slug>
+
+Compare a site with the website that it takes the place of: status, type, title,
+canonical address and content of every address. It asks the web server in front
+directly, so it works before the DNS moves.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --source <value>    The website to compare with, such as
+                      https://www.example.com.
+  --hostname <value>  A host name of the site that is switched on. Without it,
+                      this only lists what the website has.
+  --paths <value>     The addresses to look at. The default is what the sitemap
+                      and the links of the website lead to, up to 500. Name
+                      those that only scripts open. Repeat with left from the
+                      answer until it is empty.
+  -h, --help          display help for command",
+  "reslope sites content": "Usage: reslope sites content [options] [command]
+
+All content of a site as one file
+
+Options:
+  -h, --help                      display help for command
+
+Commands:
+  export [options] <slug>         Read all records and the list of the media
+                                  store as one JSON document, to copy or keep.
+  import [options] <slug> <file>  Write the records and media of an export into
+                                  this site, as drafts unless you publish them.
+                                  Either all of it is saved or none.
+  help [command]                  display help for command",
+  "reslope sites content export": "Usage: reslope sites content export [options] <slug>
+
+Read all records and the list of the media store as one JSON document, to copy
+or keep.
+
+Arguments:
+  slug             The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --media <value>  With the files of the media store as base64.
+  -h, --help       display help for command",
+  "reslope sites content import": "Usage: reslope sites content import [options] <slug> <file>
+
+Write the records and media of an export into this site, as drafts unless you
+publish them. Either all of it is saved or none.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  file        the file to send; - reads standard input
+
+Options:
+  --publish   Publish what was published in the export. Needs sites:publish.
+  -h, --help  display help for command",
+  "reslope sites create": "Usage: reslope sites create [options] [folder]
+
+Create a site from your files, or from a small starter. It is private and has no
+host name yet.
+
+Arguments:
+  folder             the folder to send, or one file by its path from here
+
+Options:
+  --title <value>    title
+  --starter <value>  What to start with when you send no files. (page, blog)
+  -h, --help         display help for command",
+  "reslope sites disable": "Usage: reslope sites disable [options] <slug> <hostname>
+
+Take a host name offline from the next request. It stays bound.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  hostname    A host name such as www.example.com, without https:// and without
+              a port.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites domains": "Usage: reslope sites domains [options]
+
+List the domains whose host names you can bind.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites enable": "Usage: reslope sites enable [options] <slug> <hostname>
+
+Serve the exact official version on this host name, without the sandbox of the
+app.
+
+Arguments:
+  slug                     The artifact, by the last part of its address
+                           /s/<slug>.
+  hostname                 A host name such as www.example.com, without https://
+                           and without a port.
+
+Options:
+  --version-id <value>     The exact version of the artifact.
+  --acknowledge-same-site  Confirms the warning that the site and the app share
+                           a registrable domain.
+  -h, --help               display help for command",
+  "reslope sites files": "Usage: reslope sites files [options] [command]
+
+The files of a version
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  list [options] <slug>             List the files of a version.
+  get [options] <slug>              Read one file of a version, as text or as
+                                    base64.
+  update [options] <slug> [folder]  Save a new version with some files added,
+                                    replaced or deleted. The others stay as they
+                                    are.
+  help [command]                    display help for command",
+  "reslope sites files get": "Usage: reslope sites files get [options] <slug>
+
+Read one file of a version, as text or as base64.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --path <value>        A file of the site, such as public/index.html or
+                        templates/article.html.
+  --version-id <value>  The default is the latest version.
+  -h, --help            display help for command",
+  "reslope sites files list": "Usage: reslope sites files list [options] <slug>
+
+List the files of a version.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The default is the latest version.
+  -h, --help            display help for command",
+  "reslope sites files update": "Usage: reslope sites files update [options] <slug> [folder]
+
+Save a new version with some files added, replaced or deleted. The others stay
+as they are.
+
+Arguments:
+  slug                        The artifact, by the last part of its address
+                              /s/<slug>.
+  folder                      the folder to send, or one file by its path from
+                              here
+
+Options:
+  --delete <value>            delete
+  --expected-version <value>  The latest version that you read. If there is a
+                              newer one, nothing changes.
+  -h, --help                  display help for command",
+  "reslope sites history": "Usage: reslope sites history [options] <slug>
+
+List every change that visitors saw: versions, records and who published them.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites host": "Usage: reslope sites host [options] <slug> <hostname>
+
+Make a host name the main address, or turn it into a staging address and back.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  hostname        A host name such as www.example.com, without https:// and
+                  without a port.
+
+Options:
+  --canonical     Make it the main address.
+  --no-canonical  the opposite
+  --staging       staging
+  --no-staging    the opposite
+  -h, --help      display help for command",
+  "reslope sites imports": "Usage: reslope sites imports [options] [command]
+
+Records from the JSON API of another CMS
+
+Options:
+  -h, --help                            display help for command
+
+Commands:
+  set [options] <slug> <import> [file]  Read records from the JSON API of
+                                        another CMS into a collection, as
+                                        drafts. This saves where they come from.
+  list <slug>                           List the imports of a site and how each
+                                        one ended last.
+  run <slug> <import>                   Import now. What changed becomes a new
+                                        draft, and nothing is published or
+                                        deleted.
+  delete <slug> <import>                Forget an import and its key. The
+                                        records stay.
+  help [command]                        display help for command",
+  "reslope sites imports delete": "Usage: reslope sites imports delete [options] <slug> <import>
+
+Forget an import and its key. The records stay.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  import      Your name for the import, such as blog.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites imports list": "Usage: reslope sites imports list [options] <slug>
+
+List the imports of a site and how each one ended last.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites imports run": "Usage: reslope sites imports run [options] <slug> <import>
+
+Import now. What changed becomes a new draft, and nothing is published or
+deleted.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  import      Your name for the import, such as blog.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites imports set": "Usage: reslope sites imports set [options] <slug> <import> [file]
+
+Read records from the JSON API of another CMS into a collection, as drafts. This
+saves where they come from.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+  import                Your name for the import, such as blog.
+  file                  the file to send; - reads standard input
+
+Options:
+  --url <value>         The address that answers with JSON. It is only read.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --items <value>       Where the list stands in the answer, such as data.posts.
+                        Without it the answer itself is the list.
+  --id-field <value>    Where each item has its ID.
+  --fields <value>      The fields of the record and where each item has them,
+                        such as {"title": "attributes.title"}.
+  --locale <value>      A language of the site. The default is its main one.
+  --header <value>      The header that carries the key.
+  --prefix <value>      What stands before the key.
+  --every <value>       How often to import by itself, such as 15m, 6h or 1d.
+                        Without it only import_run does.
+  -h, --help            display help for command",
+  "reslope sites list": "Usage: reslope sites list [options]
+
+List your sites with their host names, what each serves, and why one is offline.
+
+Options:
+  --slug <value>  The artifact, by the last part of its address /s/<slug>.
+  -h, --help      display help for command",
+  "reslope sites media": "Usage: reslope sites media [options] [command]
+
+The pictures and documents of a site
+
+Options:
+  -h, --help                               display help for command
+
+Commands:
+  upload [options] <slug> <file>           Add a picture or a document to the media store of a site. It is private until published content shows it.
+  list [options] <slug>                    List the media store of a site.
+  show <slug> <media>                      Show one object with its sizes and the published content that shows it.
+  read [options] <slug> <media>            Read the file of an object as base64.
+  update [options] <slug> <media>          Change the description of an object that is not published. Not possible while the site needs approvals.
+  replace [options] <slug> <media> <file>  Add a new object in place of another. Content that names the old one keeps it until you change it.
+  delete <slug> <media>                    Delete an object and its file. Published content must not show it any more.
+  help [command]                           display help for command",
+  "reslope sites media delete": "Usage: reslope sites media delete [options] <slug> <media>
+
+Delete an object and its file. Published content must not show it any more.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  media       The ID of the media object, such as med_1a2b.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites media list": "Usage: reslope sites media list [options] <slug>
+
+List the media store of a site.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --search <value>  search
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites media read": "Usage: reslope sites media read [options] <slug> <media>
+
+Read the file of an object as base64.
+
+Arguments:
+  slug             The artifact, by the last part of its address /s/<slug>.
+  media            The ID of the media object, such as med_1a2b.
+
+Options:
+  --width <value>  A smaller version, by its width.
+  -h, --help       display help for command",
+  "reslope sites media replace": "Usage: reslope sites media replace [options] <slug> <media> <file>
+
+Add a new object in place of another. Content that names the old one keeps it
+until you change it.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  media           The ID of the media object, such as med_1a2b.
+  file            the file to send; - reads standard input
+
+Options:
+  --name <value>  The name of the file. It becomes part of its address.
+  --alt <value>   What the picture shows, for people who cannot see it.
+  -h, --help      display help for command",
+  "reslope sites media show": "Usage: reslope sites media show [options] <slug> <media>
+
+Show one object with its sizes and the published content that shows it.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  media       The ID of the media object, such as med_1a2b.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites media update": "Usage: reslope sites media update [options] <slug> <media>
+
+Change the description of an object that is not published. Not possible while
+the site needs approvals.
+
+Arguments:
+  slug           The artifact, by the last part of its address /s/<slug>.
+  media          The ID of the media object, such as med_1a2b.
+
+Options:
+  --alt <value>  What the picture shows, for people who cannot see it.
+  -h, --help     display help for command",
+  "reslope sites media upload": "Usage: reslope sites media upload [options] <slug> <file>
+
+Add a picture or a document to the media store of a site. It is private until
+published content shows it.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  file            the file to send; - reads standard input
+
+Options:
+  --name <value>  The name of the file. It becomes part of its address.
+  --alt <value>   What the picture shows, for people who cannot see it.
+  -h, --help      display help for command",
+  "reslope sites policy": "Usage: reslope sites policy [options] [command]
+
+More about policy
+
+Options:
+  -h, --help            display help for command
+
+Commands:
+  show <slug>           Show whether publications of this site need a second
+                        approval.
+  set [options] <slug>  Turn the second approval for publications of this site
+                        on or off.
+  help [command]        display help for command",
+  "reslope sites policy set": "Usage: reslope sites policy set [options] <slug>
+
+Turn the second approval for publications of this site on or off.
+
+Arguments:
+  slug                 The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --require-review     require review
+  --no-require-review  the opposite
+  -h, --help           display help for command",
+  "reslope sites policy show": "Usage: reslope sites policy show [options] <slug>
+
+Show whether publications of this site need a second approval.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites previews": "Usage: reslope sites previews [options] [command]
+
+More about previews
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  create [options] <slug>          Make a private preview of drafts. Its link
+                                   works once, soon, and ends with your rights.
+  list <slug>                      List the previews of a site that can still be
+                                   used.
+  page [options] <slug> <preview>  Read one page of a preview as visitors would
+                                   get it: its status, its headers and its text.
+  revoke <slug> <preview>          End a preview at once.
+  help [command]                   display help for command",
+  "reslope sites previews create": "Usage: reslope sites previews create [options] <slug>
+
+Make a private preview of drafts. Its link works once, soon, and ends with your
+rights.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The default is the latest version.
+  --drafts              Show the latest draft of each record. Otherwise only
+                        what is published, and the revisions that you name.
+  --revisions <value>   Show exactly these revisions.
+  --view <value>        page opens it as a site on an address of its own, when
+                        this server has a domain for previews. reader opens it
+                        in the sandbox of the app. (page, reader)
+  --minutes <value>     How long it can be used.
+  -h, --help            display help for command",
+  "reslope sites previews list": "Usage: reslope sites previews list [options] <slug>
+
+List the previews of a site that can still be used.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites previews page": "Usage: reslope sites previews page [options] <slug> <preview>
+
+Read one page of a preview as visitors would get it: its status, its headers and
+its text.
+
+Arguments:
+  slug            The artifact, by the last part of its address /s/<slug>.
+  preview         The ID of the preview.
+
+Options:
+  --path <value>  The address on the site, such as /blog/hello.
+  -h, --help      display help for command",
+  "reslope sites previews revoke": "Usage: reslope sites previews revoke [options] <slug> <preview>
+
+End a preview at once.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  preview     The ID of the preview.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites publish": "Usage: reslope sites publish [options] <slug>
+
+Make one exact version the official one. Every host name that is on shows it at
+once.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+
+Options:
+  --version-id <value>         The exact version of the artifact.
+  --expected-revision <value>  officialRevision as you read it. If somebody
+                               published since, nothing changes.
+  --audience <value>           Also open the main link. A site is served only
+                               while its link is open. (public, anyone)
+  --records <value>            Revisions to publish together with the version.
+                               They are checked against its fields.
+  -h, --help                   display help for command",
+  "reslope sites records": "Usage: reslope sites records [options] [command]
+
+The articles and other records of a site
+
+Options:
+  -h, --help                                                display help for command
+
+Commands:
+  list [options] <slug>                                     List the records of a site with their drafts and what is published.
+  get [options] <slug> <collection> <record>                Read a record: its latest draft, or the revision that you name.
+  create [options] <slug> <collection>                      Write a new record, such as an article. It is a draft until it is published.
+  save [options] <slug> <collection> <record>               Save a new draft of a record. Fields that you leave out stay, null removes one, and visitors see no change.
+  import [options] <slug>                                   Write up to 200 records at once. Either all of them are saved or none.
+  publish [options] <slug> <collection> <record>            Show one exact revision to visitors, now or at a time.
+  unpublish <slug> <collection> <record>                    Take a record away from visitors. Its drafts and its history stay.
+  archive <slug> <collection> <record>                      Unpublish a record and put it away. A new draft brings it back.
+  delete <slug> <collection> <record>                       Delete a record with its history. One that was published before needs sites:publish.
+  history [options] <slug> <collection> <record>            List the revisions of a record, newest first.
+  restore [options] <slug> <collection> <record>            Make a new draft from an earlier revision. Visitors see no change.
+  rollback [options] <slug> <collection> <record>           Publish an earlier published revision again. It becomes a new revision, and your draft stays.
+  plans [options] <slug>                                    List the planned publications of a site and what became of them.
+  unplan <slug> <collection> <record>                       Cancel the planned publication of a record.
+  release-slug [options] <slug> <collection> <record-slug>  Free an earlier slug of a record, so that another record can have it. Its redirect ends.
+  copies [options] <slug>                                   List the collections that moved from artifact data into records, and read the copy that was kept.
+  delete-copy <slug> <collection>                           Delete the kept copy of a collection that moved into records.
+  help [command]                                            display help for command",
+  "reslope sites records archive": "Usage: reslope sites records archive [options] <slug> <collection> <record>
+
+Unpublish a record and put it away. A new draft brings it back.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records copies": "Usage: reslope sites records copies [options] <slug>
+
+List the collections that moved from artifact data into records, and read the
+copy that was kept.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --collection <value>  A collection that the rules declare, such as posts.
+  -h, --help            display help for command",
+  "reslope sites records create": "Usage: reslope sites records create [options] <slug> <collection>
+
+Write a new record, such as an article. It is a draft until it is published.
+
+Arguments:
+  slug                      The artifact, by the last part of its address
+                            /s/<slug>.
+  collection                A collection that the rules declare, such as posts.
+
+Options:
+  --id <value>              An ID of your own. Without one the server makes it.
+  --data <value>            The fields of the record as JSON, such as {"slug":
+                            "hello", "title": "Hello"}.
+  --locale <value>          A language of the site. The default is its main one.
+  --translation-of <value>  The record that this one translates.
+  --note <value>            A note for the history.
+  --version-id <value>      The version whose fields count. The default is the
+                            latest one.
+  --publish                 Publish it at once as well. Needs sites:publish.
+  --publish-at <value>      Publish exactly this revision at a time such as
+                            2026-05-31T12:00:00Z. Needs sites:publish.
+  -h, --help                display help for command",
+  "reslope sites records delete": "Usage: reslope sites records delete [options] <slug> <collection> <record>
+
+Delete a record with its history. One that was published before needs
+sites:publish.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records delete-copy": "Usage: reslope sites records delete-copy [options] <slug> <collection>
+
+Delete the kept copy of a collection that moved into records.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records get": "Usage: reslope sites records get [options] <slug> <collection> <record>
+
+Read a record: its latest draft, or the revision that you name.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  collection          A collection that the rules declare, such as posts.
+  record              The ID of the record.
+
+Options:
+  --revision <value>  The exact revision of the record.
+  -h, --help          display help for command",
+  "reslope sites records history": "Usage: reslope sites records history [options] <slug> <collection> <record>
+
+List the revisions of a record, newest first.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  collection        A collection that the rules declare, such as posts.
+  record            The ID of the record.
+
+Options:
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites records import": "Usage: reslope sites records import [options] <slug>
+
+Write up to 200 records at once. Either all of them are saved or none.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The version whose fields count. The default is the
+                        latest one.
+  --records <value>     records
+  --publish             Publish them at once as well. Needs sites:publish.
+  -h, --help            display help for command",
+  "reslope sites records list": "Usage: reslope sites records list [options] <slug>
+
+List the records of a site with their drafts and what is published.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --collection <value>  A collection that the rules declare, such as posts.
+  --state <value>       changed means published with a newer draft. (draft,
+                        review, archived, published, changed)
+  --locale <value>      A language of the site. The default is its main one.
+  --search <value>      search
+  --limit <value>       limit
+  --cursor <value>      nextCursor of the previous page.
+  -h, --help            display help for command",
+  "reslope sites records plans": "Usage: reslope sites records plans [options] <slug>
+
+List the planned publications of a site and what became of them.
+
+Arguments:
+  slug             The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --state <value>  state (waiting, done, cancelled, failed)
+  -h, --help       display help for command",
+  "reslope sites records publish": "Usage: reslope sites records publish [options] <slug> <collection> <record>
+
+Show one exact revision to visitors, now or at a time.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+  collection            A collection that the rules declare, such as posts.
+  record                The ID of the record.
+
+Options:
+  --revision <value>    The exact revision of the record.
+  --publish-at <value>  Publish exactly this revision at a time such as
+                        2026-05-31T12:00:00Z. Needs sites:publish.
+  --redirect-old-slug   Redirect the earlier address when the slug changed.
+  -h, --help            display help for command",
+  "reslope sites records release-slug": "Usage: reslope sites records release-slug [options] <slug> <collection> <record-slug>
+
+Free an earlier slug of a record, so that another record can have it. Its
+redirect ends.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  collection        A collection that the rules declare, such as posts.
+  record-slug       The slug, such as my-first-post.
+
+Options:
+  --locale <value>  A language of the site. The default is its main one.
+  -h, --help        display help for command",
+  "reslope sites records restore": "Usage: reslope sites records restore [options] <slug> <collection> <record>
+
+Make a new draft from an earlier revision. Visitors see no change.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+  collection                   A collection that the rules declare, such as
+                               posts.
+  record                       The ID of the record.
+
+Options:
+  --revision <value>           The exact revision of the record.
+  --expected-revision <value>  The latest revision that you read. If there is a
+                               newer one, nothing changes.
+  -h, --help                   display help for command",
+  "reslope sites records rollback": "Usage: reslope sites records rollback [options] <slug> <collection> <record>
+
+Publish an earlier published revision again. It becomes a new revision, and your
+draft stays.
+
+Arguments:
+  slug                The artifact, by the last part of its address /s/<slug>.
+  collection          A collection that the rules declare, such as posts.
+  record              The ID of the record.
+
+Options:
+  --revision <value>  The exact revision of the record.
+  -h, --help          display help for command",
+  "reslope sites records save": "Usage: reslope sites records save [options] <slug> <collection> <record>
+
+Save a new draft of a record. Fields that you leave out stay, null removes one,
+and visitors see no change.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+  collection                   A collection that the rules declare, such as
+                               posts.
+  record                       The ID of the record.
+
+Options:
+  --data <value>               The fields of the record as JSON, such as
+                               {"slug": "hello", "title": "Hello"}.
+  --replace                    The fields that you send are all that stays.
+  --no-replace                 the opposite
+  --expected-revision <value>  The latest revision that you read. If there is a
+                               newer one, nothing changes.
+  --translation-of <value>     The record that this one translates.
+  --note <value>               A note for the history.
+  --version-id <value>         The version whose fields count. The default is
+                               the latest one.
+  --publish                    Publish it at once as well. Needs sites:publish.
+  --no-publish                 the opposite
+  --publish-at <value>         Publish exactly this revision at a time such as
+                               2026-05-31T12:00:00Z. Needs sites:publish.
+  --redirect-old-slug          Redirect the earlier address when the slug
+                               changed.
+  --no-redirect-old-slug       the opposite
+  -h, --help                   display help for command",
+  "reslope sites records unplan": "Usage: reslope sites records unplan [options] <slug> <collection> <record>
+
+Cancel the planned publication of a record.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites records unpublish": "Usage: reslope sites records unpublish [options] <slug> <collection> <record>
+
+Take a record away from visitors. Its drafts and its history stay.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  collection  A collection that the rules declare, such as posts.
+  record      The ID of the record.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites reviews": "Usage: reslope sites reviews [options] [command]
+
+More about reviews
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  submit [options] <slug>    Ask for the approval of one exact version, or of
+                             one exact revision of a record.
+  withdraw [options] <slug>  Take back a request for approval that nobody has
+                             answered.
+  list [options] <slug>      List what waits for an approval, and what was
+                             approved or rejected.
+  compare [options] <slug>   Show what would change for visitors: the files of a
+                             version or the fields of a revision, beside what is
+                             live now.
+  decide [options] <slug>    Approve or reject one exact version or revision.
+                             Nobody approves their own work: the owner does it
+                             with the management credential, or another token
+                             with sites:review.
+  help [command]             display help for command",
+  "reslope sites reviews compare": "Usage: reslope sites reviews compare [options] <slug>
+
+Show what would change for visitors: the files of a version or the fields of a
+revision, beside what is live now.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  -h, --help            display help for command",
+  "reslope sites reviews decide": "Usage: reslope sites reviews decide [options] <slug>
+
+Approve or reject one exact version or revision. Nobody approves their own work:
+the owner does it with the management credential, or another token with
+sites:review.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  --decision <value>    decision (approve, reject)
+  --note <value>        The answer to the author.
+  -h, --help            display help for command",
+  "reslope sites reviews list": "Usage: reslope sites reviews list [options] <slug>
+
+List what waits for an approval, and what was approved or rejected.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --state <value>   state (waiting, approved, rejected, cancelled)
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites reviews submit": "Usage: reslope sites reviews submit [options] <slug>
+
+Ask for the approval of one exact version, or of one exact revision of a record.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  --note <value>        What the reviewer should look at.
+  -h, --help            display help for command",
+  "reslope sites reviews withdraw": "Usage: reslope sites reviews withdraw [options] <slug>
+
+Take back a request for approval that nobody has answered.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  A version of the site. Or name a collection, a record
+                        and a revision.
+  --collection <value>  A collection that the rules declare, such as posts.
+  --record <value>      The ID of the record.
+  --revision <value>    The exact revision of the record.
+  -h, --help            display help for command",
+  "reslope sites rollback": "Usage: reslope sites rollback [options] <slug>
+
+Go back to an earlier published version, and to the records of that moment if
+you ask for them.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+
+Options:
+  --version-id <value>         A version that was official before.
+  --publication <value>        An entry of the history, in place of a version.
+                               The site goes back to the moment after it.
+  --records                    Also put every record back to what was published
+                               then.
+  --expected-revision <value>  officialRevision as you read it. If somebody
+                               published since, nothing changes.
+  -h, --help                   display help for command",
+  "reslope sites schema": "Usage: reslope sites schema [options]
+
+Read the JSON Schema of reslope.site.json, the file with the rules of a site.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites shares": "Usage: reslope sites shares [options] [command]
+
+Public links, and their pages on the share domain
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  list <slug>                          List the links that anybody can open, and
+                                       which of them are open on the share
+                                       domain.
+  enable [options] <slug>              Open a public link on the share domain,
+                                       without the sandbox of the app. Visitors
+                                       without an account then go there.
+                                       Comments stay in the app.
+  disable <slug> <share>               Take a shared page off the share domain.
+                                       Its link opens the reader of the app
+                                       again, and its address is never used
+                                       again.
+  create-link [options] <slug>         Create a link of its own to one exact
+                                       version, which anybody can open.
+  update-link [options] <slug> <link>  Fix a link to another version, or change
+                                       its mode or its end. Another version
+                                       takes the link off the share domain.
+  revoke-link <slug> <link>            End a link for good, here and on the
+                                       share domain.
+  help [command]                       display help for command",
+  "reslope sites shares create-link": "Usage: reslope sites shares create-link [options] <slug>
+
+Create a link of its own to one exact version, which anybody can open.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The exact version of the artifact.
+  --label <value>       label
+  --mode <value>        With comment, people with an account can comment in the
+                        app. (view, comment)
+  --expires <value>     The link ends after this many days: 7, 30 or 90.
+  -h, --help            display help for command",
+  "reslope sites shares disable": "Usage: reslope sites shares disable [options] <slug> <share>
+
+Take a shared page off the share domain. Its link opens the reader of the app
+again, and its address is never used again.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  share       The address of the share on the share domain, or its first part.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites shares enable": "Usage: reslope sites shares enable [options] <slug>
+
+Open a public link on the share domain, without the sandbox of the app. Visitors
+without an account then go there. Comments stay in the app.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The exact version that you approve: the official one for
+                        the main link, or the one that the other link is fixed
+                        to.
+  --link <value>        The ID of a link of its own. Without it, the main link
+                        is meant.
+  -h, --help            display help for command",
+  "reslope sites shares list": "Usage: reslope sites shares list [options] <slug>
+
+List the links that anybody can open, and which of them are open on the share
+domain.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites shares revoke-link": "Usage: reslope sites shares revoke-link [options] <slug> <link>
+
+End a link for good, here and on the share domain.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  link        The ID of the link.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites shares update-link": "Usage: reslope sites shares update-link [options] <slug> <link>
+
+Fix a link to another version, or change its mode or its end. Another version
+takes the link off the share domain.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+  link                  The ID of the link.
+
+Options:
+  --version-id <value>  The exact version of the artifact.
+  --label <value>       label
+  --mode <value>        mode (view, comment)
+  --expires <value>     The link ends after this many days: 7, 30 or 90.
+  -h, --help            display help for command",
+  "reslope sites show": "Usage: reslope sites show [options] <slug>
+
+Show a site: its latest and its official version, who can open it, its rules,
+collections and host names.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --version-id <value>  The exact version of the artifact.
+  -h, --help            display help for command",
+  "reslope sites unbind": "Usage: reslope sites unbind [options] <slug> <hostname>
+
+Take a host name off the artifact. It can redirect to the main address for a
+while, which only the owner's credentials can ask for.
+
+Arguments:
+  slug                     The artifact, by the last part of its address
+                           /s/<slug>.
+  hostname                 A host name such as www.example.com, without https://
+                           and without a port.
+
+Options:
+  --redirect               Redirect to the main address.
+  --redirect-days <value>  redirect days
+  -h, --help               display help for command",
+  "reslope sites unpublish": "Usage: reslope sites unpublish [options] <slug>
+
+Clear the official version. The site is offline on every host name from the next
+request.
+
+Arguments:
+  slug                         The artifact, by the last part of its address
+                               /s/<slug>.
+
+Options:
+  --expected-revision <value>  officialRevision as you read it. If somebody
+                               published since, nothing changes.
+  -h, --help                   display help for command",
+  "reslope sites upload": "Usage: reslope sites upload [options] <slug> <folder>
+
+Save a new version made of exactly these files. Visitors see it only after you
+publish it.
+
+Arguments:
+  slug                        The artifact, by the last part of its address
+                              /s/<slug>.
+  folder                      the folder to send, or one file by its path from
+                              here
+
+Options:
+  --expected-version <value>  The latest version that you read. If there is a
+                              newer one, nothing changes.
+  -h, --help                  display help for command",
+  "reslope sites validate": "Usage: reslope sites validate [options] <slug> [folder]
+
+Check the rules of a version, or of your changes to it, without saving anything.
+
+Arguments:
+  slug                  The artifact, by the last part of its address /s/<slug>.
+  folder                the folder to send, or one file by its path from here
+
+Options:
+  --version-id <value>  The default is the latest version.
+  --delete <value>      delete
+  -h, --help            display help for command",
+  "reslope sites webhooks": "Usage: reslope sites webhooks [options] [command]
+
+Signed messages about a site to your own address
+
+Options:
+  -h, --help                             display help for command
+
+Commands:
+  create [options] <slug>                Send signed messages about a site to an HTTPS address. The secret for the signature is shown once.
+  list <slug>                            List the webhooks of a site.
+  update [options] <slug> <webhook>      Change the address or the events of a webhook, or switch it off and on.
+  delete <slug> <webhook>                Delete a webhook and its log.
+  deliveries [options] <slug> <webhook>  Read what was sent to a webhook and how it answered.
+  redeliver <slug> <webhook> <delivery>  Send one message again.
+  help [command]                         display help for command",
+  "reslope sites webhooks create": "Usage: reslope sites webhooks create [options] <slug>
+
+Send signed messages about a site to an HTTPS address. The secret for the
+signature is shown once.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  --url <value>     The address, such as https://example.com/hooks/reslope.
+  --events <value>  What to send. The default is everything. (site.published,
+                    site.unpublished, site.rolled_back, site.access,
+                    record.published, record.unpublished, record.rolled_back,
+                    record.scheduled, record.unscheduled, host.bound,
+                    host.updated, host.enabled, host.disabled, host.unbound,
+                    host.suspended, host.restored, share.enabled,
+                    share.disabled, review.requested, review.withdrawn,
+                    review.decided, comment.created, comment.resolved,
+                    import.finished)
+  --out <file>      write the secret to this new file, readable only by you,
+                    instead of showing it
+  -h, --help        display help for command",
+  "reslope sites webhooks delete": "Usage: reslope sites webhooks delete [options] <slug> <webhook>
+
+Delete a webhook and its log.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  webhook     The ID of the webhook.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites webhooks deliveries": "Usage: reslope sites webhooks deliveries [options] <slug> <webhook>
+
+Read what was sent to a webhook and how it answered.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  webhook           The ID of the webhook.
+
+Options:
+  --state <value>   state (waiting, sent, failed)
+  --limit <value>   limit
+  --cursor <value>  nextCursor of the previous page.
+  -h, --help        display help for command",
+  "reslope sites webhooks list": "Usage: reslope sites webhooks list [options] <slug>
+
+List the webhooks of a site.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites webhooks redeliver": "Usage: reslope sites webhooks redeliver [options] <slug> <webhook> <delivery>
+
+Send one message again.
+
+Arguments:
+  slug        The artifact, by the last part of its address /s/<slug>.
+  webhook     The ID of the webhook.
+  delivery    The ID of the delivery.
+
+Options:
+  -h, --help  display help for command",
+  "reslope sites webhooks update": "Usage: reslope sites webhooks update [options] <slug> <webhook>
+
+Change the address or the events of a webhook, or switch it off and on.
+
+Arguments:
+  slug              The artifact, by the last part of its address /s/<slug>.
+  webhook           The ID of the webhook.
+
+Options:
+  --url <value>     url
+  --events <value>  events (site.published, site.unpublished, site.rolled_back,
+                    site.access, record.published, record.unpublished,
+                    record.rolled_back, record.scheduled, record.unscheduled,
+                    host.bound, host.updated, host.enabled, host.disabled,
+                    host.unbound, host.suspended, host.restored, share.enabled,
+                    share.disabled, review.requested, review.withdrawn,
+                    review.decided, comment.created, comment.resolved,
+                    import.finished)
+  --enabled         enabled
+  --no-enabled      the opposite
+  -h, --help        display help for command",
   "reslope skill": "Usage: reslope skill [options]
 
 Print the platform's publishing guide for agents (/for-agents.md)

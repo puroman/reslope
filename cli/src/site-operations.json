@@ -1,0 +1,5419 @@
+[
+ {
+  "name": "management_credential_create",
+  "summary": "Exchange a token of the sign-in provider, made for this purpose, for the management credential of your own account.",
+  "method": "POST",
+  "path": "/api/v1/auth/management-credential",
+  "cli": "grants credential create",
+  "person": "open",
+  "scopes": [],
+  "file": "idToken",
+  "secret": "credential",
+  "address": [],
+  "properties": {
+   "idToken": {
+    "type": "string",
+    "minLength": 20,
+    "maxLength": 16384,
+    "description": "A short-lived token with the management audience and scope."
+   }
+  },
+  "required": [
+   "idToken"
+  ]
+ },
+ {
+  "name": "management_credential_revoke",
+  "summary": "End the management credential that sends this request.",
+  "method": "DELETE",
+  "path": "/api/v1/auth/management-credential",
+  "cli": "grants credential revoke",
+  "person": "manager",
+  "scopes": [],
+  "destructive": true,
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "grant_create",
+  "summary": "Give an agent a restricted token for listed artifacts, host names and scopes. The secret is shown once.",
+  "method": "POST",
+  "path": "/api/v1/me/agent-grants",
+  "cli": "grants create",
+  "person": "manager",
+  "scopes": [],
+  "secret": "token",
+  "address": [],
+  "properties": {
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100,
+    "description": "What the token is for. It is shown in the audit log."
+   },
+   "scopes": {
+    "minItems": 1,
+    "maxItems": 9,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "sites:write",
+      "sites:publish",
+      "sites:bind",
+      "sites:unsandbox",
+      "sites:preview",
+      "sites:review",
+      "domains:admin",
+      "plugins:admin",
+      "tenants:admin"
+     ]
+    }
+   },
+   "artifacts": {
+    "default": [],
+    "description": "The artifacts that the token may change, by slug.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "description": "The artifact, by the last part of its address /s/<slug>."
+    }
+   },
+   "allowCreate": {
+    "default": false,
+    "description": "Lets the token create sites. Each one belongs to you and joins the artifacts of the token.",
+    "type": "boolean"
+   },
+   "hostnames": {
+    "default": [],
+    "description": "The host names that the token may bind and publish to.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 253,
+     "description": "A host name such as www.example.com, without https:// and without a port."
+    }
+   },
+   "adminOptions": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "unlockHostnameReuse": {
+      "type": "boolean"
+     },
+     "trustLocal": {
+      "type": "boolean"
+     },
+     "configurePolicy": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "expiresInDays": {
+    "default": 30,
+    "type": "number",
+    "exclusiveMinimum": 0,
+    "maximum": 90
+   },
+   "limits": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "publishesPerHour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600
+     },
+     "bindingsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     },
+     "domainsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "sitesPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "required": [
+   "name",
+   "scopes"
+  ]
+ },
+ {
+  "name": "grant_list",
+  "summary": "List your agent grants and what each one may do.",
+  "method": "GET",
+  "path": "/api/v1/me/agent-grants",
+  "cli": "grants list",
+  "person": "manager",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "grant_update",
+  "summary": "Change the scopes, artifacts, host names, limits or end of a grant. It counts from the next request.",
+  "method": "PATCH",
+  "path": "/api/v1/me/agent-grants/{grantId}",
+  "cli": "grants update",
+  "person": "manager",
+  "scopes": [],
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100,
+    "description": "What the token is for. It is shown in the audit log."
+   },
+   "scopes": {
+    "minItems": 1,
+    "maxItems": 9,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "sites:write",
+      "sites:publish",
+      "sites:bind",
+      "sites:unsandbox",
+      "sites:preview",
+      "sites:review",
+      "domains:admin",
+      "plugins:admin",
+      "tenants:admin"
+     ]
+    }
+   },
+   "artifacts": {
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "description": "The artifact, by the last part of its address /s/<slug>."
+    }
+   },
+   "allowCreate": {
+    "type": "boolean"
+   },
+   "hostnames": {
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 253,
+     "description": "A host name such as www.example.com, without https:// and without a port."
+    }
+   },
+   "adminOptions": {
+    "type": "object",
+    "properties": {
+     "unlockHostnameReuse": {
+      "type": "boolean"
+     },
+     "trustLocal": {
+      "type": "boolean"
+     },
+     "configurePolicy": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "expiresInDays": {
+    "type": "number",
+    "exclusiveMinimum": 0,
+    "maximum": 90
+   },
+   "limits": {
+    "type": "object",
+    "properties": {
+     "publishesPerHour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600
+     },
+     "bindingsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     },
+     "domainsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "sitesPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "required": [
+   "grantId"
+  ]
+ },
+ {
+  "name": "grant_revoke",
+  "summary": "End a grant at once. Its scheduled publications are cancelled and its previews stop. Published content stays.",
+  "method": "DELETE",
+  "path": "/api/v1/me/agent-grants/{grantId}",
+  "cli": "grants revoke",
+  "person": "manager",
+  "scopes": [],
+  "destructive": true,
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "grantId"
+  ]
+ },
+ {
+  "name": "grant_recover",
+  "summary": "End a grant and take back what it published. Without apply it only lists the changes and the conflicts.",
+  "method": "POST",
+  "path": "/api/v1/me/agent-grants/{grantId}/revoke-and-recover",
+  "cli": "grants recover",
+  "person": "manager",
+  "scopes": [],
+  "destructive": true,
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "apply": {
+    "default": false,
+    "description": "Make the changes. Otherwise nothing changes.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "grantId"
+  ]
+ },
+ {
+  "name": "connection_grant",
+  "summary": "Give the same rights to an app that is already connected, such as an MCP client. It keeps its own token.",
+  "method": "PUT",
+  "path": "/api/v1/me/connections/{connectionId}/agent-grant",
+  "cli": "grants connect",
+  "person": "manager",
+  "scopes": [],
+  "address": [
+   "connectionId"
+  ],
+  "properties": {
+   "connectionId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100,
+    "description": "What the token is for. It is shown in the audit log."
+   },
+   "scopes": {
+    "minItems": 1,
+    "maxItems": 9,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "sites:write",
+      "sites:publish",
+      "sites:bind",
+      "sites:unsandbox",
+      "sites:preview",
+      "sites:review",
+      "domains:admin",
+      "plugins:admin",
+      "tenants:admin"
+     ]
+    }
+   },
+   "artifacts": {
+    "default": [],
+    "description": "The artifacts that the token may change, by slug.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "description": "The artifact, by the last part of its address /s/<slug>."
+    }
+   },
+   "allowCreate": {
+    "default": false,
+    "description": "Lets the token create sites. Each one belongs to you and joins the artifacts of the token.",
+    "type": "boolean"
+   },
+   "hostnames": {
+    "default": [],
+    "description": "The host names that the token may bind and publish to.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 253,
+     "description": "A host name such as www.example.com, without https:// and without a port."
+    }
+   },
+   "adminOptions": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "unlockHostnameReuse": {
+      "type": "boolean"
+     },
+     "trustLocal": {
+      "type": "boolean"
+     },
+     "configurePolicy": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "expiresInDays": {
+    "default": 30,
+    "type": "number",
+    "exclusiveMinimum": 0,
+    "maximum": 90
+   },
+   "limits": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "publishesPerHour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600
+     },
+     "bindingsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     },
+     "domainsPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "sitesPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "required": [
+   "connectionId",
+   "name",
+   "scopes"
+  ]
+ },
+ {
+  "name": "admin_grant_list",
+  "summary": "List the agent grants of every account on this server.",
+  "method": "GET",
+  "path": "/api/v1/admin/agent-grants",
+  "cli": "admin grants list",
+  "person": "admin",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "admin_grant_revoke",
+  "summary": "End anybody's agent grant as a safety action.",
+  "method": "DELETE",
+  "path": "/api/v1/admin/agent-grants/{grantId}",
+  "cli": "admin grants revoke",
+  "person": "admin",
+  "scopes": [],
+  "destructive": true,
+  "address": [
+   "grantId"
+  ],
+  "properties": {
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "grantId",
+   "reason"
+  ]
+ },
+ {
+  "name": "audit_list",
+  "summary": "Read what was changed on your sites, by whom and with which credential, including refused attempts.",
+  "method": "GET",
+  "path": "/api/v1/me/sites/audit",
+  "cli": "sites audit",
+  "person": "member",
+  "scopes": [],
+  "address": [],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "grantId": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "policy_get",
+  "summary": "Show whether publications of this site need a second approval.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site-policy",
+  "cli": "sites policy show",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "policy_set",
+  "summary": "Turn the second approval for publications of this site on or off.",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{slug}/site-policy",
+  "cli": "sites policy set",
+  "person": "manager",
+  "scopes": [],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "require_review": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "require_review"
+  ]
+ },
+ {
+  "name": "site_policy_get",
+  "summary": "Show the policy of this server for sites: same-site host names and the default for second approvals.",
+  "method": "GET",
+  "path": "/api/v1/admin/sites-policy",
+  "cli": "admin sites-policy show",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "site_policy_set",
+  "summary": "Change the policy of this server for sites. Each loosened rule comes back as a warning.",
+  "method": "PUT",
+  "path": "/api/v1/admin/sites-policy",
+  "cli": "admin sites-policy set",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {
+   "sameSite": {
+    "description": "Whether sites may share the registrable domain of the app. Only for a server with a single account.",
+    "type": "string",
+    "enum": [
+     "allow",
+     "deny"
+    ]
+   },
+   "requireReviewByDefault": {
+    "description": "Whether a new site needs a second approval to publish.",
+    "type": "boolean"
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "domain_add",
+  "summary": "Add a domain or a pattern such as *.sites.example.com to the pool. The answer holds the DNS record that proves control.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains",
+  "cli": "admin domains add",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   },
+   "includeSubdomains": {
+    "default": false,
+    "description": "Every name below the domain can be used too.",
+    "type": "boolean"
+   },
+   "workspace": {
+    "description": "The ID of the only workspace that may use it.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "trustLocal": {
+    "default": false,
+    "description": "Trust it without DNS, for an internal network. Needs the option trustLocal.",
+    "type": "boolean"
+   },
+   "autoRestore": {
+    "default": false,
+    "description": "Trust it again by itself when a failed DNS check succeeds later.",
+    "type": "boolean"
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "domain_list",
+  "summary": "List the domains of the pool with their DNS record, their state and their host names.",
+  "method": "GET",
+  "path": "/api/v1/admin/domains",
+  "cli": "admin domains list",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "domain_verify",
+  "summary": "Look the DNS record up now and trust the domain if it is there.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/{domain}/verify",
+  "cli": "admin domains verify",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "domain_suspend",
+  "summary": "Stop trusting a domain at once. Each of its host names goes offline.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/{domain}/suspend",
+  "cli": "admin domains suspend",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "domain",
+   "reason"
+  ]
+ },
+ {
+  "name": "domain_restore",
+  "summary": "Trust a suspended domain again after a successful DNS check. One that a person suspended never comes back by itself. Its host names return to their earlier state.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/{domain}/restore",
+  "cli": "admin domains restore",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   },
+   "autoRestore": {
+    "description": "Trust it again by itself after a later failed DNS check. A suspension by a person switched this off.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "domain_remove",
+  "summary": "Remove a domain from the pool. Each of its host names goes offline and is unbound. Only an administrator of the server removes a suspended one.",
+  "method": "DELETE",
+  "path": "/api/v1/admin/domains/{domain}",
+  "cli": "admin domains remove",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "domain"
+  ],
+  "properties": {
+   "domain": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 255,
+    "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   }
+  },
+  "required": [
+   "domain"
+  ]
+ },
+ {
+  "name": "hostname_unlock",
+  "summary": "Let a host name that served another artifact be bound to this one, once, within 24 hours.",
+  "method": "POST",
+  "path": "/api/v1/admin/domains/hostnames/{hostname}/unlock-reuse",
+  "cli": "admin domains unlock-reuse",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "hostname"
+  ],
+  "properties": {
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "artifact": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "hostname",
+   "artifact",
+   "reason"
+  ]
+ },
+ {
+  "name": "certificate_check",
+  "summary": "Show the certificate that this server presents for a host name, before or after its DNS moves.",
+  "method": "GET",
+  "path": "/api/v1/admin/certificates/{hostname}",
+  "cli": "admin domains certificate",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "hostname"
+  ],
+  "properties": {
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   }
+  },
+  "required": [
+   "hostname"
+  ]
+ },
+ {
+  "name": "certificate_issue",
+  "summary": "Ask the web server in front for the certificate of a bound host name now, before its first visitor.",
+  "method": "POST",
+  "path": "/api/v1/admin/certificates/{hostname}",
+  "cli": "admin domains issue-certificate",
+  "person": "admin",
+  "scopes": [
+   "domains:admin"
+  ],
+  "address": [
+   "hostname"
+  ],
+  "properties": {
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   }
+  },
+  "required": [
+   "hostname"
+  ]
+ },
+ {
+  "name": "workspace_list",
+  "summary": "List the workspaces of Reslope Cloud with their address, their use and their quotas.",
+  "method": "GET",
+  "path": "/api/v1/admin/workspaces",
+  "cli": "admin workspaces list",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "workspace_get",
+  "summary": "Show one workspace of Reslope Cloud: its address, its administrators, its use of this month and its quotas.",
+  "method": "GET",
+  "path": "/api/v1/admin/workspaces/{workspace}",
+  "cli": "admin workspaces show",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin",
+   "domains:admin"
+  ],
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   }
+  },
+  "required": [
+   "workspace"
+  ]
+ },
+ {
+  "name": "workspace_create",
+  "summary": "Make a workspace on Reslope Cloud with its own address and its first administrator.",
+  "method": "POST",
+  "path": "/api/v1/admin/workspaces",
+  "cli": "admin workspaces create",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100
+   },
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 63,
+    "description": "The name in its address, such as acme. It never changes."
+   },
+   "administrator": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 320,
+    "description": "The verified email address or the ID of an active account."
+   },
+   "quotas": {
+    "default": {},
+    "type": "object",
+    "properties": {
+     "liveSites": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "domains": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mediaBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "trafficBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "description": "Numbers for liveSites (sites with a host name), domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+   }
+  },
+  "required": [
+   "name",
+   "slug",
+   "administrator"
+  ]
+ },
+ {
+  "name": "workspace_update",
+  "summary": "Rename a workspace of Reslope Cloud or change its quotas.",
+  "method": "PATCH",
+  "path": "/api/v1/admin/workspaces/{workspace}",
+  "cli": "admin workspaces update",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   },
+   "name": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 100
+   },
+   "quotas": {
+    "type": "object",
+    "properties": {
+     "liveSites": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "domains": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mediaBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "trafficBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "description": "Numbers for liveSites (sites with a host name), domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+   }
+  },
+  "required": [
+   "workspace"
+  ]
+ },
+ {
+  "name": "workspace_suspend",
+  "summary": "Close a workspace at once. Its app, its artifacts and all its sites stop from the next request.",
+  "method": "POST",
+  "path": "/api/v1/admin/workspaces/{workspace}/suspend",
+  "cli": "admin workspaces suspend",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "workspace",
+   "reason"
+  ]
+ },
+ {
+  "name": "workspace_restore",
+  "summary": "Open a suspended workspace again. Its sites serve what they served before.",
+  "method": "POST",
+  "path": "/api/v1/admin/workspaces/{workspace}/restore",
+  "cli": "admin workspaces restore",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "workspace"
+  ],
+  "properties": {
+   "workspace": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The workspace, by its ID or by the name in its address."
+   }
+  },
+  "required": [
+   "workspace"
+  ]
+ },
+ {
+  "name": "site_suspend",
+  "summary": "Take one artifact of any workspace down at once, with each of its host names and shares.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites/{slug}/suspend",
+  "cli": "admin workspaces suspend-site",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "reason"
+  ]
+ },
+ {
+  "name": "site_restore",
+  "summary": "Put an artifact back that was taken down.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites/{slug}/restore",
+  "cli": "admin workspaces restore-site",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "cloud_policy_get",
+  "summary": "Show the quotas that every workspace starts with, and whether new sites wait for a review.",
+  "method": "GET",
+  "path": "/api/v1/admin/cloud-policy",
+  "cli": "admin workspaces policy show",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "cloud_policy_set",
+  "summary": "Change the quotas that every workspace starts with, and whether the first publication of a new site waits for a review.",
+  "method": "PUT",
+  "path": "/api/v1/admin/cloud-policy",
+  "cli": "admin workspaces policy set",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "quotas": {
+    "type": "object",
+    "properties": {
+     "liveSites": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "domains": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mediaBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "trafficBytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "description": "Numbers for liveSites (sites with a host name), domains, mediaBytes and trafficBytes of a month. Null takes the normal one."
+   },
+   "reviewNewSites": {
+    "description": "The first version of each site needs an approval by an administrator of this server.",
+    "type": "boolean"
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "new_site_list",
+  "summary": "List the new sites that wait for the review of this server. Answer with review_decide.",
+  "method": "GET",
+  "path": "/api/v1/admin/site-reviews",
+  "cli": "admin workspaces new-sites",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "report_contact",
+  "summary": "Show where anybody can report abuse of a site on this server.",
+  "method": "GET",
+  "path": "/api/v1/abuse-reports",
+  "cli": "reports contact",
+  "person": "open",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "report_create",
+  "summary": "Report phishing, malware or other abuse of a site on this server. Nobody needs an account for it.",
+  "method": "POST",
+  "path": "/api/v1/abuse-reports",
+  "cli": "reports create",
+  "person": "open",
+  "scopes": [],
+  "address": [],
+  "properties": {
+   "address": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https?:\\/\\/",
+    "description": "The address of the page."
+   },
+   "reason": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 4000,
+    "description": "What is wrong with it."
+   },
+   "contact": {
+    "description": "An email address for questions. Only the administrators see it.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 320
+   }
+  },
+  "required": [
+   "address",
+   "reason"
+  ]
+ },
+ {
+  "name": "report_list",
+  "summary": "List the reports of abuse, the open ones first.",
+  "method": "GET",
+  "path": "/api/v1/admin/abuse-reports",
+  "cli": "reports list",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [],
+  "properties": {
+   "state": {
+    "type": "string",
+    "enum": [
+     "open",
+     "closed"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "report_close",
+  "summary": "Close a report of abuse with what was decided. Suspend the site or its workspace with site_suspend or workspace_suspend.",
+  "method": "POST",
+  "path": "/api/v1/admin/abuse-reports/{report}/close",
+  "cli": "reports close",
+  "person": "admin",
+  "scopes": [
+   "tenants:admin"
+  ],
+  "address": [
+   "report"
+  ],
+  "properties": {
+   "report": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the report."
+   },
+   "decision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500,
+    "description": "What you found and did."
+   }
+  },
+  "required": [
+   "report",
+   "decision"
+  ]
+ },
+ {
+  "name": "plugin_list",
+  "summary": "List the plugins of this server with what each may do and which sites use it.",
+  "method": "GET",
+  "path": "/api/v1/admin/sites-plugins",
+  "cli": "admin plugins list",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "plugin_get",
+  "summary": "Show one plugin with its settings and its code.",
+  "method": "GET",
+  "path": "/api/v1/admin/sites-plugins/{plugin}",
+  "cli": "admin plugins show",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
+  "name": "plugin_install",
+  "summary": "Install a plugin or a new version of it from one JavaScript file. It does nothing until it is enabled. A new version that asks for more is switched off again.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites-plugins",
+  "cli": "admin plugins install",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "file": "code",
+  "address": [],
+  "properties": {
+   "code": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 262144,
+    "description": "The code of the plugin. It exports its manifest as plugin."
+   }
+  },
+  "required": [
+   "code"
+  ]
+ },
+ {
+  "name": "plugin_enable",
+  "summary": "Let sites use a plugin, and allow exactly what it asks for.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites-plugins/{plugin}/enable",
+  "cli": "admin plugins enable",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   },
+   "allow": {
+    "default": [],
+    "description": "Everything that its manifest asks for: files, records, and network:<host> for each host name.",
+    "maxItems": 30,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    }
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
+  "name": "plugin_disable",
+  "summary": "Switch a plugin off on every site at once. Its settings stay.",
+  "method": "POST",
+  "path": "/api/v1/admin/sites-plugins/{plugin}/disable",
+  "cli": "admin plugins disable",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
+  "name": "plugin_configure",
+  "summary": "Change settings of a plugin. Null puts one back to its default.",
+  "method": "PATCH",
+  "path": "/api/v1/admin/sites-plugins/{plugin}",
+  "cli": "admin plugins configure",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   },
+   "settings": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string",
+       "maxLength": 8000
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "description": "The settings as JSON, such as {\"color\": \"red\"}."
+   }
+  },
+  "required": [
+   "plugin",
+   "settings"
+  ]
+ },
+ {
+  "name": "plugin_remove",
+  "summary": "Remove a plugin with its settings.",
+  "method": "DELETE",
+  "path": "/api/v1/admin/sites-plugins/{plugin}",
+  "cli": "admin plugins remove",
+  "person": "admin",
+  "scopes": [
+   "plugins:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "plugin"
+  ],
+  "properties": {
+   "plugin": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40,
+    "description": "The name of the plugin."
+   }
+  },
+  "required": [
+   "plugin"
+  ]
+ },
+ {
+  "name": "site_list",
+  "summary": "List your sites with their host names, what each serves, and why one is offline.",
+  "method": "GET",
+  "path": "/api/v1/me/sites",
+  "cli": "sites list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:bind",
+   "sites:unsandbox",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": []
+ },
+ {
+  "name": "site_schema",
+  "summary": "Read the JSON Schema of reslope.site.json, the file with the rules of a site.",
+  "method": "GET",
+  "path": "/api/v1/sites/rules-schema",
+  "cli": "sites schema",
+  "person": "open",
+  "scopes": [],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "site_create",
+  "summary": "Create a site from your files, or from a small starter. It is private and has no host name yet.",
+  "method": "POST",
+  "path": "/api/v1/sites",
+  "cli": "sites create",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "folder": "files",
+  "address": [],
+  "properties": {
+   "title": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 120
+   },
+   "files": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "starter": {
+    "default": "page",
+    "description": "What to start with when you send no files.",
+    "type": "string",
+    "enum": [
+     "page",
+     "blog"
+    ]
+   }
+  },
+  "required": [
+   "title"
+  ]
+ },
+ {
+  "name": "site_get",
+  "summary": "Show a site: its latest and its official version, who can open it, its rules, collections and host names.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site",
+  "cli": "sites show",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:bind",
+   "sites:unsandbox",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_files",
+  "summary": "List the files of a version.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/files",
+  "cli": "sites files list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_file_get",
+  "summary": "Read one file of a version, as text or as base64.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/file",
+  "cli": "sites files get",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "prints": "text",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "path": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 1024,
+    "description": "A file of the site, such as public/index.html or templates/article.html."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "path"
+  ]
+ },
+ {
+  "name": "site_upload",
+  "summary": "Save a new version made of exactly these files. Visitors see it only after you publish it.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/versions",
+  "cli": "sites upload",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "folder": "files",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "files": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "expectedVersion": {
+    "description": "The latest version that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "files"
+  ]
+ },
+ {
+  "name": "site_files_update",
+  "summary": "Save a new version with some files added, replaced or deleted. The others stay as they are.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/files",
+  "cli": "sites files update",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "folder": "set",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "set": {
+    "default": {},
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "delete": {
+    "default": [],
+    "maxItems": 5000,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024,
+     "description": "A file of the site, such as public/index.html or templates/article.html."
+    }
+   },
+   "expectedVersion": {
+    "description": "The latest version that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_validate",
+  "summary": "Check the rules of a version, or of your changes to it, without saving anything.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/validate",
+  "cli": "sites validate",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish"
+  ],
+  "folder": "set",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "set": {
+    "default": {},
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024
+    },
+    "additionalProperties": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "base64"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "description": "Files by path. Text as it is, anything else as {\"base64\": \"…\"}."
+   },
+   "delete": {
+    "default": [],
+    "maxItems": 5000,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024,
+     "description": "A file of the site, such as public/index.html or templates/article.html."
+    }
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_compare",
+  "summary": "Compare a site with the website that it takes the place of: status, type, title, canonical address and content of every address. It asks the web server in front directly, so it works before the DNS moves.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/compare",
+  "cli": "sites compare",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "source": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300,
+    "description": "The website to compare with, such as https://www.example.com."
+   },
+   "hostname": {
+    "description": "A host name of the site that is switched on. Without it, this only lists what the website has.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253
+   },
+   "paths": {
+    "description": "The addresses to look at. The default is what the sitemap and the links of the website lead to, up to 500. Name those that only scripts open. Repeat with left from the answer until it is empty.",
+    "minItems": 1,
+    "maxItems": 500,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000,
+     "pattern": "^\\/"
+    }
+   }
+  },
+  "required": [
+   "slug",
+   "source"
+  ]
+ },
+ {
+  "name": "site_publish",
+  "summary": "Make one exact version the official one. Every host name that is on shows it at once.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/publish",
+  "cli": "sites publish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "expectedRevision": {
+    "description": "officialRevision as you read it. If somebody published since, nothing changes.",
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+   },
+   "audience": {
+    "description": "Also open the main link. A site is served only while its link is open.",
+    "type": "string",
+    "enum": [
+     "public",
+     "anyone"
+    ]
+   },
+   "records": {
+    "default": [],
+    "description": "Revisions to publish together with the version. They are checked against its fields.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "collection": {
+       "type": "string",
+       "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+       "description": "A collection that the rules declare, such as posts."
+      },
+      "record": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+       "description": "The ID of the record."
+      },
+      "revision": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "The exact revision of the record."
+      }
+     },
+     "required": [
+      "collection",
+      "record",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "required": [
+   "slug",
+   "version"
+  ]
+ },
+ {
+  "name": "site_unpublish",
+  "summary": "Clear the official version. The site is offline on every host name from the next request.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/unpublish",
+  "cli": "sites unpublish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "expectedRevision": {
+    "description": "officialRevision as you read it. If somebody published since, nothing changes.",
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_access",
+  "summary": "Open the main link of a site to everybody, or close it. A closed site is offline on every host name.",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{slug}/site/access",
+  "cli": "sites access",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "audience": {
+    "type": "string",
+    "enum": [
+     "public",
+     "anyone",
+     "private"
+    ],
+    "description": "public is listed too, anyone needs the link, and private takes the site offline."
+   }
+  },
+  "required": [
+   "slug",
+   "audience"
+  ]
+ },
+ {
+  "name": "site_history",
+  "summary": "List every change that visitors saw: versions, records and who published them.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/history",
+  "cli": "sites history",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "site_rollback",
+  "summary": "Go back to an earlier published version, and to the records of that moment if you ask for them.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/rollback",
+  "cli": "sites rollback",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version that was official before.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "publication": {
+    "description": "An entry of the history, in place of a version. The site goes back to the moment after it.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "records": {
+    "default": false,
+    "description": "Also put every record back to what was published then.",
+    "type": "boolean"
+   },
+   "expectedRevision": {
+    "description": "officialRevision as you read it. If somebody published since, nothing changes.",
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "record_list",
+  "summary": "List the records of a site with their drafts and what is published.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/records",
+  "cli": "sites records list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "state": {
+    "description": "changed means published with a newer draft.",
+    "type": "string",
+    "enum": [
+     "draft",
+     "review",
+     "archived",
+     "published",
+     "changed"
+    ]
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   },
+   "search": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "record_get",
+  "summary": "Read a record: its latest draft, or the revision that you name.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}",
+  "cli": "sites records get",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_create",
+  "summary": "Write a new record, such as an article. It is a draft until it is published.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}",
+  "cli": "sites records create",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "collection"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "id": {
+    "description": "An ID of your own. Without one the server makes it.",
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+   },
+   "data": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "additionalProperties": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   },
+   "translationOf": {
+    "description": "The record that this one translates.",
+    "anyOf": [
+     {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+      "description": "The ID of the record."
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "note": {
+    "description": "A note for the history.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   },
+   "version": {
+    "description": "The version whose fields count. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish it at once as well. Needs sites:publish.",
+    "type": "boolean"
+   },
+   "publishAt": {
+    "description": "Publish exactly this revision at a time such as 2026-05-31T12:00:00Z. Needs sites:publish.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "data"
+  ]
+ },
+ {
+  "name": "record_save",
+  "summary": "Save a new draft of a record. Fields that you leave out stay, null removes one, and visitors see no change.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}",
+  "cli": "sites records save",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "data": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "maxLength": 64
+    },
+    "additionalProperties": {
+     "$ref": "#/$defs/__schema0"
+    },
+    "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+   },
+   "replace": {
+    "default": false,
+    "description": "The fields that you send are all that stays.",
+    "type": "boolean"
+   },
+   "expectedRevision": {
+    "description": "The latest revision that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "translationOf": {
+    "description": "The record that this one translates.",
+    "anyOf": [
+     {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+      "description": "The ID of the record."
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "note": {
+    "description": "A note for the history.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   },
+   "version": {
+    "description": "The version whose fields count. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish it at once as well. Needs sites:publish.",
+    "type": "boolean"
+   },
+   "publishAt": {
+    "description": "Publish exactly this revision at a time such as 2026-05-31T12:00:00Z. Needs sites:publish.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40
+   },
+   "redirectOldSlug": {
+    "default": false,
+    "description": "Redirect the earlier address when the slug changed.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "data"
+  ]
+ },
+ {
+  "name": "record_import",
+  "summary": "Write up to 200 records at once. Either all of them are saved or none.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/records/import",
+  "cli": "sites records import",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The version whose fields count. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "records": {
+    "minItems": 1,
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "collection": {
+       "type": "string",
+       "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+       "description": "A collection that the rules declare, such as posts."
+      },
+      "id": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+      },
+      "data": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string",
+        "maxLength": 64
+       },
+       "additionalProperties": {
+        "$ref": "#/$defs/__schema0"
+       },
+       "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+      },
+      "locale": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 20,
+       "description": "A language of the site. The default is its main one."
+      },
+      "translationOf": {
+       "description": "The record that this one translates.",
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+         "description": "The ID of the record."
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "note": {
+       "description": "A note for the history.",
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 500
+      }
+     },
+     "required": [
+      "collection",
+      "data"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish them at once as well. Needs sites:publish.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "records"
+  ]
+ },
+ {
+  "name": "record_publish",
+  "summary": "Show one exact revision to visitors, now or at a time.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/publish",
+  "cli": "sites records publish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "publishAt": {
+    "description": "Publish exactly this revision at a time such as 2026-05-31T12:00:00Z. Needs sites:publish.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 40
+   },
+   "redirectOldSlug": {
+    "default": false,
+    "description": "Redirect the earlier address when the slug changed.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "revision"
+  ]
+ },
+ {
+  "name": "record_unpublish",
+  "summary": "Take a record away from visitors. Its drafts and its history stay.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/unpublish",
+  "cli": "sites records unpublish",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_archive",
+  "summary": "Unpublish a record and put it away. A new draft brings it back.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/archive",
+  "cli": "sites records archive",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_delete",
+  "summary": "Delete a record with its history. One that was published before needs sites:publish.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}",
+  "cli": "sites records delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_revisions",
+  "summary": "List the revisions of a record, newest first.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/revisions",
+  "cli": "sites records history",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "record_restore",
+  "summary": "Make a new draft from an earlier revision. Visitors see no change.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/restore",
+  "cli": "sites records restore",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "expectedRevision": {
+    "description": "The latest revision that you read. If there is a newer one, nothing changes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "revision"
+  ]
+ },
+ {
+  "name": "record_rollback",
+  "summary": "Publish an earlier published revision again. It becomes a new revision, and your draft stays.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/rollback",
+  "cli": "sites records rollback",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "revision"
+  ]
+ },
+ {
+  "name": "record_schedules",
+  "summary": "List the planned publications of a site and what became of them.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/schedules",
+  "cli": "sites records plans",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "waiting",
+     "done",
+     "cancelled",
+     "failed"
+    ]
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "record_unschedule",
+  "summary": "Cancel the planned publication of a record.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/schedule",
+  "cli": "sites records unplan",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record"
+  ]
+ },
+ {
+  "name": "slug_release",
+  "summary": "Free an earlier slug of a record, so that another record can have it. Its redirect ends.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/slugs/{collection}/{recordSlug}",
+  "cli": "sites records release-slug",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection",
+   "recordSlug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "recordSlug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200,
+    "description": "The slug, such as my-first-post."
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "recordSlug"
+  ]
+ },
+ {
+  "name": "data_copies",
+  "summary": "List the collections that moved from artifact data into records, and read the copy that was kept.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/data-copies",
+  "cli": "sites records copies",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "data_copy_delete",
+  "summary": "Delete the kept copy of a collection that moved into records.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/data-copies/{collection}",
+  "cli": "sites records delete-copy",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "collection"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   }
+  },
+  "required": [
+   "slug",
+   "collection"
+  ]
+ },
+ {
+  "name": "media_upload",
+  "summary": "Add a picture or a document to the media store of a site. It is private until published content shows it.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/media",
+  "cli": "sites media upload",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "content",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "content": {
+    "type": "string",
+    "minLength": 1,
+    "description": "The file as base64."
+   },
+   "name": {
+    "description": "The name of the file. It becomes part of its address.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "alt": {
+    "type": "string",
+    "maxLength": 1000,
+    "description": "What the picture shows, for people who cannot see it."
+   }
+  },
+  "required": [
+   "slug",
+   "content"
+  ]
+ },
+ {
+  "name": "media_list",
+  "summary": "List the media store of a site.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/media",
+  "cli": "sites media list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "search": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 200
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "media_get",
+  "summary": "Show one object with its sizes and the published content that shows it.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}",
+  "cli": "sites media show",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   }
+  },
+  "required": [
+   "slug",
+   "media"
+  ]
+ },
+ {
+  "name": "media_read",
+  "summary": "Read the file of an object as base64.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}/content",
+  "cli": "sites media read",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   },
+   "width": {
+    "description": "A smaller version, by its width.",
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 10000
+   }
+  },
+  "required": [
+   "slug",
+   "media"
+  ]
+ },
+ {
+  "name": "media_update",
+  "summary": "Change the description of an object that is not published. Not possible while the site needs approvals.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}",
+  "cli": "sites media update",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   },
+   "alt": {
+    "type": "string",
+    "maxLength": 1000,
+    "description": "What the picture shows, for people who cannot see it."
+   }
+  },
+  "required": [
+   "slug",
+   "media",
+   "alt"
+  ]
+ },
+ {
+  "name": "media_replace",
+  "summary": "Add a new object in place of another. Content that names the old one keeps it until you change it.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}/replace",
+  "cli": "sites media replace",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "content",
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   },
+   "content": {
+    "type": "string",
+    "minLength": 1,
+    "description": "The file as base64."
+   },
+   "name": {
+    "description": "The name of the file. It becomes part of its address.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "alt": {
+    "type": "string",
+    "maxLength": 1000,
+    "description": "What the picture shows, for people who cannot see it."
+   }
+  },
+  "required": [
+   "slug",
+   "media",
+   "content"
+  ]
+ },
+ {
+  "name": "media_delete",
+  "summary": "Delete an object and its file. Published content must not show it any more.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/media/{media}",
+  "cli": "sites media delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "media"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "pattern": "^med_[A-Za-z0-9]+$",
+    "description": "The ID of the media object, such as med_1a2b."
+   }
+  },
+  "required": [
+   "slug",
+   "media"
+  ]
+ },
+ {
+  "name": "content_export",
+  "summary": "Read all records and the list of the media store as one JSON document, to copy or keep.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/content",
+  "cli": "sites content export",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "media": {
+    "description": "With the files of the media store as base64.",
+    "type": [
+     "string",
+     "boolean"
+    ]
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "content_import",
+  "summary": "Write the records and media of an export into this site, as drafts unless you publish them. Either all of it is saved or none.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/content",
+  "cli": "sites content import",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "content",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "content": {
+    "type": "object",
+    "properties": {
+     "format": {
+      "type": "string",
+      "const": "reslope-site-content"
+     },
+     "formatVersion": {
+      "type": "number",
+      "const": 1
+     },
+     "records": {
+      "default": [],
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "collection": {
+         "type": "string",
+         "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+         "description": "A collection that the rules declare, such as posts."
+        },
+        "id": {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+        },
+        "locale": {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 20,
+           "description": "A language of the site. The default is its main one."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "translationOf": {
+         "anyOf": [
+          {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "data": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string",
+          "maxLength": 64
+         },
+         "additionalProperties": {
+          "$ref": "#/$defs/__schema0"
+         },
+         "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+        },
+        "published": {
+         "anyOf": [
+          {
+           "type": "object",
+           "propertyNames": {
+            "type": "string",
+            "maxLength": 64
+           },
+           "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+           },
+           "description": "The fields of the record as JSON, such as {\"slug\": \"hello\", \"title\": \"Hello\"}."
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "collection",
+        "id",
+        "data"
+       ]
+      }
+     },
+     "media": {
+      "default": [],
+      "maxItems": 2000,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 128
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 300
+        },
+        "alt": {
+         "default": "",
+         "type": "string",
+         "maxLength": 1000
+        },
+        "base64": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "format",
+     "formatVersion"
+    ],
+    "description": "The JSON of an export."
+   },
+   "publish": {
+    "default": false,
+    "description": "Publish what was published in the export. Needs sites:publish.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "content"
+  ]
+ },
+ {
+  "name": "review_submit",
+  "summary": "Ask for the approval of one exact version, or of one exact revision of a record.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site-reviews/requests",
+  "cli": "sites reviews submit",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "note": {
+    "description": "What the reviewer should look at.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_withdraw",
+  "summary": "Take back a request for approval that nobody has answered.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site-reviews/requests",
+  "cli": "sites reviews withdraw",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_list",
+  "summary": "List what waits for an approval, and what was approved or rejected.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site-reviews",
+  "cli": "sites reviews list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review",
+   "tenants:admin"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "waiting",
+     "approved",
+     "rejected",
+     "cancelled"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_compare",
+  "summary": "Show what would change for visitors: the files of a version or the fields of a revision, beside what is live now.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site-reviews/compare",
+  "cli": "sites reviews compare",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review",
+   "tenants:admin"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "review_decide",
+  "summary": "Approve or reject one exact version or revision. Nobody approves their own work: the owner does it with the management credential, or another token with sites:review.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site-reviews",
+  "cli": "sites reviews decide",
+  "person": "manager",
+  "scopes": [
+   "sites:review",
+   "tenants:admin"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "A version of the site. Or name a collection, a record and a revision.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "revision": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact revision of the record."
+   },
+   "decision": {
+    "type": "string",
+    "enum": [
+     "approve",
+     "reject"
+    ]
+   },
+   "note": {
+    "description": "The answer to the author.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "decision"
+  ]
+ },
+ {
+  "name": "comment_create",
+  "summary": "Comment on a record, on one of its fields or on words in it, or answer a comment.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/records/{collection}/{record}/comments",
+  "cli": "sites comments create",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "collection",
+   "record"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "body": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 10000
+   },
+   "field": {
+    "description": "The field that it is about.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 64
+   },
+   "quote": {
+    "description": "The words in that field that it is about.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 1000
+   },
+   "replyTo": {
+    "description": "The comment that this one answers.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "revision": {
+    "description": "The revision that you read. The default is the latest one.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "collection",
+   "record",
+   "body"
+  ]
+ },
+ {
+  "name": "comment_list",
+  "summary": "List the comments on the records of a site, each with its answers.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/comments",
+  "cli": "sites comments list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "record": {
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+    "description": "The ID of the record."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "open",
+     "resolved"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "comment_resolve",
+  "summary": "Close a comment, and name the revision that settled it. Or open it again.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/comments/{comment}",
+  "cli": "sites comments resolve",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:review"
+  ],
+  "address": [
+   "slug",
+   "comment"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "comment": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the comment."
+   },
+   "resolved": {
+    "default": true,
+    "type": "boolean"
+   },
+   "revision": {
+    "description": "The revision that does what the comment asks for.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "comment"
+  ]
+ },
+ {
+  "name": "preview_create",
+  "summary": "Make a private preview of drafts. Its link works once, soon, and ends with your rights.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/previews",
+  "cli": "sites previews create",
+  "person": "member",
+  "scopes": [
+   "sites:preview"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "description": "The default is the latest version.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "drafts": {
+    "default": true,
+    "description": "Show the latest draft of each record. Otherwise only what is published, and the revisions that you name.",
+    "type": "boolean"
+   },
+   "revisions": {
+    "default": [],
+    "description": "Show exactly these revisions.",
+    "maxItems": 200,
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "collection": {
+       "type": "string",
+       "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+       "description": "A collection that the rules declare, such as posts."
+      },
+      "record": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.~:@+-]{1,200}$",
+       "description": "The ID of the record."
+      },
+      "revision": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128,
+       "description": "The exact revision of the record."
+      }
+     },
+     "required": [
+      "collection",
+      "record",
+      "revision"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "view": {
+    "description": "page opens it as a site on an address of its own, when this server has a domain for previews. reader opens it in the sandbox of the app.",
+    "type": "string",
+    "enum": [
+     "page",
+     "reader"
+    ]
+   },
+   "minutes": {
+    "default": 60,
+    "description": "How long it can be used.",
+    "type": "integer",
+    "minimum": 5,
+    "maximum": 1440
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "preview_list",
+  "summary": "List the previews of a site that can still be used.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/previews",
+  "cli": "sites previews list",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "preview_page",
+  "summary": "Read one page of a preview as visitors would get it: its status, its headers and its text.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/previews/{preview}/page",
+  "cli": "sites previews page",
+  "person": "member",
+  "scopes": [
+   "sites:preview"
+  ],
+  "prints": "text",
+  "address": [
+   "slug",
+   "preview"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "preview": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the preview."
+   },
+   "path": {
+    "default": "/",
+    "description": "The address on the site, such as /blog/hello.",
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^\\/"
+   }
+  },
+  "required": [
+   "slug",
+   "preview"
+  ]
+ },
+ {
+  "name": "preview_revoke",
+  "summary": "End a preview at once.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/previews/{preview}",
+  "cli": "sites previews revoke",
+  "person": "member",
+  "scopes": [
+   "sites:write",
+   "sites:publish",
+   "sites:preview",
+   "sites:review"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "preview"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "preview": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the preview."
+   }
+  },
+  "required": [
+   "slug",
+   "preview"
+  ]
+ },
+ {
+  "name": "webhook_create",
+  "summary": "Send signed messages about a site to an HTTPS address. The secret for the signature is shown once.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks",
+  "cli": "sites webhooks create",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "secret": "secret",
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "url": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https:\\/\\/",
+    "description": "The address, such as https://example.com/hooks/reslope."
+   },
+   "events": {
+    "default": [
+     "site.published",
+     "site.unpublished",
+     "site.rolled_back",
+     "site.access",
+     "record.published",
+     "record.unpublished",
+     "record.rolled_back",
+     "record.scheduled",
+     "record.unscheduled",
+     "host.bound",
+     "host.updated",
+     "host.enabled",
+     "host.disabled",
+     "host.unbound",
+     "host.suspended",
+     "host.restored",
+     "share.enabled",
+     "share.disabled",
+     "review.requested",
+     "review.withdrawn",
+     "review.decided",
+     "comment.created",
+     "comment.resolved",
+     "import.finished"
+    ],
+    "description": "What to send. The default is everything.",
+    "minItems": 1,
+    "maxItems": 24,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "site.published",
+      "site.unpublished",
+      "site.rolled_back",
+      "site.access",
+      "record.published",
+      "record.unpublished",
+      "record.rolled_back",
+      "record.scheduled",
+      "record.unscheduled",
+      "host.bound",
+      "host.updated",
+      "host.enabled",
+      "host.disabled",
+      "host.unbound",
+      "host.suspended",
+      "host.restored",
+      "share.enabled",
+      "share.disabled",
+      "review.requested",
+      "review.withdrawn",
+      "review.decided",
+      "comment.created",
+      "comment.resolved",
+      "import.finished"
+     ]
+    }
+   }
+  },
+  "required": [
+   "slug",
+   "url"
+  ]
+ },
+ {
+  "name": "webhook_list",
+  "summary": "List the webhooks of a site.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks",
+  "cli": "sites webhooks list",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "webhook_update",
+  "summary": "Change the address or the events of a webhook, or switch it off and on.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}",
+  "cli": "sites webhooks update",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "webhook"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   },
+   "url": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https:\\/\\/"
+   },
+   "events": {
+    "minItems": 1,
+    "maxItems": 24,
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "site.published",
+      "site.unpublished",
+      "site.rolled_back",
+      "site.access",
+      "record.published",
+      "record.unpublished",
+      "record.rolled_back",
+      "record.scheduled",
+      "record.unscheduled",
+      "host.bound",
+      "host.updated",
+      "host.enabled",
+      "host.disabled",
+      "host.unbound",
+      "host.suspended",
+      "host.restored",
+      "share.enabled",
+      "share.disabled",
+      "review.requested",
+      "review.withdrawn",
+      "review.decided",
+      "comment.created",
+      "comment.resolved",
+      "import.finished"
+     ]
+    }
+   },
+   "enabled": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "webhook"
+  ]
+ },
+ {
+  "name": "webhook_delete",
+  "summary": "Delete a webhook and its log.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}",
+  "cli": "sites webhooks delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "webhook"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   }
+  },
+  "required": [
+   "slug",
+   "webhook"
+  ]
+ },
+ {
+  "name": "webhook_deliveries",
+  "summary": "Read what was sent to a webhook and how it answered.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries",
+  "cli": "sites webhooks deliveries",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "webhook"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "waiting",
+     "sent",
+     "failed"
+    ]
+   },
+   "limit": {
+    "default": 50,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 200
+   },
+   "cursor": {
+    "description": "nextCursor of the previous page.",
+    "type": "string",
+    "maxLength": 500
+   }
+  },
+  "required": [
+   "slug",
+   "webhook"
+  ]
+ },
+ {
+  "name": "webhook_redeliver",
+  "summary": "Send one message again.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/webhooks/{webhook}/deliveries/{delivery}",
+  "cli": "sites webhooks redeliver",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "webhook",
+   "delivery"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "webhook": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the webhook."
+   },
+   "delivery": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the delivery."
+   }
+  },
+  "required": [
+   "slug",
+   "webhook",
+   "delivery"
+  ]
+ },
+ {
+  "name": "import_set",
+  "summary": "Read records from the JSON API of another CMS into a collection, as drafts. This saves where they come from.",
+  "method": "PUT",
+  "path": "/api/v1/artifacts/{slug}/site/imports/{import}",
+  "cli": "sites imports set",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "file": "key",
+  "address": [
+   "slug",
+   "import"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "import": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+    "description": "Your name for the import, such as blog."
+   },
+   "url": {
+    "type": "string",
+    "maxLength": 2000,
+    "pattern": "^https:\\/\\/",
+    "description": "The address that answers with JSON. It is only read."
+   },
+   "collection": {
+    "type": "string",
+    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$",
+    "description": "A collection that the rules declare, such as posts."
+   },
+   "items": {
+    "description": "Where the list stands in the answer, such as data.posts. Without it the answer itself is the list.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "idField": {
+    "default": "id",
+    "description": "Where each item has its ID.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 300
+   },
+   "fields": {
+    "type": "object",
+    "propertyNames": {
+     "type": "string",
+     "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
+    },
+    "additionalProperties": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "description": "The fields of the record and where each item has them, such as {\"title\": \"attributes.title\"}."
+   },
+   "locale": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 20,
+    "description": "A language of the site. The default is its main one."
+   },
+   "header": {
+    "default": "Authorization",
+    "description": "The header that carries the key.",
+    "type": "string",
+    "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$"
+   },
+   "prefix": {
+    "default": "Bearer ",
+    "description": "What stands before the key.",
+    "type": "string",
+    "pattern": "^[ -~]{0,50}$"
+   },
+   "key": {
+    "description": "The key of the other CMS, if it needs one. It is never shown again. Without it the earlier key stays while the host name does.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 8000
+   },
+   "every": {
+    "type": "string",
+    "pattern": "^[1-9][0-9]{0,3}(m|h|d)$",
+    "description": "How often to import by itself, such as 15m, 6h or 1d. Without it only import_run does."
+   }
+  },
+  "required": [
+   "slug",
+   "import",
+   "url",
+   "collection",
+   "fields"
+  ]
+ },
+ {
+  "name": "import_list",
+  "summary": "List the imports of a site and how each one ended last.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/site/imports",
+  "cli": "sites imports list",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "import_run",
+  "summary": "Import now. What changed becomes a new draft, and nothing is published or deleted.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/site/imports/{import}/run",
+  "cli": "sites imports run",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "address": [
+   "slug",
+   "import"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "import": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+    "description": "Your name for the import, such as blog."
+   }
+  },
+  "required": [
+   "slug",
+   "import"
+  ]
+ },
+ {
+  "name": "import_delete",
+  "summary": "Forget an import and its key. The records stay.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/site/imports/{import}",
+  "cli": "sites imports delete",
+  "person": "member",
+  "scopes": [
+   "sites:write"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "import"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "import": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9-]{0,63}$",
+    "description": "Your name for the import, such as blog."
+   }
+  },
+  "required": [
+   "slug",
+   "import"
+  ]
+ },
+ {
+  "name": "site_domains",
+  "summary": "List the domains whose host names you can bind.",
+  "method": "GET",
+  "path": "/api/v1/me/sites/domains",
+  "cli": "sites domains",
+  "person": "member",
+  "scopes": [
+   "sites:bind",
+   "sites:write"
+  ],
+  "address": [],
+  "properties": {},
+  "required": []
+ },
+ {
+  "name": "host_bind",
+  "summary": "Bind a host name from a verified domain to your artifact. It serves nothing until it is switched on.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/hosts",
+  "cli": "sites bind",
+  "person": "member",
+  "scopes": [
+   "sites:bind",
+   "domains:admin"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "canonical": {
+    "description": "The main address. The others redirect to it. The first host name becomes it by itself.",
+    "type": "boolean"
+   },
+   "staging": {
+    "default": false,
+    "description": "Serves the same content, hidden from search engines.",
+    "type": "boolean"
+   },
+   "enable": {
+    "description": "Switch it on as well, for this exact official version. Needs sites:unsandbox.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
+ },
+ {
+  "name": "host_update",
+  "summary": "Make a host name the main address, or turn it into a staging address and back.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}",
+  "cli": "sites host",
+  "person": "member",
+  "scopes": [
+   "sites:bind"
+  ],
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "canonical": {
+    "description": "Make it the main address.",
+    "type": "boolean",
+    "const": true
+   },
+   "staging": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
+ },
+ {
+  "name": "host_unbind",
+  "summary": "Take a host name off the artifact. It can redirect to the main address for a while, which only the owner's credentials can ask for.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}",
+  "cli": "sites unbind",
+  "person": "member",
+  "scopes": [
+   "sites:bind",
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "redirect": {
+    "default": false,
+    "description": "Redirect to the main address.",
+    "type": "boolean"
+   },
+   "redirectDays": {
+    "default": 90,
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 3650
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
+ },
+ {
+  "name": "host_enable",
+  "summary": "Serve the exact official version on this host name, without the sandbox of the app.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}/enable",
+  "cli": "sites enable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox"
+  ],
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "acknowledgeSameSite": {
+    "description": "Confirms the warning that the site and the app share a registrable domain.",
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "slug",
+   "hostname",
+   "version"
+  ]
+ },
+ {
+  "name": "host_disable",
+  "summary": "Take a host name offline from the next request. It stays bound.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/hosts/{hostname}/disable",
+  "cli": "sites disable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox",
+   "domains:admin"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "hostname"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "hostname": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "A host name such as www.example.com, without https:// and without a port."
+   }
+  },
+  "required": [
+   "slug",
+   "hostname"
+  ]
+ },
+ {
+  "name": "share_list",
+  "summary": "List the links that anybody can open, and which of them are open on the share domain.",
+  "method": "GET",
+  "path": "/api/v1/artifacts/{slug}/public-shares",
+  "cli": "sites shares list",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox",
+   "sites:publish",
+   "sites:write"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   }
+  },
+  "required": [
+   "slug"
+  ]
+ },
+ {
+  "name": "share_enable",
+  "summary": "Open a public link on the share domain, without the sandbox of the app. Visitors without an account then go there. Comments stay in the app.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/public-shares",
+  "cli": "sites shares enable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version that you approve: the official one for the main link, or the one that the other link is fixed to."
+   },
+   "link": {
+    "description": "The ID of a link of its own. Without it, the main link is meant.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   }
+  },
+  "required": [
+   "slug",
+   "version"
+  ]
+ },
+ {
+  "name": "share_disable",
+  "summary": "Take a shared page off the share domain. Its link opens the reader of the app again, and its address is never used again.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/public-shares/{share}",
+  "cli": "sites shares disable",
+  "person": "member",
+  "scopes": [
+   "sites:unsandbox",
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "share"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "share": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 253,
+    "description": "The address of the share on the share domain, or its first part."
+   }
+  },
+  "required": [
+   "slug",
+   "share"
+  ]
+ },
+ {
+  "name": "link_create",
+  "summary": "Create a link of its own to one exact version, which anybody can open.",
+  "method": "POST",
+  "path": "/api/v1/artifacts/{slug}/public-links",
+  "cli": "sites shares create-link",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "label": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 80
+   },
+   "mode": {
+    "default": "view",
+    "description": "With comment, people with an account can comment in the app.",
+    "type": "string",
+    "enum": [
+     "view",
+     "comment"
+    ]
+   },
+   "expiresInDays": {
+    "anyOf": [
+     {
+      "type": "number",
+      "const": 7
+     },
+     {
+      "type": "number",
+      "const": 30
+     },
+     {
+      "type": "number",
+      "const": 90
+     }
+    ],
+    "description": "The link ends after this many days: 7, 30 or 90."
+   }
+  },
+  "required": [
+   "slug",
+   "version"
+  ]
+ },
+ {
+  "name": "link_update",
+  "summary": "Fix a link to another version, or change its mode or its end. Another version takes the link off the share domain.",
+  "method": "PATCH",
+  "path": "/api/v1/artifacts/{slug}/public-links/{link}",
+  "cli": "sites shares update-link",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "address": [
+   "slug",
+   "link"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "link": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the link."
+   },
+   "version": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The exact version of the artifact."
+   },
+   "label": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 80
+   },
+   "mode": {
+    "type": "string",
+    "enum": [
+     "view",
+     "comment"
+    ]
+   },
+   "expiresInDays": {
+    "anyOf": [
+     {
+      "type": "number",
+      "const": 7
+     },
+     {
+      "type": "number",
+      "const": 30
+     },
+     {
+      "type": "number",
+      "const": 90
+     }
+    ],
+    "description": "The link ends after this many days: 7, 30 or 90."
+   }
+  },
+  "required": [
+   "slug",
+   "link"
+  ]
+ },
+ {
+  "name": "link_revoke",
+  "summary": "End a link for good, here and on the share domain.",
+  "method": "DELETE",
+  "path": "/api/v1/artifacts/{slug}/public-links/{link}",
+  "cli": "sites shares revoke-link",
+  "person": "member",
+  "scopes": [
+   "sites:publish"
+  ],
+  "destructive": true,
+  "address": [
+   "slug",
+   "link"
+  ],
+  "properties": {
+   "slug": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The artifact, by the last part of its address /s/<slug>."
+   },
+   "link": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128,
+    "description": "The ID of the link."
+   }
+  },
+  "required": [
+   "slug",
+   "link"
+  ]
+ }
+]

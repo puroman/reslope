@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="{{ page.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/blog.css">
+{{ seo }}
+</head>
+<body>
+{% render "templates/top.html" %}
+<main>
+<h1>Blog</h1>
+{% for post in records %}<article>
+<h2><a href="{{ post.url }}">{{ post.title }}</a></h2>
+<p>{{ post.description }}</p>
+<time datetime="{{ post.publishedAt }}">{{ post.publishedAt | date: "%-d %B %Y" }}</time>
+</article>
+{% else %}<p>There are no articles yet.</p>
+{% endfor %}
+{% if pagination.pages > 1 %}<nav aria-label="Pages">{% if pagination.previous %}<a href="{{ pagination.previous }}" rel="prev">Newer</a>{% endif %}{% if pagination.next %}<a href="{{ pagination.next }}" rel="next">Older</a>{% endif %}</nav>{% endif %}
+</main>
+</body>
+</html>

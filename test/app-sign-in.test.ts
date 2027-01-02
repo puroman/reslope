@@ -348,7 +348,7 @@ it("is signed out when the person disconnected the app, or approved it without a
   expect(renewals()).toEqual([]);
   server.fault = undefined;
   const [{ id }] = await approvals(ada);
-  await server.handle(new Request(server.baseUrl + "/api/v1/me/connections/" + id, { method: "DELETE", headers: ada.headers }));
+  await server.page(new Request(server.baseUrl + "/api/v1/me/connections/" + id, { method: "DELETE", headers: ada.headers }));
   expect(await app.open(connection.id)).toEqual(ended);
   expect(await app.keepAlive("unknown")).toEqual(signedOut);
 });
@@ -619,14 +619,14 @@ it("uses the new tokens once after a weekly renewal, so that the old one stops w
   later(8 * day);
   const { refreshToken } = (await app.connections.readTokens(connection.id))!;
   expect(await app.keepAlive(connection.id)).toMatchObject({ ok: true });
-  const replay = await server.handle(new Request(server.baseUrl + "/oauth/token", { method: "POST",
+  const replay = await server.page(new Request(server.baseUrl + "/oauth/token", { method: "POST",
     body: new URLSearchParams({ grant_type: "refresh_token", client_id: "reslope-app", refresh_token: refreshToken! }) }));
   expect(replay.status).toBe(400);
 });
 
 it.each(["undelivered", refusing(503)] as const)("tries again the next day when the first use of renewed tokens fails, and then the old ones have ended (%#)", async fault => {
   const { server, app, ada, connection } = await one();
-  const replay = async (refresh_token: string) => (await server.handle(new Request(server.baseUrl + "/oauth/token", { method: "POST",
+  const replay = async (refresh_token: string) => (await server.page(new Request(server.baseUrl + "/oauth/token", { method: "POST",
     body: new URLSearchParams({ grant_type: "refresh_token", client_id: "reslope-app", refresh_token }) }))).status;
   later(8 * day);
   server.fault = on("/api/v1/auth/me", fault);
@@ -675,7 +675,7 @@ it.each(["remove", "replace"] as const)("throws a renewal away when it meets %s"
 it.each(["remove", "replace"] as const)("goes by the state of today when a renewal fails after it meets %s", async action => {
   const { server, app, ada, connection } = await one(), other = installApp();
   const [{ id }] = await approvals(ada);
-  await server.handle(new Request(server.baseUrl + "/api/v1/me/connections/" + id, { method: "DELETE", headers: ada.headers }));
+  await server.page(new Request(server.baseUrl + "/api/v1/me/connections/" + id, { method: "DELETE", headers: ada.headers }));
   later(8 * day);
   const fresh = (await other.connections.readTokens((await other.connect(ada)).id))!;
   server.fault = async ({ path, body }) => {

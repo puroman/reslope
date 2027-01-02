@@ -1,3 +1,4 @@
+import { travellingState } from "@/lib/workspace-host";
 import { createHash } from "node:crypto";
 import { config } from "@/lib/config";
 import { parsePublicUrl } from "@/lib/public-base";
@@ -8,9 +9,9 @@ const googleDocsScope = "https://www.googleapis.com/auth/documents.readonly";
 const tokenHost = "oauth2.googleapis.com";
 
 export function googleDocsOAuthConfig() {
-  const { googleDocsClientId: clientId, googleDocsClientSecret: clientSecret, publicUrl } = config;
-  if (!clientId || !clientSecret || !publicUrl || !config.artifactSecretKeys.size) return null;
-  return { clientId, clientSecret, redirectUri: parsePublicUrl(publicUrl) + googleDocsCallbackPath };
+  const { googleDocsClientId: clientId, googleDocsClientSecret: clientSecret, mainUrl } = config;
+  if (!clientId || !clientSecret || !mainUrl || !config.artifactSecretKeys.size) return null;
+  return { clientId, clientSecret, redirectUri: parsePublicUrl(mainUrl) + googleDocsCallbackPath };
 }
 
 export function googleAuthorizationUrl(
@@ -19,7 +20,7 @@ export function googleAuthorizationUrl(
 ) {
   const query = new URLSearchParams({
     client_id: oauth.clientId, redirect_uri: oauth.redirectUri, response_type: "code",
-    scope: googleDocsScope, state, access_type: "offline", prompt: "consent select_account",
+    scope: googleDocsScope, state: travellingState(state), access_type: "offline", prompt: "consent select_account",
     code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
   });
   return "https://accounts.google.com/o/oauth2/v2/auth?" + query.toString();

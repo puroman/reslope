@@ -6,7 +6,7 @@ import type { Row } from "./metadata-model";
 import { INIT_TENANT } from "./rbac";
 
 type Label = `directory.${"owned" | "tags" | "facets" | "page" | "scopes" | "pins"}`;
-type Value = string | number | Uint8Array | null;
+export type Value = string | number | Uint8Array | null;
 export type RbacQuery = (sql: string, params?: readonly Value[], label?: Label) => Promise<Row[]>;
 export type RbacTransaction = <T>(run: (q: RbacQuery) => Promise<T>) => Promise<T>;
 

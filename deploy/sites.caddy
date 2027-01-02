@@ -1,0 +1,7 @@
+# Host names of sites and of public shares. They never get a cookie or a credential of the app, and never set one.
+reverse_proxy {$WEB_UPSTREAM} {
+	header_up -Cookie
+	header_up -Authorization
+	header_up -X-Forwarded-Host
+	header_down -Set-Cookie
+}

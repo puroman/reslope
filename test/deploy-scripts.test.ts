@@ -177,6 +177,55 @@ describe("doctor.sh", () => {
   });
 });
 
+describe("sites", () => {
+  const on = "RESLOPE_PUBLIC_URL=https://app.test\nPOSTGRES_PASSWORD=bundled\nRESLOPE_SITES=on\nRESLOPE_DOMAIN=app.test\nRESLOPE_INTERNAL_TOKEN=one\nRESLOPE_SITES_ASK_TOKEN=two\n";
+  const files = () => run(". scripts/deploy/lib.sh; load_deploy_env; compose_files").output.trim();
+
+  it("change nothing while they are off", () => {
+    expect(files()).not.toContain("sites");
+    expect(run("scripts/deploy/compose.sh up -d").status).toBe(0);
+    expect(existsSync(at("deploy/generated"))).toBe(false);
+  });
+
+  it("start the web servers in front again when a setting of their configuration changes", () => {
+    const names = new Set([...read("scripts/deploy/sites-config.sh").matchAll(/\$\{(RESLOPE_[A-Z_]+):?-/g)].map(([, name]) => name));
+    expect(names).toContain("RESLOPE_REDIRECT_HOSTS");
+    for (const file of ["compose/sites.yml", "compose/sites-caddy.yml"]) {
+      const settings = /SITES_SETTINGS: "(.*)"/.exec(read(file))?.[1];
+      for (const name of names) expect(settings, file).toContain(`\${${name}:-}`);
+    }
+  });
+
+  it("write the proxy configuration at a start, with each optional domain only when it is set", () => {
+    env(on + "RESLOPE_WITH_CADDY=on\n");
+    expect(files()).toBe("docker-compose.yml compose/postgres.yml compose/caddy.yml compose/sites.yml compose/sites-caddy.yml");
+    expect(run("scripts/deploy/compose.sh ps").status).toBe(0);
+    expect(existsSync(at("deploy/generated"))).toBe(false);
+    expect(run("scripts/deploy/compose.sh up -d").status).toBe(0);
+    for (const file of ["Caddyfile", "Gatewayfile"]) expect(read(`deploy/generated/${file}`)).toContain("app.test");
+    expect(read("deploy/generated/Caddyfile")).toMatch(/\nhttps:\/\/ \{\n\ttls \{\n\t\ton_demand\n\t\}/);
+    for (const text of ["dns ", "*.", "issuer", "previews.caddy"]) expect(read("deploy/generated/Caddyfile")).not.toContain(text);
+    expect(read("deploy/generated/Gatewayfile")).not.toContain("*.");
+
+    env(on + "RESLOPE_WITH_CADDY=on\nRESLOPE_PUBLIC_SHARE_DOMAIN=shares.test\nRESLOPE_SITES_PREVIEW_DOMAIN=preview.test\nRESLOPE_DNS_PROVIDER=cloudflare\nRESLOPE_DNS_API_TOKEN=dns-secret\nRESLOPE_SITES_PREISSUE=a.site.test, b.site.test\n");
+    expect(run("scripts/deploy/compose.sh up -d").status).toBe(0);
+    const made = read("deploy/generated/Caddyfile");
+    for (const text of ["*.shares.test, shares.test {", "*.preview.test {", "a.site.test, b.site.test {", "dns cloudflare {env.RESLOPE_DNS_API_TOKEN}"]) expect(made).toContain(text);
+    expect(made).not.toContain("dns-secret");
+
+    env(on + "RESLOPE_WITH_CADDY=on\nRESLOPE_CLOUD=on\nRESLOPE_CLOUD_DOMAIN=cloud.test\nRESLOPE_SITES_DEFAULT_DOMAIN=pages.test\nRESLOPE_DNS_PROVIDER=cloudflare\nRESLOPE_DNS_API_TOKEN=dns-secret\n");
+    expect(run("scripts/deploy/compose.sh up -d").status).toBe(0);
+    for (const text of ["*.cloud.test {", "*.pages.test {"]) expect(read("deploy/generated/Caddyfile")).toContain(text);
+    expect(read("deploy/generated/Gatewayfile")).toContain("@workspaces host *.cloud.test");
+  });
+
+  it.each(["RESLOPE_PUBLIC_SHARE_DOMAIN=shares.test", "RESLOPE_CLOUD=on", "RESLOPE_SITES_PREISSUE=a.test {", "RESLOPE_REDIRECT_HOSTS=https://old.test", "RESLOPE_SITES_TLS=off", "RESLOPE_SITES_ASK_TOKEN=a b", "RESLOPE_SITES_ASK_TOKEN=one"])("are refused with %s", line => {
+    env(on + line + "\n");
+    expect(run("scripts/deploy/doctor.sh").status).toBe(1);
+    expect(run("scripts/deploy/compose.sh down").status).toBe(0);
+  });
+});
+
 describe("backup and restore", () => {
   const backup = () => {
     expect(run("scripts/deploy/backup.sh").status).toBe(0);

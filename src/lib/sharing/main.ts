@@ -17,6 +17,8 @@ export interface MainLinkContext {
   ownerIsGuest(): Promise<boolean>;
   /** Refuses an audience the artifact's owner may not open it to. */
   assertMayOpen(audience: Audience): Promise<void>;
+  /** Runs after the link was written. Decides whether content that is served without a sandbox may become public this way. */
+  opened(audience: Audience, before: Audience, origin: Origin): Promise<void>;
   audit(action: string, detail: string): Promise<void>;
 }
 export interface MainLinkChange {
@@ -146,6 +148,7 @@ async function write(q: RbacQuery, site: Site, policy: SharingPolicy, origin: Or
        WHEN $4=1 AND (site_comment_settings.main_policy='off')=(excluded.main_policy='off') THEN site_comment_settings.main_policy ELSE excluded.main_policy END`,
     [site.id, policy.comments ? "login" : "off", context.now, Number(active)],
   );
+  await context.opened(policy.audience, before.policy.audience, origin);
   return before.policy;
 }
 

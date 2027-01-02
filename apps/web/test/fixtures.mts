@@ -303,6 +303,10 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     const protocol = request.headers["x-forwarded-proto"];
     const cookieName = protocol === "https" ? "__Host-reslope_session" : "reslope_session";
     const actor = (cookie ?? "").split(/;\s*/).find(part => part.startsWith(cookieName + "="))?.slice(cookieName.length + 1);
+    // Every page asks for it, so it would be in each list of what a page asked.
+    if (url.pathname === apiPath + "/api/v1/auth/csrf") {
+      return response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ token: cookie ? "fixture-csrf" : null }));
+    }
     requests.push({
       method: request.method, path: url.pathname, search: url.search, cookie, protocol, authorization: request.headers.authorization,
       realIp: request.headers["x-real-ip"], forwardedFor: request.headers["x-forwarded-for"],

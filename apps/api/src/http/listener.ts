@@ -3,6 +3,7 @@ import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recov
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse, privateJson } from "@/lib/api-http";
 import { assertPresentedBearerAlive, assertTokenNotEnded } from "@/lib/auth";
+import { refuseForgedWrite } from "@/lib/csrf";
 import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
 import { presentsToken } from "@/lib/publish-token";
@@ -24,6 +25,8 @@ import { agentDocumentRoutes } from "./agent-document-routes";
 import { previewRoutes } from "./preview-routes";
 import { accountRoutes } from "./account-routes";
 import { shareReaderRoutes } from "./share-reader-routes";
+import { siteRoutes } from "./site-routes";
+import { restrictAgentToken } from "@/lib/application/hosted-sites/http";
 import { discoveryRoutes, identityRoutes } from "./identity-routes";
 import { publicationRoutes } from "./publication-routes";
 import { compatibilityRoutes } from "./compatibility-routes";
@@ -45,6 +48,9 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     }
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
   });
+  // One check for every route, before any handler or other middleware can change something.
+  app.use(async (c, next) => await refuseForgedWrite(c.req.raw, c.req.path.slice(basePath.length)) ?? next());
+  app.use(async (c, next) => restrictAgentToken(c.req.raw, c.req.path.slice(basePath.length)) ?? next());
   const misplaced = (error: string, code: string) => privateJson({ error, code }, 400);
   app.use(basePath + "/api/*", async (c, next) => {
     const address = replacedApiPath(c.req.path.slice(basePath.length));
@@ -131,6 +137,8 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   mounted.route("/", discoveryRoutes());
   if (basePath) app.route("/", discoveryRoutes(basePath));
   mounted.route("/", accountRoutes());
+  // After the routes of accounts, where `/admin/workspaces/availability` is an address and not the name of a workspace.
+  mounted.route("/", siteRoutes());
   mounted.route("/", shareReaderRoutes());
   mounted.get("/api/auth/login", c => startBrowserLogin(c.req.raw));
   for (const path of OIDC_CALLBACK_PATHS) mounted.get(path, c => finishBrowserLogin(c.req.raw));

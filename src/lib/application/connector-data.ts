@@ -6,6 +6,7 @@ import { opaqueViewerId } from "@/lib/data/levels";
 import { createDataPolicy } from "@/lib/data/policy";
 import { getDataStore, type DataWriteResult } from "@/lib/data/store";
 import { getSite, getVersion } from "@/lib/db-sites";
+import { withRecords, writeRecords, writesRecords } from "@/lib/application/hosted-sites/data-bridge";
 import { isGuestUser } from "@/lib/guest";
 import { memberRole } from "@/lib/rbac-access";
 import { assertQuotaRoom } from "@/lib/quota";
@@ -75,6 +76,30 @@ export async function writeConnectorDocuments(
   }
   if (batch.length) batches.push(batch);
 
+  const authorizeCommit = async (writes: DocumentWrite[]) => {
+    await assertRunCurrent?.();
+    const latest = await connectorWritePolicy(siteId, connectorName);
+    if (latest.site.ownerId !== site.ownerId || latest.site.tenantId !== site.tenantId) {
+      throw new EditForbiddenError("The artifact owner changed during the connector write.");
+    }
+    for (const { path } of writes) latest.assertWritable(parseDocumentPath(path));
+  };
+  // The content of a site arrives as drafts, and only what changed makes a new one.
+  const all = batches.flat(), content = new Map<string, DocumentWrite[]>();
+  for (const write of all) if (await writesRecords(site, [write.path])) content.set(write.path.split("/", 1)[0], [...content.get(write.path.split("/", 1)[0]) ?? [], write]);
+  if (content.size) {
+    if ([...content.values()].reduce((sum, writes) => sum + writes.length, 0) !== all.length) throw new EditForbiddenError("A connector writes either to the content of a site or to other data.");
+    const results: DataWriteResult[] = [];
+    for (const [collection, writes] of content) {
+      const changed = await withRecords(site, collection, true, engine => writes.filter(write => JSON.stringify(engine.get(write.path)?.data) !== JSON.stringify("data" in write ? write.data : undefined)));
+      for (let start = 0; start < changed.length; start += DATA_BATCH_MAX_WRITES) {
+        const part = changed.slice(start, start + DATA_BATCH_MAX_WRITES);
+        results.push(await writeRecords(site.id, { writes: part }, { id: "connector:" + connectorName, userId: site.ownerId }, () => authorizeCommit(part)));
+      }
+    }
+    return results;
+  }
+
   const store = getDataStore();
   let ifGeneration: number | undefined;
   if (batches.length > 1) {
@@ -87,14 +112,7 @@ export async function writeConnectorDocuments(
   for (const writes of batches) {
     const result = await store.write(site.id, {
       writes, ifGeneration, updatedBy: connectorWriter,
-      authorizeCommit: async () => {
-        await assertRunCurrent?.();
-        const latest = await connectorWritePolicy(siteId, connectorName);
-        if (latest.site.ownerId !== site.ownerId || latest.site.tenantId !== site.tenantId) {
-          throw new EditForbiddenError("The artifact owner changed during the connector write.");
-        }
-        for (const { path } of writes) latest.assertWritable(parseDocumentPath(path));
-      },
+      authorizeCommit: () => authorizeCommit(writes),
     });
     results.push(result);
     ifGeneration = result.generation;

@@ -7,12 +7,14 @@ import * as identity from "@/lib/application/identity";
 import * as adoption from "@/lib/application/identity/adopt";
 import * as backchannelLogout from "@/lib/application/identity/backchannel-logout";
 import * as consent from "@/lib/application/identity/consent";
+import * as csrf from "@/lib/csrf";
 import { logout } from "@/lib/application/identity/browser";
 import * as personalTokens from "@/lib/application/identity/tokens";
 
 export function identityRoutes() {
   return identityRouter({
     "/api/v1/auth/me": { GET: withRequest(identity.GET) },
+    "/api/v1/auth/csrf": { GET: withRequest(csrf.GET) },
     "/api/v1/auth/app-session": { POST: withRequest(openAppSession) },
     "/api/v1/auth/logout": { POST: withRequest(logout) },
     "/api/auth/backchannel-logout": { POST: withRequest(backchannelLogout.POST) },

@@ -105,6 +105,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Share in bulk and choose defaults | `sharing_summary`, `sharing_batch`, `sharing_move`, `sharing_scope`, `set_sharing_scope`, `sharing_defaults`, `set_sharing_defaults` |
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status`, `likes`, `like` |
 | Discover and run [named artifact actions](ARTIFACT-DATA.md#named-actions) | `actions_list`, `action_run` |
+| Run [websites on their own host names](SITES.md), where the server allows it | `sites_read`, `sites_write` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
 | Use live data | `data_read`, `data_write`, `data_history`, `data_export`, `data_restore`, `data_runtime`, `data_personal`, `connector_status`, `connector_run` |
 | Set up [live connectors](LIVE-ARTIFACTS.md#with-a-command-or-an-agent) | `connector_set_key`, `connector_approve`, `connector_connect`, `connector_disconnect` |

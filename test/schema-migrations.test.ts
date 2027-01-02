@@ -10,7 +10,7 @@ import { PostgresStore } from "@/lib/db-postgres";
 import { SqliteStore } from "@/lib/db-sqlite";
 import { MIGRATIONS, type Migration } from "@/lib/migrations";
 import { UnsupportedSchemaError } from "@/lib/schema";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 
 const postgres = process.env.RESLOPE_DB_DRIVER === "postgres";
 const Store = postgres ? PostgresStore : SqliteStore;

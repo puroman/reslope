@@ -1,0 +1,17 @@
+/* The pages of the blog. Colors, type and space come from site.css, which these pages load first. */
+body { background: var(--mkt-paper); color: var(--foreground); font: var(--mkt-type-lead); }
+header, main { max-width: 44rem; margin: 0 auto; padding: var(--space-5); }
+header { display: flex; align-items: center; gap: var(--space-6); }
+header a { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font: var(--mkt-type-action); text-decoration: none; }
+main { padding-bottom: var(--space-16); }
+h1 { margin: var(--space-6) 0 var(--space-2); font: var(--mkt-type-title); letter-spacing: var(--tracking-display); text-wrap: balance; }
+h2 { margin: var(--space-10) 0 var(--space-1); font: var(--mkt-type-card); }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .2em; }
+time { color: var(--muted-foreground); font: var(--mkt-type-text); }
+img { max-width: 100%; height: auto; }
+main img { display: block; margin: var(--space-6) 0; border-radius: var(--radius-lg); }
+article { padding-bottom: var(--space-6); border-bottom: 1px solid var(--border); }
+article p { margin: 0 0 var(--space-1); }
+pre { overflow-x: auto; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); font: var(--mkt-type-code); }
+nav { display: flex; gap: var(--space-6); margin-top: var(--space-8); }

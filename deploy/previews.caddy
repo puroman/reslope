@@ -1,0 +1,5 @@
+# Private previews of drafts. Their own cookie passes through.
+reverse_proxy {$WEB_UPSTREAM} {
+	header_up -Authorization
+	header_up -X-Forwarded-Host
+}

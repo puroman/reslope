@@ -158,6 +158,12 @@ export const dataMcpTools = [
   ["reslope_data_personal", "Manage my private app records"],
 ] as const;
 
+/** Offered only where Sites is on. Each reaches every operation of its kind in site-operations.ts. */
+export const siteMcpTools = [
+  ["reslope_sites_read", "Look at sites"],
+  ["reslope_sites_write", "Create and run sites"],
+] as const;
+
 export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "reslope_templates", "reslope_feedback", "reslope_comment_image", "reslope_comments_list", "reslope_comment_read", "reslope_comment_context", "reslope_likes",
   "reslope_comments_summary", "reslope_comments_unread", "reslope_comment_options", "reslope_comment_people",
   "reslope_notifications_list", "reslope_notification_target",
@@ -166,7 +172,7 @@ export const readOnlyMcpTools: ReadonlySet<string> = new Set(["reslope_guide", "
   "reslope_shortcut_prepare", "reslope_shortcut_resolve",
   "reslope_template_search", "reslope_template_get", "reslope_template_source",
   "reslope_workspaces", "reslope_workspace_get", "reslope_workspace_artifacts", "reslope_workspace_members", "reslope_workspace_defaults",
-  dataMcpTools[0][0], "reslope_data_history", "reslope_data_export", "reslope_actions_list", "reslope_data_runtime", "reslope_connector_status",
+  dataMcpTools[0][0], siteMcpTools[0][0], "reslope_data_history", "reslope_data_export", "reslope_actions_list", "reslope_data_runtime", "reslope_connector_status",
   "reslope_upload_list", "reslope_preview_address",
   "reslope_open_share", "reslope_unlock", "reslope_get_main_sharing", "reslope_get_comment_settings", "reslope_views",
   "reslope_server_info", "reslope_collection", "reslope_people_search", "reslope_admin_activity", "reslope_wait",

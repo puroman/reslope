@@ -6,7 +6,7 @@ import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { createSite } from "@/lib/sites";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { configureLogin, connectApp, operator, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
 

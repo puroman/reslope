@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { __resetRateLimitForTests, checkRateLimit, RateLimitError } from "@/lib/ratelimit";
-import { routes } from "../apps/api/src/http/listener";
+import { routes } from "./fixtures/page-routes";
 import { home, member, type Member } from "./fixtures/agent-account";
 
 const app = routes("", new AbortController().signal);

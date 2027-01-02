@@ -15,6 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join } from "node:path";
 import { expect } from "vitest";
 import { disposableDatabase, startApi } from "../apps/api/test/fixture.mjs";
+import { pageFetch } from "./fixtures/csrf";
 
 const read = (name: string) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 const publicUrl = "http://cli.example.test";
@@ -61,7 +62,7 @@ const followUps: Record<string, { says: RegExp; then?: (followed: Followed, firs
 
 /** The person opens the link in a browser, sees the powers and allows them. */
 export const approving = (base: string, session: string, origin = publicUrl) => async (url: string) => {
-  const send = (scopes?: string[]) => fetch(base + "/api/v1/device/approve", { method: "POST",
+  const send = (scopes?: string[]) => pageFetch()(base + "/api/v1/device/approve", { method: "POST",
     headers: { cookie: "reslope_session=" + session, origin, "content-type": "application/json" }, body: JSON.stringify({ user_code: new URL(url).searchParams.get("code"), scopes }), signal: AbortSignal.timeout(10_000) });
   let answer = await send();
   if (answer.status === 409) {

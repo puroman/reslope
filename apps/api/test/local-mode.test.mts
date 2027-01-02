@@ -11,6 +11,7 @@ import type { Readable } from "node:stream";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { disposableDatabase, root, until } from "./fixture.mts";
+import { pageFetch } from "./page-fetch.mts";
 
 function launch(env: NodeJS.ProcessEnv, stdio: StdioOptions = ["pipe", "pipe", "pipe", "pipe"]) {
   const child = spawn(process.execPath, ["scripts/local-server.mjs"], { cwd: root, env: { NODE_ENV: "production", ...env }, stdio });
@@ -76,7 +77,7 @@ test("local mode serves one owner on one loopback port", async t => {
   const discovery = await (await signedIn(first.url + "/.well-known/oauth-authorization-server")).json() as { issuer: string };
   assert.equal(discovery.issuer, first.url);
 
-  const post = (headers: Record<string, string>) => fetch(first.url + "/api/v1/artifacts", { method: "POST",
+  const post = (headers: Record<string, string>) => pageFetch()(first.url + "/api/v1/artifacts", { method: "POST",
     headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ mode: "paste", title: "Tide table", html: "<h1>Low water</h1>" }) });
   assert.equal((await post({ origin: first.url })).status, 401);
   assert.equal((await post({ cookie, origin: "http://evil.example" })).status, 401);
@@ -88,7 +89,7 @@ test("local mode serves one owner on one loopback port", async t => {
   assert.match(await home.text(), /Tide table/);
   assert.equal((await signedIn(`${first.url}/s/${slug}`)).status, 200);
 
-  const token = await fetch(first.url + "/api/v1/me/tokens", { method: "POST",
+  const token = await pageFetch()(first.url + "/api/v1/me/tokens", { method: "POST",
     headers: { "content-type": "application/json", cookie, origin: first.url }, body: JSON.stringify({ name: "Terminal" }) });
   assert.equal(token.status, 201);
   assert.equal((await post({ authorization: "Bearer " + (await token.json() as { token: string }).token })).status, 200);

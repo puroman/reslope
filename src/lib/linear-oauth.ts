@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import { config } from "@/lib/config";
 import { parsePublicUrl } from "@/lib/public-base";
 import { SafeFetchError, safeFetch } from "@/lib/safe-fetch";
+import { travellingState } from "@/lib/workspace-host";
 
 export const linearCallbackPath = "/api/connectors/linear/callback";
 export const linearHost = "api.linear.app";
 
 export function linearOAuthConfig() {
-  const { linearClientId: clientId, linearClientSecret: clientSecret, publicUrl } = config;
-  if (!clientId || !clientSecret || !publicUrl || !config.artifactSecretKeys.size) return null;
-  return { clientId, clientSecret, redirectUri: parsePublicUrl(publicUrl) + linearCallbackPath };
+  const { linearClientId: clientId, linearClientSecret: clientSecret, mainUrl } = config;
+  if (!clientId || !clientSecret || !mainUrl || !config.artifactSecretKeys.size) return null;
+  return { clientId, clientSecret, redirectUri: parsePublicUrl(mainUrl) + linearCallbackPath };
 }
 
 type OAuthConfig = NonNullable<ReturnType<typeof linearOAuthConfig>>;
@@ -18,7 +19,7 @@ type TokenInput = { code: string; verifier: string } | { refreshToken: string };
 export function linearAuthorizationUrl(oauth: OAuthConfig, state: string, verifier: string) {
   const query = new URLSearchParams({
     client_id: oauth.clientId, redirect_uri: oauth.redirectUri, response_type: "code",
-    scope: "read", state, prompt: "consent",
+    scope: "read", state: travellingState(state), prompt: "consent",
     code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
   });
   return "https://linear.app/oauth/authorize?" + query.toString();

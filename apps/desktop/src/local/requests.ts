@@ -14,9 +14,20 @@ export function createLibraryRequests(send: (url: string, init: RequestInit) => 
 
   /** Each start has its own requests, so that nothing of an earlier one is used again. */
   function opened({ address, owner, serves }: Start) {
+    let token: Promise<string> | undefined;
+    /** The session lasts as long as the start, and its token with it. Only an answer is kept. */
+    const signed = async (url: string, init: RequestInit) => {
+      if (!/^(?:POST|PUT|PATCH|DELETE)$/i.test(init.method ?? "GET")) return send(url, init);
+      token ??= send(address + "/api/v1/auth/csrf", { credentials: "include", redirect: "error" })
+        .then(async answer => JSON.parse(await answer.text()).token ?? Promise.reject(new Error("The library has no session")));
+      token.catch(() => { token = undefined; });
+      const given = await token.catch(() => "");
+      init.signal?.throwIfAborted();
+      return send(url, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "Reslope-CSRF": given } });
+    };
     const requests = createRequests({
       connections: { get: async () => ({ baseUrl: address, account: { subject: owner } }) },
-      network: { send: (_, url, init) => serves() ? send(url, init) : Promise.reject(new Error("The library does not run")) },
+      network: { send: (_, url, init) => serves() ? signed(url, init) : Promise.reject(new Error("The library does not run")) },
       signIn: {
         /** Only a start opens a session, because the proof works once. This says whether it is still there. */
         async openSession(_, ask) {

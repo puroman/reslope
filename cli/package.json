@@ -1,6 +1,6 @@
 {
   "name": "reslope",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "description": "Publish, review and revise reports and sites on a self-hosted Reslope workspace from the terminal or an MCP client",
   "license": "MIT",
   "repository": {
@@ -30,6 +30,7 @@
     "dist",
     "examples",
     "src/mcp-tools.json",
+    "src/site-operations.json",
     "README.md",
     "LICENSE",
     "THIRD-PARTY.txt",

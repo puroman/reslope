@@ -49,7 +49,7 @@ it("answers of workspace operations match their description", async () => {
   await call("GET", defaults, [id], { as: boss });
   await call("PUT", defaults, [id], { as: boss, body: { audience: "tenant", comments: false } });
   await call("PUT", defaults, [id], { as: boss, body: { audience: "passcode", comments: false }, status: 400 });
-  await call("PUT", defaults, [id], { as: boss, headers: elsewhere, body: { audience: "tenant", comments: false }, status: 403 });
+  await call("PUT", defaults, [id], { as: boss, headers: elsewhere, body: { audience: "tenant", comments: false }, status: 401 });
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator-of-this-test");
   const operator = bearer("operator-of-this-test");
   await call("GET", defaults, [id], { headers: operator, status: 401 });

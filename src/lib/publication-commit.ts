@@ -2,6 +2,8 @@ import { assertNotWorkspaceSnapshot } from "@/lib/workspace-snapshot";
 import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
 import { EditForbiddenError } from "@/lib/auth";
+import { config } from "@/lib/config";
+import { recordAuthor } from "@/lib/hosted-sites/reviews";
 import { isGuestUser } from "@/lib/guest";
 import { assertExpectedAccess, getSiteSharing, startMainLink, startsPrivate } from "@/lib/main-link";
 import {
@@ -16,16 +18,17 @@ import { writeOfficial } from "@/lib/sharing/official";
 import { reconcileSiteConnectors } from "@/lib/site-connectors";
 import { insertInitialSiteDataPointer, type SiteDataSnapshot } from "@/lib/site-data-pointer";
 import type { Auditor } from "@/lib/token-powers";
-import type { Site } from "@/lib/types";
+import type { Session, Site } from "@/lib/types";
+import { assertMayPublish, followOfficial } from "@/lib/site-publishing";
 import { assertUploadClaim } from "@/lib/upload-session";
 
 /** `fixture` lets tests publish without a request, so it is refused everywhere else. */
 type PublicationContext =
-  | { kind: "authorized"; request: Request; audit: InsertAuditInput; tokenId: string | null; keepCapabilities?: boolean }
+  | { kind: "authorized"; request: Request; audit: InsertAuditInput; tokenId: string | null; credential: Pick<Session, "id" | "userId"> | null; keepCapabilities?: boolean }
   | { kind: "fixture"; audit?: InsertAuditInput };
 
 const publisher = (context: PublicationContext): Auditor =>
-  ({ userId: context.audit?.actorUserId ?? null, tokenId: context.kind === "authorized" ? context.tokenId : null });
+  ({ userId: context.audit?.actorUserId ?? null, tokenId: context.kind === "authorized" ? context.tokenId : null, credential: context.kind === "authorized" ? context.credential : null });
 
 export function assertPublicationFixture(): void {
   if (!process.env.VITEST) throw new Error("Publication requires an authorizationRequest; fixture writes are test-only");
@@ -67,9 +70,13 @@ async function finishPublication(
 ): Promise<void> {
   const audit = context.audit && { ...context.audit, siteId: site.id, versionId: version.id };
   if (audit) await writeCommitAudit(q, audit, now);
+  if (config.hostedSites && context.kind === "authorized" && context.credential) await recordAuthor(q, site.id, "version:" + version.id, context.credential.id);
   const official = Boolean(version.official);
   const publishOfficial = async () => {
+    const credential = context.kind === "authorized" ? context.credential : null;
+    if (!creating) await assertMayPublish(q, site, credential, version.id);
     await writeOfficial(q, site.id, version.id, audit?.actorUserId ?? audit?.actorAnonId ?? null, now);
+    if (!creating) await followOfficial(q, toSite((await q("SELECT * FROM sites WHERE id=$1", [site.id]))[0]), site.officialVersionId ?? null, credential, now);
     if (audit) await writeCommitAudit(q, { ...audit, id: createId("aud"), action: "official.set" }, now);
   };
   if (context.kind === "fixture") {

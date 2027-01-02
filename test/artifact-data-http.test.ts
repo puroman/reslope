@@ -14,6 +14,7 @@ import { drainAfterResponseWork } from "@/lib/deferred-work";
 import { cardTimeBudget, readFeed } from "../apps/api/src/directory";
 import { accountRoutes } from "../apps/api/src/http/account-routes";
 import { listenBun } from "../apps/api/src/http/bun";
+import { pageFetch } from "./fixtures/csrf";
 import { publicationRoutes } from "../apps/api/src/http/publication-routes";
 import { DocumentEngine } from "@/lib/data/engine";
 import { opaqueViewerId } from "@/lib/data/levels";
@@ -668,7 +669,7 @@ it("serializes HTTP acquire, renews the winner and replays grant and busy receip
       cookie, body: { action: "acquire", path, ttl_ms: 1_000, data: { nested: { first: index } } },
     }));
     const post = (route: string, cookie: string, body: unknown, key?: string) =>
-      fetch(`${base}/api/v1/artifacts/${f.site.slug}/data/${route}`, {
+      pageFetch()(`${base}/api/v1/artifacts/${f.site.slug}/data/${route}`, {
         method: "POST", body: JSON.stringify(body),
         headers: { origin: base, cookie, "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) },
       });

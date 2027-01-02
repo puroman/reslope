@@ -17,12 +17,12 @@ function parseCursor(value: string): Cursor {
 }
 function view(row: Notification) {
   const { id, createdAt, readAt, available } = row;
-  if (!available) return { id, createdAt, readAt, available };
+  if (!available) return { id, createdAt, readAt, available, ...(row.notice && { notice: row.notice }) };
   const { mentioned, author, agent, excerpt, siteTitle: title, versionNumber: version, shared, shareLabel: link, threadId, messageId, artifact } = row;
   return { id, createdAt, readAt, available, mentioned, author, agent, excerpt, title, version, shared, link, threadId, messageId, ...(artifact && { slug: artifact.slug, versionId: artifact.versionId }) };
 }
 function text(row: Notification) {
-  const what = !row.available ? [t("the discussion cannot be opened any more")] : [
+  const what = !row.available ? [row.notice ?? t("the discussion cannot be opened any more")] : [
     t(row.mentioned ? "{author} mentioned you in \"{title}\", v{n}" : "{author} replied in \"{title}\", v{n}", { author: (row.author ?? t("Somebody")) + (row.agent ? " " + t("(through an agent)") : ""), title: row.siteTitle, n: row.versionNumber }),
     row.excerpt || t("(only an image)")];
   return [row.id, when(row.createdAt), t(row.readAt === null ? "unread" : "read"), ...what].map(oneLine).join("\t");
