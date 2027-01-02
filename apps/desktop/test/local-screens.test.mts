@@ -96,7 +96,7 @@ it("starts nothing before a person chooses the library, shows its first start, a
   await says("Setting up your library");
   await until(async () => (await steps())[1].startsWith("now"), "It is not at the database");
   assert.deepEqual(await steps(), ["ok: Data folder created", "now: Creating the database", "todo: Opening the library"]);
-  assert.deepEqual(await lines(), [`${name} Local library Starting ${key}1`]);
+  assert.deepEqual(await lines(), [`${name} Local library Starting`]);
   unset("hold-initdb");
   await until(async () => (await steps())[2].startsWith("now"), "It is not at the library");
   assert.deepEqual(await steps(), ["ok: Data folder created", "ok: Creating the database", "now: Opening the library"]);
@@ -141,7 +141,7 @@ it("starts the library with the app only if it was on the screen, and treats it 
   app = openApp(profile, parts, "--server=" + address);
   await until(async () => await inFront() === 1, "The server is not there");
   const about = address.slice(7);
-  assert.deepEqual(await lines(), [`${name} Local library Not running ${key}1`, `${about} ${key}2`]);
+  assert.deepEqual(await lines(), [`${name} Local library Not running ${key}1`, about]);
   assert.equal(log(), before);
   set("hold-server");
   await app.ask("key", 1, "1", [process.platform === "darwin" ? "meta" : "control"]);
