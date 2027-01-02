@@ -15,17 +15,6 @@ mkdirSync(desktop, { recursive: true });
 app.setPath("userData", data);
 app.setPath("desktop", desktop);
 
-/** Another program, such as a virus scanner, can hold a new file for a moment. */
-async function readWhenFree(path: string) {
-  for (let n = 0; ; n++) {
-    try { return shell.readShortcutLink(path); } catch (error) {
-      if (n === 50) throw new Error(path + " cannot be read after " + n + " tries", { cause: error });
-      if (!n) console.log("The link cannot be read yet");
-      await pause(100);
-    }
-  }
-}
-
 async function run() {
   assert.ok(app.isPackaged);
   const receipt = join(root, "received");
@@ -47,7 +36,7 @@ async function run() {
     const key = letter.repeat(32), arg = "dev.reslope.desktop:/launch/" + key;
     assert.equal(await createShortcut({ ...input, key }), "created");
     const path = join(desktop, title + " (" + (index + 2) + ").lnk");
-    const link = await readWhenFree(path);
+    const link = shell.readShortcutLink(path);
     assert.equal(link.target.toLowerCase(), executable.toLowerCase());
     assert.equal(link.args, arg);
     assert.equal(link.iconIndex, 0);
@@ -56,8 +45,7 @@ async function run() {
     assert.equal(await shell.openPath(path), "");
     for (let n = 0; n < 100 && !existsSync(receipt); n++) await pause(100);
     assert.deepEqual(JSON.parse(await readFile(receipt, "utf8")), [arg]);
-    await rm(receipt);
-    await rm(path);
+    await rm(receipt); // The link stays, so the next one needs another number
   }
   assert.equal(await readFile(original, "utf8"), "existing");
   await writeFile(join(root, "result"), "passed");
