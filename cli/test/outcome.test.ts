@@ -165,6 +165,9 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "connectors status": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors show": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
+  "connectors set-key": { args: ["SLUG", "metrics", "--key-file", "FILE", "--yes"], refused: 3, missing: "needs extra powers, see connector-setup.test.ts" },
+  "connectors approve": { args: ["SLUG", "metrics", "--yes"], refused: 3, missing: "needs extra powers, see connector-setup.test.ts" },
+  "connectors connect": { args: ["SLUG", "metrics"], refused: 3, missing: "needs extra powers, see connector-setup.test.ts" },
   "connectors disconnect": { args: ["SLUG", "metrics", "--yes"], refused: 3, missing: "needs extra powers, see sign-ins.test.ts" },
   "tokens list": { refused: 3, missing: none },
   "tokens approve": { args: ["ABCD-EFGH", "--yes"], refused: 3, missing: none },
@@ -294,7 +297,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     const { slug } = await owner(server).createPaste(html);
     signIn(server, badToken);
     // These never send the everyday sign-in, see powers.test.ts. A sign-in would not help while RESLOPE_TOKEN is set.
-    const administers = /^(admin |workspace (?!list$)|tokens (?!create$)|apps |connectors disconnect$)/.test(name);
+    const administers = /^(admin |workspace (?!list$)|tokens (?!create$)|apps |connectors (disconnect|set-key|approve|connect)$)/.test(name);
     if (administers) vi.stubEnv("RESLOPE_TOKEN", badToken);
     const { code, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
     expect(code, err.join("\n")).toBe(refused);

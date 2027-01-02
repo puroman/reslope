@@ -47,11 +47,32 @@ The page and the agent never see the key.
 
 ## Connect and approve
 
-Only the owner can do this, in the **Live** panel, signed in with a browser. Tokens and agents are refused.
+Only the owner can do this: in the **Live** panel, signed in with a browser, or through an agent or command line that
+they gave the power `connectors`. Ordinary tokens, connected apps and the operator token are refused.
 
 1. Read what will be fetched and who can see the result.
 2. Enter a key, or choose **Connect Google** or **Connect Linear**. For an `http` connector, confirm the host
    that issued the key. Use a key that can only read.
+
+### With a command or an agent
+
+`reslope login --allow connectors` asks for the power. A person approves it in the browser, and it ends after 30 days.
+Removing a key needs the power `sign-ins` instead.
+
+| Step | CLI | MCP |
+| --- | --- | --- |
+| Read what it declares | `reslope connectors show <slug>` | `reslope_connector_status` with `declarations: true` |
+| Store or replace a key | `reslope connectors set-key <slug> <name> --key-file <file>` | `reslope_connector_set_key` |
+| Approve a change | `reslope connectors approve <slug> <name>` | `reslope_connector_approve` |
+| Connect Google Docs or Linear | `reslope connectors connect <slug> <name>` | `reslope_connector_connect` |
+| Disconnect | `reslope connectors disconnect <slug> <name>` | `reslope_connector_disconnect` |
+
+- **Prefer `--key-file` or the panel for a key.** What you give to the MCP tool also passes through the model.
+- **Connecting gives a link** that works for ten minutes. Open it in any browser, sign in with the same account and consent
+  at Google or Linear. Ending the token also ends the attempt.
+- **`declaration_hash` ties the approval to what was read.** If the declaration changed since, nothing is stored.
+
+### After a change
 
 Any change to the connectors stops all of them until the owner approves again. If one of them is of type `http`, `anthropic`, `openai`,
 `google_docs` or a Linear project, a change to the data rules does the same. A new host also needs a new key. Other
@@ -119,6 +140,9 @@ Paths start with `/api/v1/artifacts/<slug>`.
 | `PUT, DELETE /connectors/<name>/secret` | Owner | Store `{key, declarationHash}`, or remove. A key has at least 16 characters. |
 | `POST /connectors/<name>/approve` | Owner | `{declarationHash}` |
 | `POST /connectors/<name>/google`, `/linear` | Owner | `{declarationHash}`; returns `authorizationUrl` |
+
+The owner uses a browser session or a personal token with the
+[scope](API.md#give-a-token-extra-powers) `connectors`, or `sign-ins` to remove a key.
 
 `http` connectors also need `confirmedHost`. If the declaration changed since the owner loaded it, the answer
 is 409.

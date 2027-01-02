@@ -1160,11 +1160,18 @@ an empty state before the first successful run.
 }
 ```
 
-**Never put a key in a message, file, page or declaration. Never ask for one in chat.** Agent tools cannot store
-or read provider keys. Only the signed-in owner's browser can set them up. Forward `liveNextSteps.setupUrl` to
-the owner and name the pending `connectors`. Use the provider's Connect action for Google Docs or Linear
-projects. Any connector change requires renewed approval. Check the artifact audience and data rules before
-copying outside data.
+**Never put a key in a message, file, page or declaration. Never ask for one in chat.** No tool
+returns a stored key. By default forward `liveNextSteps.setupUrl` to the owner and name the pending `connectors`.
+They use the provider's Connect action for Google Docs or Linear projects.
+
+If the owner asks you to set it up, get the power `connectors` (`reslope login --allow connectors`, or that scope at
+`POST /api/v1/device/start`). App sign-ins cannot have it. Show the owner the declaration from
+`reslope_connector_status {slug,declarations:true}` and who can open the artifact, and get their consent. Then use
+`reslope_connector_connect`, `reslope_connector_approve`, or `reslope connectors set-key <slug> <name> --key-file <file>`,
+which keeps the key out of the conversation. `reslope_connector_set_key` is for a key you already hold.
+
+Any connector change requires renewed approval. Check the artifact audience and data rules before copying
+outside data.
 
 **Google Docs.** Use the ID in the document URL. The owner connects an account with read access. The stored
 `documentId`, `title`, `text` and `fetchedAt` follow artifact permissions independently of the source document's

@@ -14,10 +14,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Access to one artifact | 37 | 0 | 0 |
 | Folders, pins, sharing defaults | 25 | 0 | 0 |
 | Comments, likes, notifications | 26 | 0 | 0 |
-| Shared data and live connectors | 20 | 3 | 0 |
+| Shared data and live connectors | 23 | 0 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 247 | 7 | 0 |
+| **All** | 250 | 4 | 0 |
 
 ## Signing in and accounts
 
@@ -268,12 +268,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List and restore earlier states | editor | `reslope data snapshots`, `reslope data restore` | `reslope_data_history`, `reslope_data_restore` |
 | See when the data last changed | reader | `reslope data ls` | `reslope_data_history` |
 | See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
-| See the full connector declaration before approval | editor | `reslope connectors show` |  |
+| See the full connector declaration before approval | editor | `reslope connectors show` | `reslope_connector_status` |
 | Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |
-| Remove a connector's key or connection | owner | `reslope connectors disconnect --yes --dry-run` |  |
-| Store or replace a connector's key (this also approves it) | owner | Only in a browser |  |
-| Approve a new or changed connector | owner | Only in a browser |  |
-| Connect Google Docs or Linear (consent at the provider) | owner | Only in a browser |  |
+| Remove a connector's key or connection | owner | `reslope connectors disconnect --yes --dry-run` | `reslope_connector_disconnect` |
+| Store or replace a connector's key (this also approves it) | owner | `reslope connectors set-key --key-file --yes --dry-run` | `reslope_connector_set_key` |
+| Approve a new or changed connector | owner | `reslope connectors approve --yes --dry-run` | `reslope_connector_approve` |
+| Connect Google Docs or Linear (consent at the provider) | owner | `reslope connectors connect` | `reslope_connector_connect` |
 
 ## Workspaces
 
@@ -338,6 +338,3 @@ What gives an agent more power needs a person. What only shows or takes away acc
 | Claim artifacts that were made in a browser before signing in | Only that browser holds the proof. |
 | Look at an artifact with the eyes: full screen, phone size, side by side | It needs eyes. |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | They are stored only in that browser. |
-| Store or replace a connector's key (this also approves it) | Storing the key also approves the connector. |
-| Approve a new or changed connector | It lets an artifact call an outside service with the owner's key. |
-| Connect Google Docs or Linear (consent at the provider) | The consent page belongs to the provider. |
