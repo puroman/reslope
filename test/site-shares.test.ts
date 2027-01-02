@@ -163,15 +163,15 @@ describe("a link of its own", () => {
       "public/index.html": "<h1>Home</h1>",
     });
     const { slug, version, token, at, host: main, ask } = await liveSite(await account(), files(["title", "phone"])), get = visitor(), site = { slug, version, at, id: "" };
-    await ask("POST", at + "/records/posts", { id: "a", data: { slug: "a", title: "A", phone: "555" }, publish: true });
+    await ask("POST", at + "/records/posts", { id: "a", data: { slug: "a", title: "A", phone: "555-0100" }, publish: true });
     const made = await call(token, "POST", at + "/public-links", { version }), { host } = await open(token, site, { link: made.json.link.link });
-    expect((await get(host + "/posts.json")).text).toContain("555");
+    expect((await get(host + "/posts.json")).text).toContain("555-0100");
     const { version: next } = await ask("POST", at + "/site/versions", { files: files(["title"]) });
     await ask("POST", at + "/site/publish", { version: next });
     for (const where of [host, main]) {
       const { text } = await get(where + "/posts.json");
       expect(text).toContain('"title":"A"');
-      expect(text).not.toContain("555");
+      expect(text).not.toContain("555-0100");
     }
   });
 

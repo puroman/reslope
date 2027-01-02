@@ -7,9 +7,25 @@ One window for your Reslope servers, built on Electron. The interface ships with
 Look for desktop installers in the [release assets](https://github.com/puroman/reslope/releases) for 0.6.2 or later. If the version you want has no installer, you can [start from source](#start-from-source).
 
 - **Mac with Apple silicon and macOS 13 or later.** Open the disk image ending in `-mac-arm64.dmg` and drag Reslope into Applications.
-- **Debian 12 or later and Ubuntu 22.04 or later.** Run `dpkg --print-architecture` and download the matching `amd64` or `arm64` package. From the download folder, run `sudo apt install ./reslope_0.7.0_amd64.deb` with the filename you downloaded. Open Reslope from the application menu or run `reslope-app`.
+- **Debian 12 or later and Ubuntu 22.04 or later.** Run `dpkg --print-architecture` and download the matching `amd64` or `arm64` package. From the download folder, run `sudo apt install ./reslope_0.7.1_amd64.deb` with the filename you downloaded. Open Reslope from the application menu or run `reslope-app`.
 
-There are no installers for Intel Macs or Windows. To use an existing server, select **Add a server** and enter its address. It needs Reslope 0.3.1 or later. To work locally, choose **This Mac** or **This computer**.
+- **Windows 10 or later, 64-bit.** Open the file ending in `-windows-x64.exe`. It installs for you only, without an administrator. The installer has no signature yet, so Windows may say that it protected your PC. Compare the file's SHA-256 with `SHA256SUMS` in the release, then choose **More info** and **Run anyway**. On Windows the app opens servers, and it has no library on this computer yet.
+
+There is no installer for Intel Macs. To use an existing server, select **Add a server** and enter its address. It needs Reslope 0.3.1 or later. To work locally, choose **This Mac**, or **This computer** on Linux.
+
+## The command reslope
+
+The app brings the [command line](../../cli/README.md) of its own version. A new terminal finds it as `reslope`, and every update of the app updates it. **Settings** says where it is and turns it off.
+
+- **Mac.** At its start, the app in the Applications folder puts a small file into `~/.local/bin`, or into `/usr/local/bin` if only that one is in your `PATH` and you can write there. If your terminals look in neither, **Settings** can ask macOS for a password and put it into `/usr/local/bin`. If you throw the app away, the file removes itself when it is next used.
+- **Debian and Ubuntu.** The package has `/usr/bin/reslope`, for everybody on the computer. The app cannot turn that off.
+- **Windows.** The installer adds `%LOCALAPPDATA%\Programs\Reslope\resources\cli\bin` to your own `PATH`, and the uninstaller removes it.
+
+If you have a `reslope` from elsewhere, such as Bun or a source checkout, the app never changes it and does not add its own. To check or change all this without the window, for example from an agent, run the one inside the app. It answers in JSON:
+
+```sh
+/Applications/Reslope.app/Contents/Resources/cli/bin/reslope command-line       # or: on, off
+```
 
 ## Open an artifact from the desktop
 
@@ -17,7 +33,7 @@ Sign in and open the menu on a library card or **More** in the reader. Leave the
 
 - **Mac.** Choose **Create Finder shortcut**, then choose where to save it. Open the file from Finder or drag it to the files side of the Dock. This needs the installed app in Applications handling Reslope links. You can cancel the folder picker.
 - **Linux.** Choose **Create app shortcut** in the packaged app. Look in your applications menu. Each entry lives in the current user's XDG applications directory. Whether it can be pinned or placed on the desktop depends on the desktop environment.
-- **Windows.** Use the [browser instructions](../web/README.md#install-an-artifact) with Chrome or Edge. This project does not ship a Windows installer. The Shell Link adapter requires a packaged Windows executable and leaves Start and taskbar pinning to Windows.
+- **Windows.** Choose **Create desktop shortcut** in the installed app. It puts a shortcut on your desktop, and you can pin that to Start or the taskbar yourself. With Chrome or Edge, use the [browser instructions](../web/README.md#install-an-artifact).
 
 The launcher receives an opaque local key. Keep the app and its profile on the same computer. At launch, Reslope checks the original server, account and artifact. If you removed the account, sign in with the one that created the shortcut. You can retry if your browser picked another account. A shortcut opens the latest accessible version even when made in an older revision. An existing link to a specific revision still opens that revision.
 
@@ -124,7 +140,7 @@ The app has no tabs. A link of the interface that asks for one opens in the same
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
-The app contacts only your servers, and GitHub, where it looks for [updates](#updates) at its start and once a day. To turn that off, use the switch in **Settings**. Then it asks GitHub only when you press "Look now". Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
+The app contacts only your servers, and GitHub, where it looks for [updates](#updates) at its start and once a day. To turn that off, use the switch in **Settings**. Then it asks GitHub only when you press "Look now". On Linux and Windows, Chromium would load spell-check dictionaries from a Google server. The app has English ones inside instead, and its spell checker asks nobody. It works when English is the first language of your system. With another one, and when you run the app from the source, there is no spell checking. macOS has its own, for its own languages.
 
 Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. A comment that you have not sent yet is there too, until a week after you last opened it, so that it is still there after a quit. A crash can cost the last seconds. Signing out removes unsent comments, recently viewed artifacts, pins and folders kept here, and nothing shows them any more. Chromium can keep the text in its files, so the next start deletes these files, unless you have signed in again before. The theme, the view and the size and place of the panel stay until then. If no page of that account is open or it does not answer, they go at once. When a session only expires, the comment waits until you sign in again. The session of a server that is open for one run lives in memory.
 
@@ -169,7 +185,7 @@ xvfb-run -a -s "-screen 0 1600x1000x24" bun apps/desktop/test/tour.mts /tmp/resl
 
 On macOS leave out `xvfb-run` and its options. To take only part of the tour, add one or more name prefixes after the directory, such as `add- sign-` or `move-`. Use separate output directories and one Electron run at a time on the same machine.
 
-Open `index.html` for the sheets and original PNGs. Each name gives the state, theme, window size and zoom percentage. Sizes include the space for the Linux menu bar, which the pictures omit. The tour signs in twice and times switching accounts. It then sends each state to the app’s own view over the test hooks so that brief messages stay up for a picture. The page behind them is a test account’s library. The 200% pictures use Electron zoom. A Mac setting drawn on Linux shows the wording and layout only.
+Open `index.html` for the sheets and original PNGs. Each name gives the state, theme, window size and zoom percentage. Sizes include the space for the Linux menu bar, which the pictures omit. The tour signs in twice and times switching accounts. It then sends each state to the app’s own view over the test hooks so that brief messages stay up for a picture. The page behind them is a test account’s library. In the `sidebar-` pictures it stands at the top of the window, with its sidebar open or closed. The 200% pictures use Electron zoom. A Mac setting drawn on Linux shows the wording and layout only.
 
 `measurements.json` gives the startup and switching times in milliseconds, layout shifts and overflow. The largest window at 100% and the smallest at 200% also record Tab order, accessible names and roles, and whether each focused control has a visible outline in the light theme.
 
@@ -240,13 +256,13 @@ On Linux without a keyring, Chromium encrypts the cookies with a key that is the
 
 `package/sign.mjs` signs every program and library for macOS's hardened runtime, and then checks each one, and that no other file has changed. Only Electron's own programs and Bun may make code while they run, which JavaScript needs. PostgreSQL, the keeper and the reader may not. An app that you packed yourself names no developer. All its programs may also load libraries that somebody else has signed, because macOS cannot see otherwise that they belong together. In a [release](#signing-for-macos), each program may load only libraries of the same developer and of macOS.
 
-The app needs a Mac with an Apple processor and macOS 13, or Linux with glibc 2.34. There is none for Intel Macs, and macOS says there that the app is not supported.
+The app needs a Mac with an Apple processor and macOS 13, Linux with glibc 2.34, or Windows 10 with an x64 processor. There is none for Intel Macs, and macOS says there that the app is not supported.
 
 `identifier` in `package/package.mjs` is the app's name for macOS. It is final: macOS would take an app with another one for a different app, and would not replace the old one with it. The data folder does not depend on it: it is `Reslope`, also when you start the app from the source.
 
 ### The files that people download
 
-After `package`, this puts the app into a disk image and a ZIP on macOS, or into a `.deb` on Linux, and compares what is inside with the app:
+After `package`, this puts the app into a disk image and a ZIP on macOS, or into a `.deb` on Linux, and compares what is inside with the app. [Windows](#the-installer-for-windows) has commands of its own.
 
 ```sh
 bun run --cwd apps/desktop installers
@@ -254,7 +270,20 @@ bun run --cwd apps/desktop installers
 
 They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`. The window of the disk image is in [`package/image`](package/image): change `window.html`, then run `draw.mjs`, and `layout.py` if the size or the places of the icons change.
 
-The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. The command `reslope` is kept for the [command line](../../cli/README.md). Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
+The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. `/usr/bin/reslope` is the [command line](#the-command-reslope). The package makes it only if nothing is there, and its removal takes only its own. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
+
+#### The installer for Windows
+
+On Windows with an x64 processor, Bun 1.5 and [NSIS](https://nsis.sourceforge.io) 3.10, these make the app and its installer. In another place than `Program Files (x86)`, name `makensis.exe` in `MAKENSIS`.
+
+```sh
+bun run --cwd apps/desktop package:windows
+bun run --cwd apps/desktop installers:windows
+```
+
+`package/windows.nsi` puts the app into `%LOCALAPPDATA%\Programs\Reslope`, adds it to the Start menu and to the list of installed apps, and registers the links with which a browser opens the app. An update replaces the whole folder, so the installer takes no other one. It never ends an app that runs: it asks the person to quit it, and with `/S` it ends with 2. Removing the app keeps your data folder, `%APPDATA%\Reslope`.
+
+The app carries no library, because PostgreSQL's build, the keeper and the archive reader are only for macOS and Linux. Neither the app nor the installer is signed. `package/windows.test.mts` installs, starts, updates and removes the app. Only the workflow runs it, because it changes the computer.
 
 `package/installed.test.mts` starts the installed app, on Ubuntu with that rule. Only the workflow runs it, because it needs the app installed and shows its window.
 
@@ -264,7 +293,7 @@ The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install 
 
 - **What it asks.** `releases.json` of the newest release on GitHub. The request has no cookie, says only "Reslope", and has nothing about the person, the computer or their servers. GitHub sees the internet address, as with every request. For the download, macOS itself asks for the list once more and gets the file. It adds the versions of the app and of the system, and the language, and it keeps the cookies that GitHub sets and sends them again at the next download. The app cannot turn that off.
 - **On macOS** the app downloads a newer version from there, and "Update" appears at the top of the window. "Restart to update" in Settings installs it and opens the app again, and quitting installs it too, also when the switch is off and the person has only pressed "Look now". The app stops the library first, so the new version finds a database that was closed well, and [copies that](#running-a-library-on-this-computer) before it opens it. Electron's `autoUpdater` replaces the app. It takes only an app with a signature of the same developer, so the app does not compare a SHA-256 of its own, which would come from the same place as the file. An ordinary local build has no matching developer signature and cannot install the published update. After a download that failed, Settings also opens the page of that version, and the app tries it again only at its next start or when the person looks.
-- **Outside the Applications folder, and on Linux,** the app only says that there is a newer version, and opens its page in the browser.
+- **Outside the Applications folder, and on Linux and Windows,** the app only says that there is a newer version, and opens its page in the browser.
 - **An older version** in the list is no update, so a release that is taken back changes nothing for those who have it. macOS also refuses an app that is older than the one it would replace, whatever the list says.
 
 To try it from the source, name a list of your own: `bun run --cwd apps/desktop dev --versions=http://127.0.0.1:8000/releases.json`. `package/release.mjs` shows what is in it.
@@ -297,7 +326,7 @@ The tag of a release starts `.github/workflows/desktop-release.yml`. To run it a
 gh workflow run desktop-release.yml --ref main -f tag=vX.Y.Z
 ```
 
-It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes and is not marked as the latest release. If the final upload fails, the draft may have only some of the files. Run the workflow again before publishing. A second run replaces the files of the draft and keeps any notes. It never touches a release that is published.
+It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs, Linux and Windows machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes and is not marked as the latest release. If the final upload fails, the draft may have only some of the files. Run the workflow again before publishing. A second run replaces the files of the draft and keeps any notes. It never touches a release that is published.
 
 Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
 
@@ -326,7 +355,7 @@ gh workflow run desktop-release.yml --ref main -f rehearse=true
 
 This uses the commit on `main` when you start the run. It builds and tests only the Mac app on GitHub, uses the real certificate and sends the app and disk image to Apple. As in a release, the build passes the encrypted ZIP to the signing job.
 
-The rehearsal ends after **Try the signed app**. It uploads no signed files to GitHub and creates no tag or draft. Only a real release tests the Linux packages, collects the files and update list (`gather`) and creates the draft (`draft`). An empty tag alone fails the check.
+The rehearsal ends after **Try the signed app**. It uploads no signed files to GitHub and creates no tag or draft. Only a real release tests the packages for Linux and Windows, collects the files and update list (`gather`) and creates the draft (`draft`). An empty tag alone fails the check.
 
 #### Signing for macOS
 

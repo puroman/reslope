@@ -15,6 +15,7 @@ import { tab, tint } from "./app/tint";
 import { createAppView } from "./app/view";
 import { accountsFor, linkIn, readLink, scheme, wordsAgain } from "./browser-link";
 import { createCleanUp, removeLeftFolders, removeWork, type Ending } from "./clean-up";
+import { createCommandLine, thisComputer } from "./command-line";
 import { endPage } from "./end-page";
 import { registerInterface } from "./interface";
 import { createLinks, type Link } from "./links";
@@ -28,6 +29,7 @@ import { read } from "./read";
 import { isArtifact, mayRequest, partition, serverOf } from "./rules";
 import { secretFiles } from "./secrets";
 import { scripts } from "./sidebar";
+import { createSpelling } from "./spelling";
 import { createStage, lights, showLights, strip } from "./stage";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
@@ -66,8 +68,8 @@ const background = (theme: Theme, look?: InstanceLook) => colorsOf(theme, look).
 /** The window itself, which is the ground of a sidebar: `--muted` there. On macOS the system draws its material above it. */
 const ground = (theme: Theme, look?: InstanceLook) => colorsOf(theme, look).ground;
 
-// Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
-if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
+// macOS has its own spell checker. From the source, the app has no dictionaries.
+if (!mac) app.on("session-created", createSpelling(app.isPackaged ? join(process.resourcesPath, "spelling") : undefined, app.getPath("userData"), app.getPreferredSystemLanguages()));
 
 /** `installing` says that the quit is for an update. */
 let quitting = false, installing = false;
@@ -92,8 +94,8 @@ const startAgain = (link?: string) => app.relaunch({ args: wordsAgain(process.ar
 const { values } = parseArgs({ args: process.argv.slice(app.isPackaged ? 1 : 2), options: { server: { type: "string" }, "local-parts": { type: "string" }, versions: { type: "string" } }, strict: false });
 
 async function start() {
-  // The packed app has the parts of a library inside. From the source, only a switch says where some are.
-  const parts = app.isPackaged ? join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
+  // The packed app has the parts of a library inside, except on Windows, where there are none yet. From the source, only a switch says where some are.
+  const parts = app.isPackaged ? process.platform !== "win32" && join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
   // The same for the list of versions. An app that is run from its disk image or from the downloads cannot be replaced.
   const versions = app.isPackaged ? releases + "/latest/download/releases.json" : typeof values.versions === "string" && values.versions, replaceable = mac && app.isInApplicationsFolder();
   if (parts) keepNamesHere();
@@ -137,6 +139,9 @@ async function start() {
     changed: () => void state().then(ownView.sendState),
   });
   const local = parts ? createLocal(parts, data, () => void hereChanged(), hereOpens) : null;
+  const command = app.isPackaged ? createCommandLine(thisComputer(join(process.resourcesPath, "cli/bin", process.platform === "win32" ? "reslope.exe" : "reslope"), app.getPath("home"), data)) : undefined;
+  // Elsewhere the installer does it. Not for another data folder, which is a trial, and not for an app that is soon somewhere else.
+  if (replaceable && data === join(app.getPath("appData"), app.getName())) void command?.start().catch(() => {});
   const updatesFile = join(data, "updates.json");
   const updates = versions ? createUpdates({
     version: app.getVersion(), on: readOn(updatesFile) ?? looksByItself, keep: on => replaceFile(updatesFile, JSON.stringify({ on })), ask: () => askVersions(versions), load: replaceable ? () => loadUpdate(versions) : undefined,
@@ -190,8 +195,9 @@ async function start() {
     return work;
   }
 
+  let row = strip;
   /** The buttons of the window on Windows and Linux. They stand on whatever is there, so only their signs have a colour. */
-  const buttons = (color?: string) => ({ color: colorsOf(theme).clear, symbolColor: color ? tint(color).text : colorsOf(theme, activeLook()).sign, height: strip });
+  const buttons = (color?: string) => ({ color: colorsOf(theme).clear, symbolColor: color ? tint(color).text : colorsOf(theme, activeLook()).sign, height: row });
   let marked = "";
   function markButtons() {
     if (mac || window.isDestroyed()) return;
@@ -344,6 +350,9 @@ async function start() {
     showFolder: async () => { if (local) shell.showItemInFolder(local.folder); },
     // Without a library there is nothing to open for.
     openAtLogin: async on => { if (mac && (!on || await local?.exists())) app.setLoginItemSettings({ openAtLogin: on }); },
+    commandLine: async () => await command?.state() ?? null,
+    turnCommandLine: async on => { await command?.turn(on); },
+    shareCommandLine: async () => { await command?.share(); },
     approveLogin: () => shell.openExternal("x-apple.systempreferences:com.apple.LoginItems-Settings.extension"),
     signIn: id => signInTo(id),
     addAccount: id => signInTo(id, true),
@@ -658,6 +667,11 @@ async function start() {
     },
     // Elsewhere the system has no way to hide them that leaves the window its other ways to close.
     alone: mac ? on => showLights(window, !on) : undefined,
+    // The page's bar grows with it, and the buttons stay in its middle.
+    bar: height => {
+      row = height;
+      markButtons();
+    },
     clear: mac,
   }, before.rail ?? "open");
 

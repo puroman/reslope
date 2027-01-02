@@ -76,7 +76,7 @@ export async function onHost(site: { id: string; version: string }, owner: Accou
 /** The web process in front of the private listener of the API, without the network between them. */
 function webProcess() {
   const config = siteConfig(process.env)!, api = internalSites(config, "internal", "ask", hostedSiteReader, draftPreviews), asked: string[] = [];
-  return { asked, web: siteHandler(config, "internal", "http://api:4302", (url, options) => { asked.push(url.pathname.split("/").pop()!); return api(new Request(url, options)); }) };
+  return { asked, web: siteHandler(config, "internal", "http://api:4302", (url, options) => { asked.push(url.pathname.split("/").pop()!); return api(new Request(url, options)); }, async () => ({ type: "image/x-icon", body: "the icon of this server" })) };
 }
 /** The web server in front with a certificate of its own, which visitors and the checks of the API can reach. */
 export async function webServer(names: string[]) {

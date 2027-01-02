@@ -6,7 +6,7 @@ Use `publish` for a new address. To revise work at the same address, get its cur
 
 ## From checkout to first report
 
-Build the CLI from the [source checkout](https://github.com/puroman/reslope) with [Bun](https://bun.com/docs/installation) 1.5.
+The [desktop app](../apps/desktop/README.md#the-command-reslope) brings this command with it. Without the app, build the CLI from the [source checkout](https://github.com/puroman/reslope) with [Bun](https://bun.com/docs/installation) 1.5.
 The package is private. The commands below use the local build.
 
 **Try it without a server.** From the repository root, run `bun cli/examples/bikes.mjs`.
@@ -989,13 +989,13 @@ command then has the `--update` and `--expected-version` it needs. For shared li
 
 ## Named artifact actions
 
-Sign in and inspect the destination and inputs before running an action. For example, in the
-activity club template each person can log a private workout and read their own history.
+Sign in and inspect the destination and inputs before running an action. For example, an app
+can let each person save a private entry and read their own history.
 
 ```bash
 reslope actions ls SLUG --json
-reslope actions run SLUG logWorkout --operation-key run-42 --input '{"id":"run-42","day":"2026-12-28","sport":"Run","minutes":23}'
-reslope actions run SLUG getProgress --limit 20 --json
+reslope actions run SLUG addEntry --operation-key entry-42 --input '{"id":"entry-42","day":"2026-12-28","category":"Focus","minutes":23}'
+reslope actions run SLUG listEntries --limit 20 --json
 ```
 
 Use `--input -` to read JSON from stdin. For a create, keep the ID and operation key and

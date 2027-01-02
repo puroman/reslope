@@ -2,11 +2,24 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
 
 const mac = process.platform === "darwin";
+
+it("has the command of this version in a new terminal", async () => {
+  const { version } = JSON.parse(readFileSync(join(import.meta.dirname, "../../../package.json"), "utf8"));
+  // macOS gives it to this person, and Linux to everybody.
+  if (mac) execFileSync("/Applications/Reslope.app/Contents/Resources/cli/bin/reslope", ["command-line", "on"]);
+  const said = JSON.parse(execFileSync(mac ? "/Applications/Reslope.app/Contents/Resources/cli/bin/reslope" : "reslope", ["command-line"], { encoding: "utf8" }));
+  assert.deepEqual([said.is, said.release], ["on", version]);
+  assert.equal(execFileSync(said.path, ["--version"], { encoding: "utf8" }).trim(), version);
+  if (said.found) assert.equal(execFileSync(process.env.SHELL || "/bin/sh", ["-lc", "reslope --version"], { encoding: "utf8" }).trim().split("\n").at(-1), version);
+  if (!mac) return;
+  execFileSync(said.program, ["command-line", "off"]);
+  assert.ok(!existsSync(said.path));
+});
 
 it("starts the installed app inside Chromium's own sandbox, and quits", async () => {
   if (!mac) assert.equal(readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim(), "1", "This system lets every program open namespaces");

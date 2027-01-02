@@ -26,7 +26,7 @@ const inserted = () => config.dbDriver === "postgres" ? "seq" : "rowid";
 const purgedTables = ["site_data", "site_connectors", "reactions", "comment_read_scopes", "comment_spaces", "site_comment_settings",
   "site_files", "site_index", "site_texts", "hosted_sites_state", "hosted_sites_bindings", "hosted_sites_reviews", "hosted_sites_authors", "hosted_sites_publications",
   "hosted_sites_records", "hosted_sites_revisions", "hosted_sites_slugs", "hosted_sites_schedules", "hosted_sites_media", "hosted_sites_media_uses",
-  "hosted_sites_previews", "hosted_sites_webhooks", "hosted_sites_data_moves", "hosted_sites_notes"];
+  "hosted_sites_previews", "hosted_sites_webhooks", "hosted_sites_data_moves", "hosted_sites_notes", "hosted_sites_icons"];
 
 export function getSite(id: string): Promise<Site | null> {
   return first(toSite, "SELECT * FROM sites WHERE id=$1", id);

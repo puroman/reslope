@@ -94,6 +94,23 @@ test("The app's panel has the reader's controls", async t => {
     await says(idle);
   });
 
+  // A new line here is a new part of every artifact's menu. Ask the five questions in CONTRIBUTING.md before changing a list.
+  await t.test("The menu has exactly the lines that the artifact's capabilities allow", async () => {
+    const lines = async (address: string) => {
+      await page.goto(address);
+      await says(idle);
+      await act("more");
+      await page.waitForSelector(menu + ":not([data-starting-style])");
+      const names = await page.$$eval(menu + " [role=menuitem]", items => items.map(item => item.textContent!.replace(/^Create .* shortcut$/, "Create shortcut")));
+      await page.keyboard.press("Escape");
+      await says(idle);
+      return names;
+    };
+    const app = await publish(html, "Quarter in review", { db: {}, user: {}, alerts: true });
+    assert.deepEqual(await lines(gateway.publicUrl + "/s/" + app), ["Like", "Versions", "Pin", "My data", "Create shortcut", "Download", "Save as template", "Rename", "Delete"]);
+    assert.deepEqual(await lines(address), ["Like", "Versions", "Pin", "Create shortcut", "Download", "Save as template", "Rename", "Delete"]);
+  });
+
   await t.test("The panel hears where the menu stands, and nothing once it is closed", async () => {
     const tab = async () => (await state()).tab;
     await act("more", true, 300);

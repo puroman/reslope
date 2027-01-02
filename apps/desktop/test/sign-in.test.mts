@@ -1316,7 +1316,7 @@ async function startWithTwo() {
   await eventually(() => shows("h1"), "Signed in to Reslope");
   await press("Open Reslope");
   await eventually(() => shows(".switch"), "Reslope " + emails[1]);
-  await showsPage(2, "Collaborator handoff");
+  await showsPage(2, "Nothing here yet");
   return [owner, other];
 }
 /** Opens Settings from wherever the app is. */
@@ -1521,7 +1521,7 @@ for (const [ending, killed] of [["a sign-out", false], ["a sign-out", true], ["a
     await eventually(() => shows("h1"), "Signed in to Reslope");
     await press("Open Reslope");
     await eventually(() => shows(".switch"), "Reslope " + emails[1]);
-    await showsPage(1, "Collaborator handoff");
+    await showsPage(1, "Nothing here yet");
     assert.deepEqual([await personIn(1), await personIn(2), listed().length], [emails[1], emails[0], 2]);
   });
 }
@@ -1873,7 +1873,7 @@ it("signs one account out in Settings, and signs in to it again after a restart"
 
   await stop();
   await start();
-  await showsPage(1, "Collaborator handoff");
+  await showsPage(1, "Nothing here yet");
   await openSettings();
   await eventually(accounts, rows);
   const count = opened.length;

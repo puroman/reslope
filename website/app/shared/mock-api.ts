@@ -476,7 +476,7 @@ export function createMockReslopeApi(options: MockApiOptions = {}): MockApiContr
       const unfiled = activeVisible.filter(a => !a.folderId).length;
 
       // Collections as entries of the list, and in a search also templates, as docs/API.md describes for `entries`.
-      const wanted = url.searchParams.get("entries"), searching = wanted === "search", whole = scope === "feed" && folder === "all";
+      const wanted = url.searchParams.get("entries"), searching = wanted === "search", whole = (scope === "feed" || !searching && scope !== "public") && folder === "all";
       if (searching && !q) return jsonResponse({ error: "Enter something to search for" }, 400);
       const collections = !wanted || !whole || (searching && (kind !== "all" || tags.length)) ? [] : folders.flatMap(({ id, name, createdAt }) => {
         const inside = (searching ? activeVisible : list).filter(a => a.folderId === id).sort((a, b) => b.updatedAt - a.updatedAt), time = inside[0]?.updatedAt ?? createdAt;

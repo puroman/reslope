@@ -233,6 +233,36 @@ test("each reader sees only what they may do", async t => {
   assert.equal(await page.$eval(".reader-share svg", icon => icon.classList.contains("lucide-share")), true);
 });
 
+// A new line here is a new part of every artifact's menu. Ask the five questions in CONTRIBUTING.md before changing a list.
+// The desktop app's menu has its own list in test/migration/desktop/reader-panel.test.mts.
+test("the menu has exactly the lines that the artifact's capabilities and the entrance allow", async t => {
+  const { api, page, open } = await start(t);
+  const every = ["db", "user", "permissions", "comments", "downloads", "alerts", "artifact", "self", "connectors"];
+  const plain = ["Versions", "Pin", "Create shortcut", "Download"], data = ["Versions", "Pin", "My data", "Create shortcut", "Download"];
+  for (const [name, change, expected, address = "/s/q3", account = "viewer"] of [
+    ["none", { uses: [] }, plain],
+    ["db", { uses: ["db"] }, data],
+    ["db and user", { uses: ["db", "user"] }, data],
+    ["alerts", { uses: ["alerts"] }, ["Versions", "Pin", "App alerts", "Create shortcut", "Download"]],
+    ["connectors without the right to set them up", { uses: ["connectors"] }, plain],
+    ["connectors to set up", { uses: ["connectors"], liveSetup: true }, [...plain, "Connections"]],
+    ["everything", { uses: every, liveSetup: true }, ["Versions", "Pin", "App alerts", "My data", "Create shortcut", "Download", "Connections"]],
+    ["everything, signed out", { uses: every }, ["Versions", "Pin", "Download"], "/s/q3", null],
+    ["everything, for the owner", { uses: every, liveSetup: true }, ["Versions", "Pin", "App alerts", "My data", "Create shortcut", "Download", "Rename", "Delete", "Connections"], "/s/q3", "owner"],
+    ["everything, through a share link", { uses: every, liveSetup: true }, ["Versions"], "/v/reader-share"],
+  ] as [string, Record<string, unknown>, string[], string?, (string | null)?][]) {
+    api.changeReader(change);
+    await open(address, account ?? undefined);
+    await openReaderMore(page);
+    assert.deepEqual(await lines(page), expected, name);
+  }
+  await page.setViewport({ width: 390, height: 844 });
+  api.changeReader({ uses: every });
+  await open("/s/q3", "viewer");
+  await openReaderMore(page);
+  assert.deepEqual(await lines(page), ["Versions", "Pin", "App alerts", "My data", "Create shortcut", "Download"], "on a phone");
+});
+
 // Until `appIsOut` in open-in-app.tsx is on. Then "Open in the app" also stands after "Pin" for everybody who is signed in.
 test("the menu hands an open artifact to the desktop app, and only where that app can be", { skip: "The desktop app is not out" }, async t => {
   const { api, page, open } = await start(t);
@@ -1013,7 +1043,7 @@ test("Share creates a named app invitation, confirms revocation and lets a membe
   await open("/s/q3", "player");
   await page.locator(".reader-share").click();
   await page.locator("::-p-text(Leave app)").click();
-  await page.waitForSelector("::-p-text(past scores can stay visible)");
+  await page.waitForSelector("::-p-text(Previously shared summaries may remain visible.)");
   await page.locator('[role="alertdialog"] button ::-p-text(Leave app)').click();
   await page.waitForFunction(() => location.pathname === "/");
   assert.deepEqual(writes[2], { accountId });

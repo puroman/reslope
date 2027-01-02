@@ -1,6 +1,7 @@
 // Ends a token and takes back what visitors got from it. What somebody else changed later is listed and never overwritten.
 import { SiteError } from "@/lib/hosted-sites/errors";
 import { disableHost, hostOf } from "@/lib/hosted-sites/hosts";
+import { dropIcon } from "@/lib/hosted-sites/icons";
 import { bump, isActivated } from "@/lib/hosted-sites/publishing";
 import { findRecord, revisionOf, unpublishRecord } from "@/lib/hosted-sites/records";
 import { assertApproved } from "@/lib/hosted-sites/reviews";
@@ -18,7 +19,7 @@ import { end, own } from "./grants";
 import { byOf } from "./records";
 
 interface Entry { id: string; at: number; kind: string; record: string | null; before: string | null; after: string | null; credentialId: string | null }
-interface Step { artifact: string; change: "switch_off" | "opt_out" | "close_link" | "rollback_site" | "unpublish_site" | "rollback_record" | "unpublish_record"; target: string; before: string | null; after: string | null; because?: string }
+interface Step { artifact: string; change: "switch_off" | "opt_out" | "close_link" | "rollback_site" | "unpublish_site" | "rollback_record" | "unpublish_record" | "remove_icon"; target: string; before: string | null; after: string | null; because?: string }
 interface Conflict { artifact: string; target: string; reason: string; by?: string | null; at?: number }
 
 /** Runs the work and takes only this part of the transaction back when it is refused. */
@@ -58,6 +59,8 @@ async function takeBack(context: Context, site: Site & { ownerId: string }, cred
   for (const row of await q("UPDATE hosted_sites_shares SET revoked_at=$3,revoked_reason='recovered' WHERE site_id=$1 AND opted_with=$2 AND revoked_at IS NULL RETURNING id,version_id", [site.id, credential, now])) {
     steps.push({ artifact, change: "opt_out", target: String(row.id), before: row.version_id as string | null, after: null });
   }
+  const icon = await dropIcon(q, site.id, credential);
+  if (icon) steps.push({ artifact, change: "remove_icon", target: "icon", before: icon, after: null });
   if (steps.length) await bump(q, site.id);
 
   const link = before(entries.filter(entry => entry.kind === "sharing"), credential), { audience } = (await getSiteSharing(site, q)).policy, open = (value: string | null) => value === "public" || value === "anyone";
@@ -111,7 +114,7 @@ export const recoveryHandlers = {
       if (!apply) await q("SAVEPOINT dry_run");
       await end(context, grant);
       const sites = await q(`SELECT * FROM sites WHERE id IN (SELECT site_id FROM hosted_sites_publications WHERE credential_id=$1 UNION SELECT site_id FROM hosted_sites_bindings WHERE activated_with=$1 AND state='on'
-        UNION SELECT site_id FROM hosted_sites_shares WHERE opted_with=$1 AND revoked_at IS NULL) AND deleted_at IS NULL ORDER BY created_at,id${lockSuffix(true)}`, [credential]);
+        UNION SELECT site_id FROM hosted_sites_shares WHERE opted_with=$1 AND revoked_at IS NULL UNION SELECT site_id FROM hosted_sites_icons WHERE credential_id=$1) AND deleted_at IS NULL ORDER BY created_at,id${lockSuffix(true)}`, [credential]);
       for (const site of sites.map(toSite)) {
         if (!site.ownerId || !await holds(await roleOf(site, caller!.userId!), "publish")) { conflicts.push({ artifact: site.slug, target: "artifact", reason: "not_yours" }); continue; }
         const done = await takeBack(context, { ...site, ownerId: site.ownerId }, credential);

@@ -52,7 +52,7 @@ export function usePageSidebar({ account, instance, rail }: { account: BrowserAc
     search: <form onSubmit={event => { event.preventDefault(); open({ q: search.trim(), scope: visitor ? "public" : null }); }}>
       <RailSearch value={search} inputRef={rail.searchInputRef} change={setSearch} />
     </form>,
-    side: <FeedFilters listing={listing} visitor={visitor} collections={collections} templates={hasTemplates({ instance }, { viewer })}
+    side: <FeedFilters listing={listing} visitor={visitor} alone={anonymous} collections={collections} templates={hasTemplates({ instance }, { viewer })}
       close={() => rail.setMobileRailOpen(false)} change={open} />,
   };
 }

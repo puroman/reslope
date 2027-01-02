@@ -19,7 +19,7 @@ const SAMPLES: Record<string, unknown> = {
   revision: "rvn_none", alt: "A dot", body: "Hello", url: "https://hooks.example.net/in", fields: { slug: "slug" },
 };
 const SPECIAL: Record<string, Record<string, unknown>> = {
-  site_compare: { source: "https://localhost" }, content_import: { content: { format: "reslope-site-content", formatVersion: 1 } }, media_upload: { content: PNG, name: "dot.png" }, media_replace: { content: PNG },
+  site_compare: { source: "https://localhost" }, content_import: { content: { format: "reslope-site-content", formatVersion: 1 } }, media_upload: { content: PNG, name: "dot.png" }, media_replace: { content: PNG }, site_icon_set: { content: PNG },
   review_decide: { decision: "approve", version: "ver_none" }, report_close: { decision: "dismissed" }, workspace_create: { slug: "fresh" },
 };
 function sample(operation: SiteOperation, slug: string) {

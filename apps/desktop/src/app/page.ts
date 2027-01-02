@@ -1,6 +1,7 @@
 import { BRAND_COLOR, BRAND_MARK, instanceStyles, markColor, type InstanceLook } from "@reslope/client";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { agents, names, type Access, type Agent } from "../agents/names";
+import type { CommandLine } from "../command-line";
 import type { Account, Bridge, Leaving, LibraryFacts, Offer, ReaderAct, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
@@ -410,8 +411,11 @@ const pick = (drawing: string, label: string, about: string, click: () => void, 
 let facts: LibraryFacts | null = null;
 /** The person has turned on the opening at login, and it was still off after that. */
 let refused = false;
+/** How the command of the app was at the last look. */
+let command: CommandLine | null = null;
 async function learn(turnedOn = false) {
   facts = await app.library();
+  command = await app.commandLine();
   refused = facts?.login === "off" && (refused || turnedOn);
   // A form keeps what was typed in it.
   if (screen !== "add") draw();
@@ -551,6 +555,18 @@ function updatesSection(updates: Updates) {
         h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(on), "aria-label": t("Look for updates"), click: () => void app.lookByItself(!on) }))));
 }
 
+/** The command `reslope` in Settings. */
+function commandSection(now: CommandLine) {
+  const about = now.is === "off" ? t("Agents and you can run reslope in a terminal.")
+    : now.is === "other" ? now.version ? t("You have version {version} at {path} already. The app leaves it as it is.", { version: now.version, path: now.path }) : t("You have one at {path} already. The app leaves it as it is.", { path: now.path })
+    : now.found ? t("New terminals find it at {path}.", { path: now.path }) : t("It is at {path}, where terminals do not look. macOS asks for a password to put it where they do.", { path: now.path });
+  const turn = (act: () => Promise<void>) => void act().then(() => learn(), () => learn().then(() => tell(t("The command could not be changed."))));
+  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Command line")))),
+    h("div", { class: "rows" }, h("div", { class: "row", "data-id": "command" }, h("div", { class: "main wrap whole" }, h("b", {}, t("The command reslope")), h("small", {}, about)),
+      now.is === "on" && !now.found && button(t("Ask macOS"), "btn sm", () => turn(() => app.shareCommandLine())),
+      now.is !== "other" && !(now.is === "on" && now.fixed) && h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(now.is === "on"), "aria-label": t("The command reslope"), click: () => turn(() => app.turnCommandLine(now.is === "off")) }))));
+}
+
 const screens = {
   here: hereScreen,
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, state.here ? t("Keep a library on this computer, or add a server to see your team’s work.") : t("Add a server to see your team’s work.")),
@@ -577,7 +593,7 @@ const screens = {
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
         : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection), state.updates && updatesSection(state.updates)))),
+      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection), command && commandSection(command), state.updates && updatesSection(state.updates)))),
 };
 
 /** A server with its accounts. */
@@ -988,7 +1004,7 @@ function draw() {
   const step = name === "sign-in" ? signingIn()?.step : name === "here" ? state.here?.is : undefined;
   if (asks && !asks.contains(document.activeElement) && document.activeElement === document.body) asks.querySelector<HTMLElement>("[data-first]")?.focus({ preventScroll: true });
   if (!menu && (name !== drawn || step !== drawnStep && document.activeElement === document.body)) focusFirst();
-  const learns = state.here && (name === "servers" || name === "here") && (name !== drawn || state.here.is !== drawnHere);
+  const learns = (name === "servers" || state.here && name === "here") && (name !== drawn || state.here?.is !== drawnHere);
   drawn = name;
   drawnStep = step;
   drawnHere = state.here?.is;
@@ -997,7 +1013,7 @@ function draw() {
 }
 
 // The person can come back from the settings of macOS.
-addEventListener("focus", () => { if (state.here && screen === "servers") void learn(); });
+addEventListener("focus", () => { if (screen === "servers") void learn(); });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);

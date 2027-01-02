@@ -86,8 +86,11 @@ it("asks for collections among the artifacts only in the whole library of a serv
   asked.length = 0;
   expect((await list("/?sort=title&page=1")).entries).toEqual([
     { folder: { id: "work", name: "Work", count: 1, tags: [] }, items: [expect.objectContaining({ id: "notes", folderId: "work" })] }, "plan"]);
-  for (const narrowed of ["scope=owned", "scope=public", "scope=collections", "tab=recent", "folder=work", "q=plan&scope=owned", "tag=type:report", "kind=single", "sharing=private", "include_drafts=1"]) await list("/?" + narrowed);
+  for (const narrowed of ["scope=pinned", "scope=public", "scope=collections", "tab=recent", "folder=work", "q=plan&scope=owned", "tag=type:report", "kind=single", "sharing=private", "include_drafts=1"]) await list("/?" + narrowed);
   expect(asked).toEqual(["mixed", ...Array.from({ length: 10 }, () => null)]);
+  asked.length = 0;
+  for (const part of ["scope=owned", "scope=collab", "scope=feed", "tab=owned"]) await list("/?" + part);
+  expect(asked).toEqual(["mixed", "mixed", "mixed", "mixed"]);
   asked.length = 0;
   await list("/?q=plan"); // This one cannot search for all of them.
   features = ["mixed-feed", "library-search"];
@@ -95,6 +98,15 @@ it("asks for collections among the artifacts only in the whole library of a serv
   await list("/?q=plan");
   await list("/?q=plan&tag=type:report");
   expect(asked).toEqual([null, "mixed", "search", null]);
+});
+
+it("opens a person's own artifacts at the bare address, and everything where an address only narrows down", async () => {
+  const asked: (string | null)[] = [];
+  const page = { sites: [], total: 0, query: {}, viewer: { userId: "member", displayName: "Member", guest: false }, permissions: {},
+    folders: { folders: [], assign: {} }, kindCounts: { single: 0, folder: 0, document: 0 }, counts: { all: 0, unfiled: 0, byId: {} } };
+  const { load } = openPage({ instance: { displayName: "Reslope" }, feed: (params: URLSearchParams) => { asked.push(params.get("scope")); return page; } });
+  for (const path of ["/", "/?sort=title&page=1", "/?tab=unknown", "/?q=plan", "/?tag=type:report", "/?folder=work", "/?scope=feed", "/?scope=collab"]) await load(path, "home");
+  expect(asked).toEqual(["owned", "owned", "owned", null, null, null, "feed", "collab"]);
 });
 
 it("asks a server that names it for all collections alone, whatever the address narrows", async () => {
@@ -111,7 +123,7 @@ it("asks a server that names it for all collections alone, whatever the address 
   expect((await list("/?scope=collections&tag=type:report")).entries, "an older server").toBeUndefined();
   features = [...features, "collection-entries"];
   await list("/"); // It says so now.
-  expect(asked.splice(0)).toEqual(["scope=collections", "entries=mixed"]);
+  expect(asked.splice(0)).toEqual(["scope=collections", "scope=owned&entries=mixed"]);
   for (const path of ["/?scope=collections", "/?tab=collections&tag=type:report&page=2&q=plan&kind=single"]) expect((await list(path)).entries).toEqual([
     { folder: { id: "work", name: "Work", count: 1, tags: ["type:report"] }, items: [expect.objectContaining({ id: "notes", folderId: "work" })] },
     { folder: { id: "ideas", name: "Ideas", count: 0, tags: [] }, items: [] }]);

@@ -356,7 +356,7 @@ apply on every instance, even with Sites off.
 The API first applies `0012-app-approval-end` to track when app approvals expire,
 then `0013-hosted-sites`. It adds the Sites tables and gives
 `site.publish` to the site administrator role and roles with `site.admins.manage`.
-Existing agent tokens gain no Sites scopes. Check [existing collection data](docs/SITES.md#records)
+Existing agent tokens gain no Sites scopes. `0014-site-icons` adds one more table. Check [existing collection data](docs/SITES.md#records)
 before declaring collections. Keep the app URL and existing sign-in callbacks unchanged.
 
 1. Set an HTTPS `RESLOPE_PUBLIC_URL`, and `RESLOPE_DOMAIN` to its host name.
@@ -393,6 +393,10 @@ certificates, and a name in `RESLOPE_SITES_PREISSUE` gets its certificate before
 Both use DNS-01, so build Caddy with the plugin of your DNS provider and set
 `CADDY_IMAGE`, `RESLOPE_DNS_PROVIDER` and `RESLOPE_DNS_API_TOKEN`. Only Caddy
 gets that token. Certificate logs are public, so the name of a staging host is no secret.
+
+**More host names.** With Sites on, the bundled Caddy reads a generated file in place of `deploy/Caddyfile`.
+Put site blocks that only your server has, such as redirects of other domains, into `deploy/extra.caddy`.
+Git ignores that file. After a change run `make up` and restart the container `reslope-caddy`.
 
 **Your own proxy.** Send every host name to the gateway with its `Host` header
 unchanged, and hold the certificates yourself. Without public ports 80 and 443

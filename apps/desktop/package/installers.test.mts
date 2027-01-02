@@ -1,7 +1,7 @@
 /** Opens what installers.mjs has made and compares it with the app inside: `bun run --cwd apps/desktop installers` does both. Nothing is installed. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, it } from "node:test";
@@ -83,14 +83,14 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
   assert.match(readFileSync(profile, "utf8"), /^profile reslope \/usr\/lib\/reslope\/reslope flags=\(unconfined\) \{\n {2}userns,$/m);
   assert.match(readFileSync(profile, "utf8"), /^# .* Changes of your own go in \/etc\/apparmor\.d\/local\/reslope\.\n/);
   // The script of the package with a system of its own: whether AppArmor can read the profile, whether it is on and loads it, and whether the kernel asks for one.
-  const system = join(work, "system"), etc = join(system, "etc"), asks = join(system, "asks"), script = readFileSync(join(tree, "DEBIAN/postinst"), "utf8");
+  const system = join(work, "system"), etc = join(system, "etc"), asks = join(system, "asks"), command = join(system, "reslope"), script = readFileSync(join(tree, "DEBIAN/postinst"), "utf8");
   mkdirSync(etc, { recursive: true });
   const install = (reads: boolean, needs: boolean, loads?: boolean) => {
     writeFileSync(join(system, "apparmor_parser"), `#!/bin/sh\n[ "$1" = --replace ] && exit ${loads ? 0 : 1}\n${reads ? "exit 0" : "echo syntax error >&2; exit 1"}\n`, { mode: 0o755 });
     writeFileSync(join(system, "aa-enabled"), `#!/bin/sh\nexit ${loads === undefined ? 1 : 0}\n`, { mode: 0o755 });
     writeFileSync(asks, needs ? "1\n" : "0\n");
     rmSync(join(etc, "reslope"), { force: true });
-    const own = script.replaceAll(linuxHome, home).replaceAll("/etc/apparmor.d", etc).replaceAll("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", asks);
+    const own = script.replaceAll(linuxHome, home).replaceAll("/etc/apparmor.d", etc).replaceAll("/usr/bin/reslope", command).replaceAll("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", asks);
     const { status, stderr } = spawnSync("sh", ["-c", own, "postinst", "configure"], { encoding: "utf8", env: { PATH: system + ":/usr/bin:/bin" } });
     return [status, existsSync(join(etc, "reslope")), stderr.split(".")[0]];
   };
@@ -101,6 +101,16 @@ it("has a package with the app, its icon and its place in the menu", { skip: mac
   assert.deepEqual(install(true, false, false), [0, true, ""]);
   assert.deepEqual(install(false, true), [0, false, warning]);
   assert.deepEqual(install(false, false), [0, false, ""]);
+  // The command for everybody: made once, removed with the package, and never in the place of another one.
+  const leads = "../lib/reslope/resources/cli/bin/reslope", leave = () => run("sh", "-c", readFileSync(join(tree, "DEBIAN/prerm"), "utf8").replaceAll("/usr/bin/reslope", command).replaceAll("/etc/apparmor.d", etc), "prerm", "remove");
+  assert.equal(readlinkSync(command), leads);
+  assert.ok(existsSync(join(tree, "usr/bin", leads)));
+  leave();
+  assert.throws(() => readlinkSync(command), /ENOENT/);
+  writeFileSync(command, "mine");
+  install(true, false);
+  leave();
+  assert.equal(readFileSync(command, "utf8"), "mine");
   rmSync(profile);
   run("diff", "--recursive", "--no-dereference", app, home);
   const programs = (folder: string) => execFileSync("find", [".", "-type", "f", "-perm", "-100"], { cwd: folder, encoding: "utf8" }).split("\n").sort();

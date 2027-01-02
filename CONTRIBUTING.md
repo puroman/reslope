@@ -29,12 +29,23 @@ a short way to verify the result, which checks ran and any limits you found.
 
 - Give browser actions an equivalent over HTTP or MCP with useful errors and safe retries.
   Support compatible clients without requiring a particular model, host or paid service.
-- Offer features to every artifact. Use permissions and owner consent. Never add
-  rollout flags or slug allowlists. Document any external service requirements as configuration.
+- Build domain-agnostic primitives; gate specialized UX by explicit capability (never slug allowlists or rollout flags).
+  Apply the [five questions](#keep-the-platform-domain-agnostic). Use permissions and owner consent.
+  Document any external service requirements as configuration.
 - Keep rules behind small interfaces independent of transports and databases.
   See the [architecture guide](docs/ARCHITECTURE.md) and run `bun run check:architecture`.
 - Preserve URLs, content, permissions and settings across upgrades. The previous
   release must still start.
+
+### Keep the platform domain-agnostic
+
+Ask these questions before adding a feature to the platform. If an answer is no, build it in an artifact or a template instead.
+
+1. Can an unrelated application use the same primitive without domain-specific knowledge?
+2. Can applications that do not need it avoid its interface and dependencies?
+3. Are persistent effects and authorization defined independently of the browser?
+4. Does the design preserve consent, old versions, and existing user data?
+5. Can the motivating example be removed without breaking platform functionality?
 
 ## Try a change locally
 

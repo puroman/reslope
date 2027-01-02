@@ -624,7 +624,7 @@ it("discovers app alerts independently of db and exposes no permission prompt", 
   frame.reply(frame.sent.shift()!, true);
   const alerts = await use;
   expect(Object.keys(alerts).sort()).toEqual(["cancel", "schedule", "status"]);
-  const spec = { kind: "rest", at: Date.now() + 5000, id: "pause" };
+  const spec = { kind: "timer", at: Date.now() + 5000, id: "pause" };
   const scheduled = alerts.schedule(spec);
   expect(frame.sent[0].rpc).toMatchObject({ method: "alerts.call", params: { action: "schedule", ...spec } });
   frame.reply(frame.sent.shift()!, true);

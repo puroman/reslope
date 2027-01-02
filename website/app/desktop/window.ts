@@ -247,16 +247,20 @@ const bridge: Bridge = {
     if (!state.updates) return;
     emitState({ updates: { ...state.updates, is: "looking" } });
     setTimeout(() => {
-      emitState({ updates: { is: "ready", version: "0.6.0", next: "0.7.0", on: state.updates?.on ?? true } });
+      emitState({ updates: { is: "ready", version: "0.7.0", next: "0.7.1", on: state.updates?.on ?? true } });
     }, 900);
   },
   async getUpdate() {
-    emitState({ updates: { is: "newest", version: "0.7.0", on: state.updates?.on ?? true, at: Date.now() } });
+    emitState({ updates: { is: "newest", version: "0.7.1", on: state.updates?.on ?? true, at: Date.now() } });
   },
   async openAtLogin(on) {
     loginAtStart = on ? "on" : "off";
   },
   async approveLogin() {},
+  // The window in the browser has no command.
+  async commandLine() { return null; },
+  async turnCommandLine() {},
+  async shareCommandLine() {},
   async signIn(id) {
     const target = state.servers.find(s => s.id === id);
     if (!target) return;

@@ -1,6 +1,7 @@
 import { connectorIntervalMs } from "@reslope/contracts/capabilities";
 import { describe, expect, it } from "vitest";
-import { capabilityDeclarationSchema, validateCapabilityDeclaration } from "@reslope/contracts/capabilities";
+import { capabilityDeclarationSchema, connectorsSchema, usedCapabilities, validateCapabilityDeclaration } from "@reslope/contracts/capabilities";
+import { ALERT_KINDS, dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 
 describe("database rule declarations", () => {
   const valid = [
@@ -259,4 +260,14 @@ it("accepts only explicit flat fields in personal sharing declarations", () => {
   for (const change of [{ target: "data" }, { target: "scores/other" }, { fields: ["*"] }, { fields: ["nested.key"] }, { fields: [] }]) {
     expect(capabilityDeclarationSchema.safeParse({ db: { sharing: [{ ...share, ...change }] } }).success).toBe(false);
   }
+});
+
+// A new name here is a new part of the platform. Ask the five questions in CONTRIBUTING.md before changing this list.
+it("offers exactly these capabilities, alert kinds and connector types", () => {
+  const every = Object.fromEntries([...dataRuntimeProtocol.capabilities, "assets", "room"].map(name => [name, name === "alerts" ? true : { one: {} }]));
+  expect(usedCapabilities(every)).toEqual(["db", "user", "comments", "downloads", "alerts", "artifact", "connectors"]);
+  expect(dataRuntimeProtocol.capabilities).toEqual(["db", "user", "permissions", "comments", "downloads", "alerts", "artifact", "self", "connectors"]);
+  expect(ALERT_KINDS).toEqual(["timer", "group", "reminder"]);
+  const types = connectorsSchema.valueType.options.flatMap(({ shape: { type } }) => "options" in type ? type.options : [...type.values]);
+  expect(types).toEqual(["posthog", "anthropic", "openai", "revenuecat", "stripe", "github", "sentry", "notion", "slack", "linear", "google_docs", "http"]);
 });

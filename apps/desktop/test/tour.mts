@@ -26,7 +26,9 @@ import { names } from "../src/agents/names";
 import type { Account, LibraryFacts, Offer, Show, State } from "../src/app/calls";
 import type { MoveView, Problem } from "../src/links/moves";
 import { reasons } from "../src/local/reasons";
+import { scripts } from "../src/sidebar";
 import type { SigningIn } from "../src/sign-in/flow";
+import { strip } from "../src/stage";
 import { smallest } from "../src/window-place";
 import { startReslope } from "./reslope.mts";
 
@@ -131,6 +133,15 @@ add("server-loading-reduced", { servers: [studio], trouble: "loading" }, { reduc
 add("strip", { servers: eight, sidebar: "open", updates: { version: "0.4.0", is: "found", next: "0.4.1", on: true } });
 add("strip-reader", { servers: pair, color: "#2456c8", reader: { at: 1, silent: false, said: { comments: { open: 3, unread: 1, ready: true }, share: true, word: "draft", open: null, tab: null, home: 0 } } }, { expect: "#share" });
 add("strip-local", { servers: [local(), { ...studio, current: false }], here: { is: "running", since: at }, sidebar: "closed" }, { expect: ".switch" });
+// The sidebar of the library under the app's first two rows, and without it the button in the page's own bar.
+for (const rail of ["open", "closed"] as const) {
+  const there = { servers: pair, sidebar: rail, rail };
+  add("sidebar-" + rail, there, { expect: "#sidebar" });
+  add("sidebar-" + rail + "-news", { ...there, servers: eight, updates: { version: "0.4.0", is: "found", next: "0.4.1", on: true } }, { expect: "#sidebar" });
+  add("sidebar-" + rail + "-local", { ...there, ...running }, { expect: "#sidebar" });
+  add("sidebar-" + rail + "-loading", { ...there, trouble: "loading" });
+}
+add("sidebar-open-menu", { servers: eight, sidebar: "open", rail: "open" }, { click: ".switch", expect: ".menu" });
 for (const servers of [[studio], pair, eight]) {
   add("switch-" + servers.length, { servers, sidebar: "open" }, { click: ".switch", expect: ".menu" });
   add("settings-" + servers.length, { servers }, { screen: "servers" });
@@ -280,6 +291,19 @@ function launcher(profile: string) {
         if (name === "check" && fixtures.check) return fixtures.check === "hold" ? new Promise(() => {}) : fixtures.check;
         return answer(...args);
       });
+      // The states are not those of the app behind them, so the tour says where the two views are. The app's own one always has the whole window.
+      const move = new Map();
+      function place(where) {
+        const { width, height } = main.getContentBounds();
+        for (const child of main.contentView.children) {
+          if (!move.has(child)) {
+            move.set(child, child.setBounds.bind(child));
+            child.setBounds = () => {};
+          }
+          const y = where === "below" && child.webContents !== view ? ${strip} : 0;
+          move.get(child)({ x: 0, y, width, height: height - y });
+        }
+      }
       const send = view.send.bind(view);
       view.send = (channel, value, ...rest) => {
         if (channel === "show" && value?.tour) {
@@ -290,9 +314,12 @@ function launcher(profile: string) {
           if (value.zoom) {
             main.setSize(value.width, value.height);
             for (const child of main.contentView.children) child.webContents.setZoomFactor(value.zoom);
+            place("below");
             returned.setContentSize(value.width, value.height);
             returned.webContents.setZoomFactor(value.zoom);
           }
+          if (value.page) return place(value.page);
+          if (value.own) return view.setZoomFactor(value.own);
           if (value.offer) return send("link", value.offer);
           release?.();
           release = undefined;
@@ -315,7 +342,7 @@ async function accounts(app: App, page: Page, server: Awaited<ReturnType<typeof 
   app.on("message", (m: { opened?: string }) => { if (m.opened) opened.push(m.opened); });
   const front = async () => (await app.ask<number[]>("order")).at(-1);
   const modifier = mac ? "meta" : "control";
-  const ready = async (view: number) => await front() === view && await app.ask("run", view, "!!document.querySelector('#feed-results')").catch(() => false);
+  const ready = async (view: number) => await front() === view && await app.ask("run", view, "!!document.querySelector('.app-shell')").catch(() => false);
   for (const [i, who] of (["owner", "collaborator"] as const).entries()) {
     if (!i) {
       await app.ask("menu", "File", "Add server…");
@@ -388,7 +415,7 @@ async function keyboard(page: Page) {
   } finally { await session.detach(); }
 }
 
-async function show(app: App, page: Page, stop: Stop, theme: "light" | "dark") {
+async function show(app: App, page: Page, stop: Stop, theme: "light" | "dark", zoom: number) {
   const { state, screen, offer, check, facts, input, click, scroll, reduced } = stop;
   await page.emulateMedia({ colorScheme: theme, reducedMotion: reduced ? "reduce" : "no-preference" });
   await app.ask("show", null);
@@ -397,7 +424,9 @@ async function show(app: App, page: Page, stop: Stop, theme: "light" | "dark") {
   await app.ask("show", { tour: true, check, wait: stop.id === "agent-wait", copy: stop.id.split("sign-copy-")[1], facts: facts ?? {}, failAgent: stop.id.startsWith("agent-") && stop.id.endsWith("-failed") });
   // Keep background unread checks from replacing a fixture. The same number is
   // accepted again, and the profile is discarded after the tour.
-  await app.ask("sendState", { ...blank, busyUntil: Date.now() + 90000, ...state, theme }, 1_000_000);
+  // Over the library the app's own view keeps its size, and draws its rows as large as the page is.
+  await app.ask("show", { tour: true, own: state?.rail ? 1 : zoom });
+  await app.ask("sendState", { ...blank, busyUntil: Date.now() + 90000, ...state, ...state?.rail && { zoom }, theme }, 1_000_000);
   if (screen) await app.ask("show", screen);
   if (offer) await app.ask("show", { tour: true, offer });
   await app.ask("focus", 0);
@@ -453,6 +482,19 @@ async function camera(page: Page, transparent = false) {
   return async () => Buffer.from((await session.send("Page.captureScreenshot", { optimizeForSpeed: true })).data, "base64");
 }
 
+/** How the library stands behind the app's own view: below the strip, or at the top of the window with its sidebar open or closed. */
+type Behind = "below" | "open" | "closed";
+async function behindIt(app: App, feed: Page, way: Behind, zoom: number) {
+  await app.ask("run", 1, scripts.stand(way === "below" ? way : "top", zoom));
+  const sidebar = way === "closed" ? way : "open", is = () => feed.evaluate(() => document.documentElement.dataset.sidebar);
+  // A narrow window closes it by itself.
+  await frame(feed);
+  if (await is() !== sidebar) await feed.evaluate(() => void dispatchEvent(new Event("reslope:toggle-sidebar")));
+  await until(async () => await is() === sidebar, "The sidebar of the library is not " + sidebar);
+  await feed.evaluate(() => Promise.allSettled(document.getAnimations().filter(({ effect }) => effect?.getTiming().iterations !== Infinity).map(({ finished }) => finished)).then(() => true));
+  await frame(feed);
+}
+
 async function pictures(app: App, page: Page, server: Awaited<ReturnType<typeof startReslope>>) {
   // Exercise the real Add check. A 429 here takes a different path from
   // a 429 while opening a session or moving a version.
@@ -488,15 +530,20 @@ async function pictures(app: App, page: Page, server: Awaited<ReturnType<typeof 
     report["returned-" + label] = { ...await layout(callback), keys: { tabs: [], reason: "Static return page with no controls" } };
     await feed.emulateMedia({ colorScheme: theme });
     await frame(feed);
-    const behind = await feedShot();
-    const size = await sharp(behind).metadata();
+    const behind = {} as Record<Behind, Buffer>;
+    for (const way of ["below", "open", "closed"] as const) {
+      if (!stops.some(({ state }) => (state?.rail ?? "below") === way)) continue;
+      await app.ask("show", { tour: true, page: way === "below" ? way : "top" });
+      await behindIt(app, feed, way, zoom);
+      behind[way] = await feedShot();
+    }
     await frame(page);
     await layout(page);
     for (const stop of stops) {
       if (++number % 25 === 0) room();
       const key = stop.id + "-" + label;
       console.log(number, key);
-      await show(app, page, stop, theme).catch(async error => { console.error(await page.locator("body").innerText()); throw error; });
+      await show(app, page, stop, theme, zoom).catch(async error => { console.error(await page.locator("body").innerText()); throw error; });
       const measures = await layout(page);
       const shell = await shellShot();
       const { width: w, height: h } = await sharp(shell).metadata();
@@ -505,8 +552,9 @@ async function pictures(app: App, page: Page, server: Awaited<ReturnType<typeof 
       // alone has transparent holes wherever a person sees the page.
       const background = theme === "dark" ? "#000" : "#fcfcfc";
       const base = sharp({ create: { width: w, height: h, channels: 4, background } });
-      assert(size.width === w && size.height < h, "The two views do not fit for " + key);
-      const below = [{ input: behind, left: 0, top: h - size.height }];
+      const way = stop.state?.rail ?? "below", size = await sharp(behind[way]).metadata();
+      assert(size.width === w && (way === "below" ? size.height < h : size.height === h), "The two views do not fit for " + key);
+      const below = [{ input: behind[way], left: 0, top: h - size.height }];
       const trace = theme === "light" && (width === 1280 && zoom === 1 || width === smallest.width && zoom === 2);
       const [, keys] = await Promise.all([
         base.composite([...below, { input: shell, top: 0, left: 0 }]).png().toFile(file(stop.id, label)),

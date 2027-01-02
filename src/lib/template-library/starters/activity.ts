@@ -97,7 +97,6 @@ button{padding:10px 12px}button.primary{width:100%}
     <button hidden id="cancel" type="button">Discard changes</button>
   </fieldset>
 </form>
-<section id="imports" hidden><h2>From your device</h2><div id="incoming"></div></section>
 <section id="board">
   <h2>The breakfast race</h2>
   <p id="rule">Earn a stamp for each weekday with 20 shared minutes. Most stamps picks Saturday’s bakery. Tied friends choose together.</p>
@@ -114,8 +113,8 @@ button{padding:10px 12px}button.primary{width:100%}
 </section>
 <section class="stack" id="remove" hidden><b>Delete this activity and its shared result?</b>
   <div class="row"><button id="yes">Delete activity</button><button id="no">Keep it</button></div></section>
-<details><summary>Timers, imports and privacy</summary>
-  <p>In Reslope’s More menu, use App alerts to choose notifications, Wearable data to import activities and My data to review or withdraw shared results. Changing a shared activity removes its old score. Review the new result before sharing it again.</p>
+<details><summary>Timers and privacy</summary>
+  <p>In Reslope’s More menu, use App alerts to choose notifications and My data to review or withdraw shared results. Changing a shared activity removes its old score. Review the new result before sharing it again.</p>
 </details>`,
   script: activityScript,
 });

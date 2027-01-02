@@ -50,7 +50,7 @@ for (const mount of mounts) {
     const ann = await visitor("owner"), ben = await visitor("collaborator");
     for (const page of [ann, ben]) for (const { slug } of (await call(page, "/api/v1/feed")).data.pinnedSites) await pin(page, slug, "DELETE");
     await home(ann);
-    assert.equal(await ann.$eval("h1", title => title.textContent), "All artifacts", "a fresh visit");
+    assert.equal(await ann.$eval("h1", title => title.textContent), "My artifacts", "a fresh visit");
     assert.equal(await ann.$("#feed-pins"), null, "a group without a row is not there");
     assert.equal(await ann.$eval(".app-brand-account", name => name.textContent!.length > 0), true);
 
@@ -151,13 +151,13 @@ for (const mount of mounts) {
       await heading("Inbox");
       await ann.waitForSelector("#feed-inbox[aria-current=true]");
       await ann.goBack();
-      await heading("All artifacts");
+      await heading("My artifacts");
       await ann.focus("#feed-templates");
       await ann.keyboard.press("Enter");
       await heading("Templates");
       await ann.waitForSelector("#feed-templates[aria-current=true]");
       await ann.goBack();
-      await heading("All artifacts");
+      await heading("My artifacts");
       await ann.goto(publicUrl + "/account");
       await ann.waitForSelector("#feed-templates");
       await ann.click("#feed-templates");

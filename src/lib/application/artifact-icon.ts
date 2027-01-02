@@ -7,11 +7,12 @@ import { getSiteView } from "@/lib/sites";
 import { getStorage } from "@/lib/storage";
 import type { Version } from "@/lib/types";
 
-const EDGE = 128, MAX_FILE_BYTES = 2 * 1024 * 1024, MAX_ICON_BYTES = 64 * 1024, KEPT = 200;
+export const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const EDGE = 128, MAX_ICON_BYTES = 64 * 1024, KEPT = 200;
 const limits = { limitInputPixels: 16_000_000, failOn: "error", animated: false } as const;
 
 /** Draws the file again, so no uploaded byte or markup leaves the server. An SVG cannot load another file here. */
-async function draw(file: Uint8Array): Promise<Buffer | null> {
+export async function draw(file: Uint8Array): Promise<Buffer | null> {
   try {
     const { format, width, height } = await sharp(file, limits).metadata();
     if (!["png", "svg", "webp", "jpeg"].includes(format)) return null;
@@ -47,6 +48,12 @@ function iconOf(version: Version): Promise<Buffer | null> {
   drawn.set(id, picture);
   if (drawn.size > KEPT) drawn.delete(drawn.keys().next().value!);
   return picture;
+}
+
+/** The icon that `reslope.json` of a version names, as a small PNG. */
+export async function versionPicture(id: string): Promise<Buffer | null> {
+  const version = await getVersion(id);
+  return version && iconOf(version);
 }
 
 /** The icon of exactly the version in `v`, for somebody who may read that version now. */

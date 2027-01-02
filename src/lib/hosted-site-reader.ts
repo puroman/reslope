@@ -2,9 +2,11 @@
 import { workspaceName, type HostState, type RecordAnswer, type RecordQuery, type SiteManifest } from "@reslope/contracts/hosted-sites";
 import { CLOUD_QUOTAS } from "@reslope/contracts/site-operations";
 import { sameSitePolicy, sharesApp } from "@/lib/application/hosted-sites/same-site";
+import { versionPicture } from "@/lib/application/artifact-icon";
 import { config } from "./config";
 import { rbacQuery } from "./db";
 import { hostStateSql, whyOffline } from "./hosted-sites/hosts";
+import { readIcon } from "./hosted-sites/icons";
 import { findShare, shownVersion, whyClosed } from "./hosted-sites/shares";
 import { addTraffic, openTenant, overTraffic } from "./hosted-sites/tenants";
 import type { Row } from "./metadata-model";
@@ -43,7 +45,7 @@ async function shareState(host: string, name: string, now: number): Promise<Host
   const main = row.share_id == null, comments = main ? Number(row.main_comments) === 1 : row.link_mode === "comment", [own] = main ? await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND canonical=1 AND state='on'", [id(row.site_id)]) : [];
   const site = own && await find(String(own.host)), canonical = site && !whyOffline(site).length ? String(own.host) : null, path = main ? "/s/" + String(row.slug) : row.link_token ? "/v/" + String(row.link_token) : null;
   return {
-    kind: "site", site: String(row.site_id), version: shownVersion(row), host, canonical, staging: !main || row.visibility !== "public", clear: false, share: { app: path && config.mainUrl + path, comments, ...(row.official_version_id != null && { official: String(row.official_version_id) }) },
+    kind: "site", site: String(row.site_id), version: shownVersion(row), host, canonical, staging: !main || row.visibility !== "public", clear: false, share: { app: path && config.mainUrl + path, comments, ...(row.official_version_id != null && { official: String(row.official_version_id) }) }, ...(row.icon != null && { icon: String(row.icon) }),
     generation: `${row.official_revision}.${row.generation}.${row.link_revision ?? "main"}.${row.visibility}.${Number(comments)}.${canonical ?? ""}`,
   };
 }
@@ -51,6 +53,12 @@ const nextMonth = (now: number) => { const date = new Date(now); return Math.cei
 
 /** An ordinary artifact has its page at the top, and a site has it in the folder of the rules. */
 export const followsRules = (files: string[], entry: string) => files.includes(RULES_FILE) || entry === "public/index.html";
+
+/** The icon of a site at one version as a small PNG. Nothing when the server shows its own. */
+export async function siteIcon(site: string, version: string): Promise<SiteFile | null> {
+  const bytes = (await readIcon(rbacQuery, site))?.picture ?? await versionPicture(version);
+  return bytes && { bytes };
+}
 
 export const hostedSiteReader = {
   async allowCertificate(host: string, now = Date.now()) {
@@ -84,7 +92,7 @@ export const hostedSiteReader = {
     const canonical = main && !whyOffline(main).length ? String(main.host) : null, staging = Number(row.staging) === 1;
     if (canonical && canonical !== host && !staging) return { kind: "redirect", to: canonical };
     if (await overLimit(String(row.tenant_id), now)) return { kind: "limited", seconds: nextMonth(now) };
-    return { kind: "site", site: String(row.site_id), version: String(row.official_version_id), generation: `${row.official_revision}.${row.generation}`, host, canonical, staging, clear: Number(row.clear_until ?? 0) > now };
+    return { kind: "site", site: String(row.site_id), version: String(row.official_version_id), generation: `${row.official_revision}.${row.generation}`, host, canonical, staging, clear: Number(row.clear_until ?? 0) > now, ...(row.icon != null && { icon: String(row.icon) }) };
   },
 
   /** The workspace whose app a host name of Reslope Cloud is. */
@@ -119,5 +127,10 @@ export const hostedSiteReader = {
   async media(host: string, version: string, path: string, range?: string | null): Promise<SiteFile | null> {
     const state = await this.state(host);
     return state.kind === "site" && state.version === version ? readObject(state.site, path, range) : null;
+  },
+  /** The icon that somebody set, else the one that the version names. */
+  async icon(host: string, version: string): Promise<SiteFile | null> {
+    const state = await this.state(host);
+    return state.kind === "site" && state.version === version ? siteIcon(state.site, version) : null;
   },
 };

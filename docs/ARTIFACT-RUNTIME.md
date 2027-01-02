@@ -220,7 +220,7 @@ Uploaded documents and packages cannot be changed this way.
 ## App alerts
 
 Declare `"alerts": true`. Signed-in readers who open the app directly in a web browser can choose
-**More → App alerts**. Rest timers, group activity and reminders start off and have separate controls.
+**More → App alerts**. Timers, group activity and reminders start off and have separate controls.
 Each choice belongs to one account and app in this browser. Turning a category off cancels its pending
 alerts. Readers can also cancel one scheduled alert in the same dialog. Share links and unsupported
 hosts return `null`.
@@ -229,13 +229,13 @@ hosts return `null`.
 const alerts = await window.reslope?.use("alerts");
 const until = Date.now() + 60_000;
 const secondsLeft = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
-const accepted = await alerts?.schedule({ id: "break", kind: "rest", at: until });
+const accepted = await alerts?.schedule({ id: "break", kind: "timer", at: until });
 // On a change, schedule the same id again. On Skip, await alerts?.cancel("break").
 ```
 
 - Keep the deadline in the app's saved state. Use `secondsLeft()` to render the countdown on each tick
   and when the page becomes visible again, even if access is denied or the device is offline.
-- `await alerts.status()` returns booleans for `rest`, `group`, `reminder` and `background`.
+- `await alerts.status()` returns booleans for `timer`, `group`, `reminder` and `background`.
   A grant from `permissions.state("alerts")` only means the host offers these controls.
 - Use `group` for relevant new events from a subscription, skipping the initial snapshot. Use
   `reminder` for a future deadline. All alerts go only to the current reader. The host supplies
@@ -248,8 +248,8 @@ const accepted = await alerts?.schedule({ id: "break", kind: "rest", at: until }
   again before delivery. A visible reader gets an in-app message. Background delivery also requires
   a separate opt-in and browser permission. A running hidden tab can use a system notification.
   A closed or suspended browser cannot be relied on to wake up. On return the reader checks missed
-  deadlines, dropping rest timers over five minutes late and other alerts over an hour late.
-  Only one rest alert per ten seconds and one of each other type per minute is shown.
+  deadlines, dropping timers over five minutes late and other alerts over an hour late.
+  Only one timer alert per ten seconds and one of each other type per minute is shown.
 
 ## Downloads
 

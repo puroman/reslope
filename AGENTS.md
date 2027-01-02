@@ -9,6 +9,13 @@ Keep deployment-specific notes with the operator.
 - Follow `src/lib/retrieval`. Give each new set of product rules a guarded module and
   thin HTTP and MCP adapters. Add a forbidden import example to `bun run check:architecture`
   for each module. Never weaken a guard to pass the check.
+- Build domain-agnostic primitives; gate specialized UX by explicit capability (never slug allowlists or rollout flags).
+  Before adding a feature, answer the five questions:
+  1. Can an unrelated application use the same primitive without domain-specific knowledge?
+  2. Can applications that do not need it avoid its interface and dependencies?
+  3. Are persistent effects and authorization defined independently of the browser?
+  4. Does the design preserve consent, old versions, and existing user data?
+  5. Can the motivating example be removed without breaking platform functionality?
 - Display uploads only inside the sandboxed preview iframe. Never relax its CSP.
   Check every user path with `safeRelativePath`. For sandbox, path and API limits
   see `src/content/publish-skill.md`, served as `/for-agents.md`.
@@ -19,7 +26,8 @@ Keep deployment-specific notes with the operator.
 ## Before handoff
 
 Branch internal work from the latest `dev` and open PRs into `dev`. Run the
-checks below locally before opening a PR. No CI starts on pushes or PRs to `dev`.
+checks below locally before opening a PR. On a PR into `dev` only the
+design rules run (`dev-rules`, about a minute). Merge only when they pass.
 External contributors open fork PRs into the default branch, `main`.
 
 When opening a PR with T3 `pull_request_create`, pass `stack: false`. By default it

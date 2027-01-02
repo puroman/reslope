@@ -112,12 +112,12 @@ export const earlierSites = async (q: RbacQuery, host: string) => (await q("SELE
 
 /** Every condition for one host name in one place. The reader of a visitor and the list for the owner use the same one. */
 export const hostStateSql = `SELECT b.*,${trustSql} AS trust,d.pattern,d.tenant_id AS domain_tenant,s.slug,s.title,s.owner_id,s.tenant_id,s.official_version_id,s.official_revision,s.draft,s.visibility,
-  COALESCE(st.generation,0) AS generation,COALESCE(st.held,0) AS held,COALESCE(st.require_review,0) AS require_review,
+  COALESCE(st.generation,0) AS generation,COALESCE(st.held,0) AS held,COALESCE(st.require_review,0) AS require_review,ic.hash AS icon,
   CASE WHEN s.deleted_at IS NULL AND s.taken_down_at IS NULL AND s.purged_at IS NULL THEN 1 ELSE 0 END AS present,
   CASE WHEN t.disabled_at IS NULL AND u.id IS NOT NULL AND u.disabled_at IS NULL THEN 1 ELSE 0 END AS account_active,
   CASE WHEN s.visibility IN ('public','unlisted') AND ${mainSharingActiveSql} THEN 1 ELSE 0 END AS open
   FROM hosted_sites_bindings b JOIN hosted_sites_domains d ON d.id=b.domain_id JOIN sites s ON s.id=b.site_id JOIN tenants t ON t.id=s.tenant_id
-  LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN hosted_sites_state st ON st.site_id=s.id`;
+  LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN hosted_sites_state st ON st.site_id=s.id LEFT JOIN hosted_sites_icons ic ON ic.site_id=s.id`;
 
 /** Empty when the site of this host name can be seen. */
 export function whyOffline(row: Row): string[] {

@@ -131,7 +131,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} account={person} renderJob={versionId =>
     <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}
     search={(listing || recent) && <RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} enter={enterSearch} />}
-    side={<FeedFilters listing={navigationListing} visitor={isVisitor(navigationListing)} place={templates ? "templates" : recent ? "recent" : grouped ? "collections" : undefined} close={closeRail}
+    side={<FeedFilters listing={navigationListing} visitor={isVisitor(navigationListing)} alone={Boolean(anonymous)} place={templates ? "templates" : recent ? "recent" : grouped ? "collections" : undefined} close={closeRail}
       collections={pinnedCollections} templates={templated}
       change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>
     {content}

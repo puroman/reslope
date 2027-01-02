@@ -8,6 +8,13 @@ import { image, chrome } from "../scripts/design/gallery-container.json";
 
 const workflow = YAML.parse(readFileSync(".github/workflows/design.yml", "utf8"));
 
+test("PRs into dev run the same rules under a name that main does not ask for", () => {
+  const { jobs, on } = YAML.parse(readFileSync(".github/workflows/dev-rules.yml", "utf8"));
+  assert.deepEqual(on.pull_request.branches, ["dev"]);
+  assert.deepEqual(Object.keys(jobs), ["dev-rules"]);
+  assert.deepEqual(jobs["dev-rules"].steps, workflow.jobs.rules.steps);
+});
+
 test("CI and contributors capture the gallery with the same Linux image and Chrome", () => {
   assert.match(image, /@sha256:[a-f0-9]{64}$/);
   assert.match(chrome, /^chrome-headless-shell@\d+\.\d+\.\d+\.\d+$/);
