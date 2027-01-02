@@ -5284,7 +5284,7 @@
     "/api/v1/authorization/bindings": {
       "get": {
         "operationId": "readBindings",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access people` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_people", "cli": "access people"},
         "summary": "Read authorization bindings",
         "security": [
           {
@@ -5413,7 +5413,7 @@
       },
       "post": {
         "operationId": "createBindings",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access grant` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_grant", "cli": "access grant"},
         "summary": "Create authorization bindings",
         "security": [
           {
@@ -5611,7 +5611,7 @@
     "/api/v1/authorization/bindings/{id}": {
       "patch": {
         "operationId": "updateBinding",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access grant` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_grant", "cli": "access grant"},
         "summary": "Update an authorization binding",
         "security": [
           {
@@ -5746,7 +5746,7 @@
       },
       "delete": {
         "operationId": "deleteBinding",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access revoke` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_revoke", "cli": "access revoke"},
         "summary": "Delete an authorization binding",
         "security": [
           {
@@ -5884,7 +5884,7 @@
     "/api/v1/authorization/effective": {
       "get": {
         "operationId": "readEffective",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access explain` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_explain", "cli": "access explain"},
         "summary": "Read effective authorization",
         "security": [
           {},
@@ -6049,7 +6049,7 @@
     "/api/v1/authorization/resources": {
       "get": {
         "operationId": "readResources",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access managed` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_managed", "cli": "access managed"},
         "summary": "Read authorization resources",
         "security": [
           {
@@ -6181,7 +6181,7 @@
     "/api/v1/authorization/roles": {
       "get": {
         "operationId": "readRoles",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access roles` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_roles", "cli": "access roles"},
         "summary": "Read authorization roles",
         "security": [
           {
@@ -6324,7 +6324,7 @@
     "/api/v1/authorization/subjects": {
       "get": {
         "operationId": "readSubjects",
-        "x-agent": {"exempt": {"reason": "CLI `reslope access grant` covers this operation. No equivalent MCP tool.", "issue": 1241, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_access_candidates", "cli": "access grant"},
         "summary": "Read authorization subjects",
         "security": [
           {

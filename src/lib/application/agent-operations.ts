@@ -3,6 +3,7 @@ import type { PreviewCard } from "@/lib/site-preview";
 import { readCommentAttachment, COMMENT_ATTACHMENT_MAX_BYTES } from "@/lib/comments/attachments";
 import { forReaders } from "@/lib/comments/http";
 import { limits } from "@/lib/config";
+import { getSiteBySlug } from "@/lib/db-sites";
 import { BadRequestError } from "@/lib/errors";
 import { recoverMcpOperation } from "@/lib/publish-operation";
 import { getReadableView } from "@/lib/read-view";
@@ -24,6 +25,9 @@ export async function connection(request: Request, baseUrl: string) {
   const { maxFileBytes, maxBytes, maxFiles, archiveMaxBytes, packageUploads, asyncPackages, archiveChunks, shellUploads } = info.uploadLimits;
   return { ...info, baseUrl, limits: { chunkBytes: CHUNK_BYTES, inlineRequestBytes: 2 * 1024 * 1024, maxFileBytes, maxBytes, maxFiles, archiveBytes: archiveMaxBytes, packageUploads, asyncPackages, archiveChunks, shellUploads, officeZipBytes: Math.max(0, limits.inlineUploadMaxBytes - 4096) }, transport: "streamable-http" };
 }
+
+/** The authorization API names an artifact by its ID. It answers an unknown one like one that the caller cannot open, so nothing is checked here. */
+export const artifactId = async (slug: string) => (await getSiteBySlug(slug))?.id ?? slug;
 
 type Result = Record<string, unknown>;
 async function advise(site: Result) {

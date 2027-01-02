@@ -13,7 +13,7 @@ Other libraries can be connected with the same tools. Use the one the user named
 
 ## publish
 
-- `reslope_publish` accepts single-page `html`, `files` with `index.html`, or an `upload_id` for a folder, built app or archive.
+- `reslope_publish` accepts `html`, `files` with `index.html`, or an `upload_id` for a folder, built app or archive.
 - For larger files on disk, `reslope_upload_start` with `shell: true` gives `pack` and `curl` commands to run. `reslope_upload_link` renews the 15-minute ticket. Without a shell, use `reslope_upload_write` chunks. Publish with `upload_id` and poll `reslope_upload_status`.
 - With agreed access:
   `{"title":"Q3 churn review","description":"Why churn rose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-1"}`
@@ -23,7 +23,7 @@ Other libraries can be connected with the same tools. Use the one the user named
 - Folders: `reslope_folders`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`.
 - `reslope_connection`: identity and limits. The host supplies credentials.
 
-**Tags.** `reslope_tags` lists groups and values in use; reuse before adding. One `project:` and one `type:` tag plus two to five topic tags.
+**Tags.** `reslope_tags` lists groups and values in use; reuse before adding. One `project:` and one `type:` tag plus 2-5 topic tags.
 
 ## share
 
@@ -57,8 +57,8 @@ Other libraries can be connected with the same tools. Use the one the user named
 - `reslope_templates` finds `type:template` artifacts. `matched:false` means fallback.
 - `reslope_find` ranks passages. Pass `matches[].at` to `reslope_read`. Omit query to list yours with `nextCursor`.
 - `reslope_fork` makes an independent copy. Pass `title`, `tags`, `folder_id`, `visibility`. If the agent policy sets a default, follow it; otherwise set it `private`. `reslope_fork_options` checks data.
-- Only on request: `reslope_set_data_copy`, `reslope_transfer_ownership`.
-- Label `relationship` separately from visibility; never present someone else's work as the user's.
+- Only on request: `reslope_set_data_copy`, `reslope_transfer_ownership`, `reslope_access_*` (roles).
+- Label `relationship` separately from visibility; never present others' work as the user's.
 
 ## comments
 

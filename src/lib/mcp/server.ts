@@ -84,9 +84,9 @@ const unlockable = new Set<Tool>(["open_share", "get_artifact", "read", "grep", 
 /** These name a separate link themselves. */
 const linked = new Set<Tool>(["open_share", "app_join"]);
 const keyed = new Set<Tool>(["publish", "update", "edit", "upload_start"]);
-const idempotent = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "set_preview", "move", "pin", "unpin", "set_visibility", "revoke_share", "set_lifecycle", "set_data_copy", "delete", "comment_result", "comment_status", "comments_mark_read", "comment_add", "comment_react", "comment_follow", "like", "upload_write", "upload_cancel", "workspace_update", "workspace_defaults_set", "share_invite", "share_uninvite", "set_comment_settings", "app_invite", "app_join", "app_end"]);
-const destructive = new Set<Tool>(["template_save", "template_update", "template_delete", "update", "edit", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "comment_edit", "comment_delete", "comment_image_discard", "set_data_copy", "transfer_ownership", "upload_retry", "upload_cancel", "data_write", "workspace_update", "workspace_member_set", "workspace_defaults_set", "update_share", "share_invite", "share_uninvite", "set_main_sharing", "set_comment_settings", "app_invite", "app_end"]);
-const external = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "publish", "update", "edit", "connector_run", "set_preview", "fork", "set_visibility", "revoke_share", "share", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "set_data_copy", "transfer_ownership", "upload_retry", "workspace_create", "workspace_update", "workspace_member_set", "workspace_defaults_set", "update_share", "share_invite", "share_uninvite", "set_main_sharing", "set_comment_settings", "app_invite", "app_join", "app_end"]);
+const idempotent = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "set_preview", "move", "pin", "unpin", "set_visibility", "revoke_share", "access_grant", "access_revoke", "set_lifecycle", "set_data_copy", "delete", "comment_result", "comment_status", "comments_mark_read", "comment_add", "comment_react", "comment_follow", "like", "upload_write", "upload_cancel", "workspace_update", "workspace_defaults_set", "share_invite", "share_uninvite", "set_comment_settings", "app_invite", "app_join", "app_end"]);
+const destructive = new Set<Tool>(["template_save", "template_update", "template_delete", "update", "edit", "set_visibility", "revoke_share", "share", "access_grant", "access_revoke", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "comment_edit", "comment_delete", "comment_image_discard", "set_data_copy", "transfer_ownership", "upload_retry", "upload_cancel", "data_write", "workspace_update", "workspace_member_set", "workspace_defaults_set", "update_share", "share_invite", "share_uninvite", "set_main_sharing", "set_comment_settings", "app_invite", "app_end"]);
+const external = new Set<Tool>(["template_save", "template_use", "template_update", "template_delete", "publish", "update", "edit", "connector_run", "set_preview", "fork", "set_visibility", "revoke_share", "share", "access_grant", "access_revoke", "set_lifecycle", "set_official", "clear_official", "restore_version", "delete", "set_data_copy", "transfer_ownership", "upload_retry", "workspace_create", "workspace_update", "workspace_member_set", "workspace_defaults_set", "update_share", "share_invite", "share_uninvite", "set_main_sharing", "set_comment_settings", "app_invite", "app_join", "app_end"]);
 const text = (text: string) => ({ type: "text" as const, text });
 type Context = { request: Request; api: ReturnType<typeof bindApi> };
 const bindApi = (request: Request) => (op: Operation, args?: Parameters<typeof callApi>[2]) => callApi(request, op, args);
@@ -343,6 +343,52 @@ export function createRemoteMcpServer(source: Request) {
     if (!invite_id === !account_id) throw new BadRequestError("pass either invite_id or account_id");
     return api("app_end", { slug, body: invite_id ? { inviteId: invite_id } : { accountId: account_id } });
   });
+  const roleResource = {
+    slug: slug.slug.optional().describe("Artifact identifier or its /s/ URL. Exclusive with workspace_id."),
+    workspace_id: id.optional().describe("Workspace ID, for its administrators. Exclusive with slug."),
+  };
+  type RoleResource = { slug?: string; workspace_id?: string };
+  const cursor = z.string().regex(/^\d{1,6}$/).optional().describe("nextCursor of the previous page of 50.");
+  const revision = z.number().int().positive();
+  const subjectType = z.enum(["user", "tenant", "everyone"]);
+  async function roleTarget({ slug, workspace_id }: RoleResource) {
+    if (!slug === !workspace_id) throw new BadRequestError("pass either slug or workspace_id");
+    return workspace_id ? { type: "tenant", id: workspace_id } : { type: "site", id: await operations.artifactId(slug!) };
+  }
+  async function roleQuery(resource: RoleResource, more: Record<string, unknown> = {}) {
+    const { type, id } = await roleTarget(resource);
+    return { query: query({ resourceType: type, resourceId: id, ...more }) };
+  }
+  tool("access_explain", "Explain what the connected account may do with an artifact and which roles give it that, or its role in a workspace. Read-only.", roleResource,
+    async (args, { api }) => api("role_effective", await roleQuery(args)));
+  tool("access_managed", "List the artifacts whose roles the connected account can manage, or the workspaces it administers, 50 at a time. Artifacts it can only edit are not listed.", {
+    type: z.enum(["site", "tenant"]).default("site").describe("site for artifacts, tenant for workspaces."),
+    query: z.string().max(100).optional().describe("Part of the title or name."), cursor,
+  }, ({ type, query: q, cursor }, { api }) => api("role_resources", { query: query({ type, q, cursor }) }));
+  tool("access_people", "List the roles given on an artifact or workspace: id (binding_id), subject, roleId and revision, 50 at a time. Use before changing or removing a role. The owner has no role here. The main link and independent links can let in others: see get_visibility and get_artifact include:[shares]. Requires the right to manage members.", { ...roleResource, cursor },
+    async ({ cursor, ...resource }, { api }) => api("role_bindings", await roleQuery(resource, { cursor })));
+  tool("access_roles", "List the roles the connected account can give on an artifact or workspace, with the permissions of each.", {
+    ...roleResource, subject_type: subjectType.default("user").describe("Who would get the role: a user, the whole workspace (tenant) or everyone."),
+  }, async ({ subject_type, ...resource }, { api }) => api("role_choices", await roleQuery(resource, { subjectType: subject_type })));
+  tool("access_candidates", "Find the active members who can get a role on an artifact or workspace, by part of their name or address. Returns the IDs for access_grant. An address here may be unconfirmed, so check the person with the user when several match. type:tenant returns the workspace itself.", {
+    ...roleResource, type: z.enum(["user", "tenant"]).default("user"), query: z.string().max(100).optional(), cursor,
+  }, async ({ type, query: q, cursor, ...resource }, { api }) => api("role_subjects", await roleQuery(resource, { type, q, cursor })));
+  tool("access_grant", "Give a role to a person, the artifact's workspace or everyone, or change a given one, only when the user explicitly asks. To give, pass slug or workspace_id with subject_type and subject_id. To change, pass binding_id and expected_revision from access_people instead. Giving the same role again changes nothing. A different existing role is refused with 409 until changed by binding_id. People outside the workspace need an independent link instead: see share.", {
+    ...roleResource, role_id: id.describe("viewer, commenter, editor or site-admin on an artifact. tenant-admin on a workspace. See access_roles."),
+    subject_type: subjectType.optional(), subject_id: id.optional().describe("User or workspace ID from access_candidates. Omit for everyone."),
+    binding_id: id.optional(), expected_revision: revision.optional(),
+  }, async ({ role_id: roleId, subject_type: type, subject_id, binding_id, expected_revision: expectedRevision, ...resource }, { api }) => {
+    if (binding_id) {
+      if (type || subject_id || resource.slug || resource.workspace_id) throw new BadRequestError("binding_id already names the resource and subject; pass it with only role_id and expected_revision");
+      if (!expectedRevision) throw new BadRequestError("binding_id requires expected_revision from reslope_access_people");
+      return api("role_change", { key: binding_id, body: { roleId, expectedRevision } });
+    }
+    if (expectedRevision) throw new BadRequestError("expected_revision requires binding_id");
+    if (!type) throw new BadRequestError("pass subject_type, or binding_id to change a role");
+    return api("role_give", { body: { resource: await roleTarget(resource), subject: { type, id: subject_id }, roleId } });
+  });
+  tool("access_revoke", "Remove one given role when the user explicitly asks. Get binding_id and expected_revision from access_people. Other roles, the main link and independent links can still let the same person in.", { binding_id: id, expected_revision: revision },
+    ({ binding_id, expected_revision }, { api }) => api("role_remove", { key: binding_id, body: { expectedRevision: expected_revision } }));
   tool("set_lifecycle", "Retire, supersede or restore an artifact. Active can also mark or clear Draft. Use status.revision from get_artifact. A same-workspace replacement is required for superseded. A conflict returns the current status for review.", {
     ...slug, state: lifecycleStateSchema, reason: lifecycleReasonSchema.optional(), replacement_slug: artifact.optional(),
     expected_revision: z.number().int().nonnegative(), draft: z.boolean().optional(),
