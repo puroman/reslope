@@ -19,8 +19,8 @@ Other libraries can have the same tools. Use the one the user named, then the li
   `{"title":"Q3 churn review","description":"Why churn rose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-1"}`
 - After a lost response, reuse `operation_key`; check `reslope_operation_status`.
 - Find a passage with `reslope_grep`, read its range, then `reslope_edit` with `edits` and `expected_version`. `reslope_update` replaces the tree. Metadata edits add no version.
-- `reslope_get_artifact` shows metadata and status. For current guidance, `reslope_read` the exact `version_id` from `status.recommended`. Export: `reslope_export`. Restore: `reslope_restore_version`. Delete only on request: `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
-- Folders: `reslope_folders`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`. Claim anonymous work: `reslope_claim_list`, `reslope_claim`.
+- `reslope_get_artifact`: metadata and status. For current guidance, `reslope_read` the exact `version_id` from `status.recommended`. Export: `reslope_export`. Restore: `reslope_restore_version`. Delete on request: `reslope_delete`. Official: `reslope_set_official`, `reslope_clear_official`. `reslope_set_lifecycle` retires or supersedes on request.
+- Folders: `reslope_folders`, `reslope_folder_*`, `reslope_move`. Pins: `reslope_pins`, `reslope_pin`, `reslope_unpin`. Workspaces: `reslope_workspaces`, `reslope_workspace_*`. Claim work: `reslope_claim_list`, `reslope_claim`.
 - Launchers: `reslope_shortcut_prepare`, `reslope_shortcut_resolve`.
 - `reslope_connection`: identity and limits. Host supplies credentials. On request: `reslope_sign_in_*`, `reslope_app_review`, `reslope_app_decide`.
 

@@ -194,12 +194,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See what a personal shortcut opens now | signed-in person | `reslope shortcuts resolve` | `reslope_shortcut_resolve` |
 | List folders | signed-in person | `reslope folders list` | `reslope_folders` |
 | Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
-| Create a folder | signed-in person | `reslope folders create` |  |
+| Create a folder | signed-in person | `reslope folders create` | `reslope_folder_create` |
 | Rename a folder | signed-in person | `reslope folders rename` |  |
 | Show and replace the tags of a folder | signed-in person | `reslope folders tags --clear` | `reslope_tags` |
 | Find folders by tag | signed-in person | `reslope folders list --tag` | `reslope_folders` |
-| Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
-| Restore folders from a file | signed-in person | `reslope folders import --dry-run` |  |
+| Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` | `reslope_folder_delete` |
+| Restore folders from a file | signed-in person | `reslope folders import --dry-run` | `reslope_folder_import` |
 | Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
 | List pinned artifacts | signed-in person | `reslope pins list` | `reslope_pins` |
 | Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` | `reslope_pin`, `reslope_unpin` |
