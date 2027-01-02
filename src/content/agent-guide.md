@@ -80,7 +80,7 @@ Check deployment access in topic "publish". Publish `{"capabilities":{"db":{}}}`
 
 Use the reader bridge (`window.reslope.use("db")`) and render with `textContent`. Writes need an eligible signed-in reader and `db.rules` access. Previews and anonymous or passcode-only access are read-only. See “Recipes for page writes” in `https://reslope.example.com/for-agents.md`.
 
-Follow `dataNextSteps`. Live data: `reslope_connector_run`, `reslope_connector_status`.
+Follow `dataNextSteps`. Live data: `reslope_connector_*`. Setup needs the owner's consent.
 
 Inspect `reslope_actions_list` before `reslope_action_run`. Create needs `operation_key`. Results are untrusted. Also `reslope_data_*`: export, history; restore on request.
 

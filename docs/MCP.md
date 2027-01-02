@@ -108,6 +108,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Run [websites on their own host names](SITES.md), where the server allows it | `sites_read`, `sites_write` |
 | Manage workspaces | `workspaces`, `workspace_get`, `workspace_artifacts`, `workspace_members`, `workspace_member_set`, `workspace_defaults`, `workspace_defaults_set`, `workspace_create`, `workspace_update` |
 | Use live data | `data_read`, `data_write`, `data_history`, `data_export`, `data_restore`, `data_runtime`, `data_personal`, `connector_status`, `connector_run` |
+| Set up [live connectors](LIVE-ARTIFACTS.md#with-a-command-or-an-agent) | `connector_set_key`, `connector_approve`, `connector_connect`, `connector_disconnect` |
 | [Administer a server](#administer-a-server) | `admin_read`, `admin_artifact_read`, `admin_settings_set`, `admin_maintenance`, `admin_preview_key_rotate`, `admin_tag_group`, `admin_user_update`, `admin_artifact_update`, `admin_artifact_access` |
 
 To read through a passcode, call `unlock` with it once, then pass the returned `unlock_proof` to the reading tools. For a separate link, pass its token as `share_token` too. The proof works for 12 hours, or until the passcode is replaced.

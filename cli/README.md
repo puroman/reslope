@@ -846,7 +846,13 @@ also lists files.
 - `reslope connectors status <slug>` shows results and schedules.
 - `reslope connectors show <slug> [name]` shows all that a connector declares, for the owner and editors: where it sends requests, the
   header for the key, how often it runs, who can start it and what it writes. It never shows the stored key. A value in the
-  declaration whose name looks like a secret is replaced by `(not shown)`; a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser, at the address in `approval`.
+  declaration whose name looks like a secret is replaced by `(not shown)`; a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser at the address in `approval`, or with the next commands.
+- `reslope connectors set-key <slug> <name> --key-file <file>` stores or replaces its key. With `-` the key comes from the input, and
+  `--yes` is needed. The first key also approves what the connector declares.
+- `reslope connectors approve <slug> <name>` approves the declaration after a change.
+- `reslope connectors connect <slug> <name>` prints the link where the owner consents at Google or Linear, within ten minutes.
+- `set-key`, `approve` and `connect` are for the owner and need `reslope login --allow connectors`. `set-key` and `approve` show the
+  declaration and ask, or take `--yes` or `--dry-run`.
 - `reslope connectors run <slug> <name>` refreshes an approved connector.
 - `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-apps-and-notifications).
 
@@ -1081,6 +1087,7 @@ reslope logout --powers                    # ends them; you stay signed in
 | `workspaces` | `workspace show`, `artifacts`, `rename`, `defaults` and `members`, in the workspaces you administer | An administrator of a workspace |
 | `artifacts` | [`admin artifacts access`](#change-who-can-open-anybodys-artifact) for the artifacts in the workspaces you administer, for a reason that is recorded. For an administrator of the server it reaches every artifact on it and also [downloads](#download-anybodys-artifact) each one, and `admin` includes it | An administrator of a workspace or of the server |
 | `sign-ins` | [`tokens list`, `tokens approve`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
+| `connectors` | [`connectors set-key`, `approve` and `connect`](#official-versions-and-live-connectors) for your own artifacts, on a server with the feature `connector-tokens`. `admin` does not include it | Everybody, for their own artifacts |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
@@ -1140,8 +1147,7 @@ reslope notifications mark-read --all
 - **Both approvals** need a server with the feature `token-approvals`. Approve only what you started yourself.
 - **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. The
   host stands before the name. An app without a `host` chose its name itself, and the list says so.
-- **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the
-  browser. Data that it brought stays. A key stays valid at the other service until you end it there.
+- **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again. Data that it brought stays. A key stays valid at the other service until you end it there.
 - **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
   as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
   With `--json` a notification has the `slug` and `versionId` to open, on a server with the feature `notification-artifact`. They

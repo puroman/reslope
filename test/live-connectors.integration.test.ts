@@ -84,7 +84,7 @@ it.runIf(enabled)("connects the owner's private Google Docs grant and refreshes 
   await putUserSiteRole(rbacQuery, siteId, other.id, "editor", null);
   const body = { declarationHash: (await readStatus()).declarationHash };
   expect((await request("POST", endpoint + "/google", body, { cookie: otherCookie })).status).toBe(403);
-  expect((await request("POST", endpoint + "/google", body, { authorization: "Bearer " + token })).status).toBe(401);
+  expect((await request("POST", endpoint + "/google", body, { authorization: "Bearer " + token })).status).toBe(403);
   expect((await request("POST", endpoint + "/google", body, { origin: "https://elsewhere.test" })).status).toBe(401);
   expect((await request("PUT", endpoint + "/secret", { ...body, key: canary })).status).toBe(400);
 
@@ -261,7 +261,7 @@ it.runIf(enabled)("publishes and refreshes approved HTTPS data without disclosin
   const endpoint = site + "/connectors/metrics";
   const readStatus = async () => (await request("GET", site + "/connectors")).json();
   const { declarationHash } = await readStatus();
-  expect((await request("PUT", endpoint + "/secret", { key: canary, declarationHash, confirmedHost: host }, true)).status).toBe(401);
+  expect((await request("PUT", endpoint + "/secret", { key: canary, declarationHash, confirmedHost: host }, true)).status).toBe(403);
   expect((await request("PUT", endpoint + "/secret", { key: canary, declarationHash })).status).toBe(400);
   expect((await request("PUT", endpoint + "/secret", { key: canary, declarationHash, confirmedHost: host })).status).toBe(204);
   expect(await runNextScheduledConnector()).toBe(true);
@@ -289,7 +289,7 @@ it.runIf(enabled)("publishes and refreshes approved HTTPS data without disclosin
   expect(current.connectors[0].state).toBe("needs_approval");
   expect(await runNextScheduledConnector()).toBe(false);
   const approval = { declarationHash: current.declarationHash, confirmedHost: host };
-  expect((await request("POST", endpoint + "/approve", approval, true)).status).toBe(401);
+  expect((await request("POST", endpoint + "/approve", approval, true)).status).toBe(403);
   expect((await request("POST", endpoint + "/approve", { ...approval, declarationHash })).status).toBe(409);
   expect((await request("POST", endpoint + "/approve", { ...approval, confirmedHost: "wrong.example.test" })).status).toBe(400);
   expect((await request("POST", endpoint + "/approve", approval)).status).toBe(204);

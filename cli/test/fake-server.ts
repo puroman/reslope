@@ -162,7 +162,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "token-notification-target", "token-approvals", "artifact-launch"];
+  features = ["connector-tokens", "folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "token-notification-target", "token-approvals", "artifact-launch"];
   apps: AppRow[] = [];
   /** The app that asks at /oauth/authorize, and what was decided. */
   appRequest: AppRequest = { kind: "invalid", title: "Unknown application", message: "The server could not verify this application." };
@@ -171,6 +171,8 @@ export class Library {
   notifications: Notification[] = [];
   /** The connectors of each artifact. */
   connectors = new Map<string, ConnectorKey[]>();
+  /** The keys that were stored, in order. */
+  connectorKeys: string[] = [];
   /** The addresses that administer the server. A token needs the power too. */
   administrators = new Set<string>();
   /** What the server gives instead of the powers that were asked for. */
@@ -1450,10 +1452,10 @@ export class Library {
     return json(this.binding(old));
   }
 
-  /** Only a token with the power sign-ins. */
-  private mine(identity?: Identity) {
+  /** Only a token with this power. */
+  private mine(identity?: Identity, scope = "sign-ins") {
     if (!identity) fail(401, "Sign in with a browser to continue");
-    if (!identity.scopes?.includes("sign-ins")) fail(403, "This token was not given the power", { code: "insufficient_scope", scope: "sign-ins" });
+    if (!identity.scopes?.includes(scope)) fail(403, "This token was not given the power", { code: "insufficient_scope", scope });
     return identity;
   }
   private signIns(request: Request, identity: Identity | undefined, kind: string, id?: string) {
@@ -1468,10 +1470,18 @@ export class Library {
     found[1].ended = "token_revoked";
     return json({ ok: true });
   }
-  private connectorKey(request: Request, identity: Identity | undefined, slug: string, name: string) {
-    const { id } = this.mine(identity), row = this.connectors.get(slug)?.find(row => row.name === name) ?? fail(404, "connector not found");
-    if (this.sites.get(slug)?.owner !== id) fail(403, "This account does not have the role", { code: "role_required", scope: "sign-ins" });
-    Object.assign(row, { addedAt: null, state: "needs_key" });
+  private async connectorKey(request: Request, identity: Identity | undefined, slug: string, name: string, action: string) {
+    const scope = request.method === "DELETE" ? "sign-ins" : "connectors", { id } = this.mine(identity, scope), row = this.connectors.get(slug)?.find(row => row.name === name) ?? fail(404, "connector not found");
+    if (this.sites.get(slug)?.owner !== id) fail(403, "This account does not have the role", { code: "role_required", scope });
+    if (request.method === "DELETE") Object.assign(row, { addedAt: null, state: "needs_key" });
+    else {
+      const { declarationHash, confirmedHost, key } = await request.json();
+      if (declarationHash !== "0".repeat(64)) fail(409, "Connector declarations have changed. Reload them and try again.", { code: "declaration_conflict" });
+      if (action === "google" || action === "linear") return json({ authorizationUrl: `https://${action}.example/consent?state=one` });
+      if (row.declaration?.type === "http" && confirmedHost !== row.host) fail(400, "Confirm the HTTPS host that issued the connector key.", { code: "confirm_host" });
+      if (action === "secret") this.connectorKeys.push(key);
+      Object.assign(row, { state: "live", ...action === "secret" && { addedAt: 1000 } });
+    }
     return new Response(null, { status: 204 });
   }
   /** Pages of three. */
@@ -1584,7 +1594,7 @@ export class Library {
       const q = url.searchParams.get("q")!.toLowerCase();
       return json({ users: this.people.filter(row => !row.gone && [row.name, row.confirmed === false ? undefined : row.email].some(word => word?.toLowerCase().startsWith(q))).slice(0, 10).map(({ id, name = null, email, confirmed }) => ({ id, displayName: name, email: confirmed === false ? null : email })) });
     }
-    if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
+    if (area === "artifacts" && action === "connectors" && ["secret", "approve", "google", "linear"].includes(tail[1])) return this.connectorKey(request, identity, id, tail[0], tail[1]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
     if (area === "shares") return this.shared(request, url, identity, id, action);
     if (area === "artifacts" && action === "main-sharing" && tail[0] === "unlock") {

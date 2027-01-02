@@ -100,20 +100,18 @@ it("requires the right sign-in for each operation and reports the reason for ref
   const { id, headers: { cookie } } = await signIn(), token = await personalToken(id);
   const reader = await connectApp(id, "reader", "artifacts:read");
   const errors = [];
-  for (const [method, path] of [["GET", "tokens"], ["DELETE", "tokens/id"], ["GET", "connections"], ["DELETE", "connections/id"]]) {
+  for (const [method, path] of [["GET", "tokens"], ["POST", "tokens"], ["DELETE", "tokens/id"], ["GET", "connections"], ["DELETE", "connections/id"]]) {
     const refusal = await call(token, method, path, undefined, 403);
     expect(refusal).toMatchObject({ code: "insufficient_scope", scope: "sign-ins" });
     errors.push(refusal);
     await call(reader.headers, method, path, undefined, 401);
     await call({}, method, path, undefined, 401);
-    if (method === "DELETE") await call({ cookie }, method, path, undefined, 401);
+    if (method !== "GET") errors.push(await call({ cookie }, method, path, undefined, 401));
   }
   for (const [method, path] of [["PATCH", "folders/id"], ["DELETE", "folders/id"], ["POST", "folders/import"]]) {
     await call({ cookie }, method, path, undefined, 401);
     expect(await call(reader.headers, method, path, undefined, 403)).toMatchObject({ code: "insufficient_scope", scope: "artifacts:write" });
   }
-  const refused: Credentials[] = [{ cookie }, { origin, ...await personalToken(id, "sign-ins") }];
-  for (const who of refused) errors.push(await call(who, "POST", "tokens", { name: "Laptop" }, 401));
   errors.push(await call({ cookie, origin }, "POST", "tokens", { name: "x".repeat(81) }, 400));
   errors.push(await call({ cookie, origin }, "POST", "tokens", { name: "x".repeat(4096) }, 413));
   const declared = request("/api/v1/me/tokens", { cookie, origin, "content-length": "999999999" }, "POST", { name: "Laptop" });

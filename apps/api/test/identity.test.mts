@@ -210,7 +210,8 @@ test("standalone identity preserves browser, device and audience-bound PKCE sess
     assert.equal(grant.user.email, owner.email);
     assert.equal((await submit("/api/v1/device/poll", poll)).status, 400);
     assert.equal((await whoami(bearer(grant.token))).user.id, owner.id);
-    assert.equal((await submit("/api/v1/device/approve", approve, { ...bearer(grant.token), origin })).status, 401);
+    const refusedApproval = await json(await submit("/api/v1/device/approve", approve, { ...bearer(grant.token), origin }), 403);
+    assert.equal(refusedApproval.code, "insufficient_scope");
     const client = new Client({ name: "identity-acceptance", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(api.base + "/mcp"), { requestInit: { headers: bearer(grant.token) } }));
     try { assert.ok((await client.listTools()).tools.some(tool => tool.name === "reslope_find")); }

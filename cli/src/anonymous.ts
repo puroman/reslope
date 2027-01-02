@@ -17,7 +17,7 @@ import { among } from "./workspace.js";
 export const proofFor = (baseUrl: string) => ({ cookie: storedProof(baseUrl), keep: (cookie: string) => keepProof(baseUrl, cookie) });
 
 /** The commands and groups that do nothing without an account. */
-const ACCOUNT = new Set(["login", "logout", "whoami", "accounts", "claim", "transfer", "templates", "folders", "pins", "tokens", "apps", "notifications", "shortcuts", "admin", "workspace", "mcp", "defaults", "connectors disconnect"]);
+const ACCOUNT = new Set(["login", "logout", "whoami", "accounts", "claim", "transfer", "templates", "folders", "pins", "tokens", "apps", "notifications", "shortcuts", "admin", "workspace", "mcp", "defaults", "connectors disconnect", "connectors set-key", "connectors approve", "connectors connect"]);
 /** Refuses what --anonymous would have to ignore. */
 export function checkAnonymous(command: string, action: Command, { account, tenant }: { account?: string; tenant?: string }) {
   if (account !== undefined) usage("--anonymous works without an account, so leave out --account. Name the server with --base");
