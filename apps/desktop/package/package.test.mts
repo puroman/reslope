@@ -48,7 +48,7 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   // The data folder of a person has this name. It stays when the identifier changes.
   const { productName, main } = JSON.parse(files.get("package.json")!());
   assert.deepEqual([productName, main], ["Reslope", "dist/main.js"]);
-  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), [...mac ? ["Assets.car"] : [], "LICENSE.electron.txt", "LICENSES.chromium.html", ...windows ? ["LICENSES.txt"] : [], "app.asar", ...mac ? ["electron.icns"] : [], ...windows ? ["icon.ico", "version.json"] : ["local"]]);
+  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), [...mac ? ["Assets.car"] : [], "LICENSE.electron.txt", "LICENSES.chromium.html", ...windows ? ["LICENSES.txt"] : [], "app.asar", ...mac ? ["electron.icns"] : [], ...windows ? ["icon.ico"] : ["local"], ...mac ? [] : ["spelling"], ...windows ? ["version.json"] : []]);
   if (!windows) assert.deepEqual(check(join(resources, "local"), root), []);
   const { version: _, ...wire } = await getCurrentFuseWire(program);
   assert.deepEqual(wire, Object.fromEntries(Object.entries(fuses).map(([fuse, on]) => [fuse, (on ? "1" : "0").charCodeAt(0)])));
@@ -142,6 +142,42 @@ it("opens on Windows without a library on this computer, and offers only a serve
   } finally {
     app.kill();
     await app.gone;
+  }
+});
+
+it("checks English spelling with a dictionary of its own, and no other language", { skip: mac }, async () => {
+  // The language of Windows itself is the one of the person at this computer.
+  for (const [system, language] of windows ? [["", "en-US"]] : [["en_GB", "en-GB"], ["de_DE", ""]]) {
+    const path = newProfile(), app = openProgram(inside(tried).program, path, [], { LANGUAGE: system });
+    try {
+      for (const end = Date.now() + 30_000; !await app.ask("run", 0, `document.body.innerText.includes("Welcome")`).catch(() => false); await Bun.sleep(50)) assert.ok(Date.now() < end && app.exitCode === null, "There is no first screen");
+      type Found = { misspelledWord: string; dictionarySuggestions: string[] };
+      const look = (x: number) => app.ask<Found>("spelling", 0, x, 25);
+      let found: Found;
+      // A page gets the dictionary a moment after its start, and the checker does not go back to what was written before.
+      const end = Date.now() + 20_000;
+      do {
+        await app.ask("run", 0, `{
+          document.querySelector("#words")?.remove();
+          const field = document.body.appendChild(Object.assign(document.createElement("textarea"), { id: "words" }));
+          field.style.cssText = "position: fixed; inset: 0 auto auto 0; z-index: 9999; width: 400px; height: 100px; font-size: 40px";
+          field.focus();
+        }`);
+        await app.ask("focus", 0);
+        await app.ask("write", 0, "speling colour ");
+        await Bun.sleep(1000);
+        found = await look(40);
+      } while (language && !found.misspelledWord && Date.now() < end);
+      assert.equal(await app.ask("run", 0, `document.querySelector("#words").value`), "speling colour ");
+      assert.deepEqual([found.misspelledWord, found.dictionarySuggestions.includes("spelling"), await app.ask("dictionaries")], language ? ["speling", true, ["initialized " + language]] : ["", false, []]);
+      assert.equal((await look(200)).misspelledWord, language === "en-US" ? "colour" : "");
+      assert.deepEqual(existsSync(join(path, "Dictionaries")) ? readdirSync(join(path, "Dictionaries")).map(name => name.slice(0, 5)) : [], language ? [language] : []);
+      assert.deepEqual(app.faults, []);
+    } finally {
+      app.kill();
+      await app.gone;
+      rmSync(path, { recursive: true, force: true, maxRetries: 10 });
+    }
   }
 });
 

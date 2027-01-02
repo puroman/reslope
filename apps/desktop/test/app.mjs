@@ -130,6 +130,9 @@ app.on("session-created", session => {
     late = false;
   };
 });
+/** What Chromium says about its dictionaries. */
+const spelling = [];
+app.on("session-created", session => { for (const event of ["initialized", "download-begin", "download-failure"]) session.on("spellcheck-dictionary-" + event, (_event, language) => spelling.push(event + " " + language)); });
 /** Electron cannot say which colour a view has, and a locked screen gives no picture of it. */
 const colours = new Map(), { setBackgroundColor } = WebContentsView.prototype;
 WebContentsView.prototype.setBackgroundColor = function (colour) {
@@ -236,6 +239,20 @@ const actions = {
     const input = views[view].debugger;
     if (!input.isAttached()) input.attach();
     await input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  },
+  /** What the spell checker says about the word at a point, which a click with the right button asks for. */
+  async spelling(view, x, y) {
+    const input = views[view].debugger, asked = once(views[view], "context-menu");
+    if (!input.isAttached()) input.attach();
+    for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 }).catch(() => {});
+    const [, { misspelledWord, dictionarySuggestions }] = await asked;
+    return { misspelledWord, dictionarySuggestions };
+  },
+  /** What has happened to the dictionaries so far. */
+  dictionaries: () => [...new Set(spelling)],
+  /** Writes text with the keys, because the spell checker leaves other text alone. */
+  write(view, text) {
+    for (const keyCode of text) for (const type of ["keyDown", "char", "keyUp"]) views[view].sendInputEvent({ type, keyCode: keyCode === " " && type !== "char" ? "Space" : keyCode });
   },
   /** Presses a button at the side of the mouse, "back" or "forward". */
   side(view, button) {
