@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as brand from "@reslope/contracts/brand-card";
 import * as palette from "@reslope/contracts/look";
 import { listenerConfig } from "../apps/api/src/runtime-config";
-import { readInstance } from "../apps/api/src/instance";
+import { readInstance } from "@/lib/application/instance";
 import { standaloneErrorPage } from "@/lib/standalone-page";
 
 const { builtInLook } = brand;

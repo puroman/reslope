@@ -18,7 +18,7 @@ signed-in person | See my upload and data limits | GET /api/v1/auth/me | whoami 
 anyone | List connections on this machine | - | accounts list | -
 anyone | Switch the current connection | - | accounts use | -
 anyone | Remove a connection | - | accounts remove | -
-anyone | See the server's name, version, sign-in options | GET /api/v1/instance | server info | -
+anyone | See the server's name, version, sign-in options | GET /api/v1/instance | server info | reslope_server_info
 signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | -
 signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | -
 signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | reslope_sign_in_start, reslope_sign_in_poll
@@ -103,8 +103,8 @@ reader | Get a temporary address that shows one version without signing in | GET
 reader | Read through a share link | GET /api/v1/artifacts/{slug}/text | --share-token | reslope_read
 reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | info ADDRESS | reslope_open_share
 reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | reslope_unlock
-reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
-reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | -
+reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | reslope_collection
+reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | reslope_wait
 reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | reslope_access_explain
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -
 signed-in person | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | - | exception E10 | -
@@ -138,7 +138,7 @@ editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | access rev
 editor | List the roles I can give | GET /api/v1/authorization/roles | access roles | reslope_access_roles
 editor | List what I can manage | GET /api/v1/authorization/resources | access managed | reslope_access_managed
 workspace admin | See and change who can open someone else's artifact, with a recorded reason | GET /api/v1/artifacts/{slug}/sharing | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
-signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | -
+signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | reslope_people_search
 editor | Invite someone to use one private app | POST /api/v1/artifacts/{slug}/app-access | access app invite | reslope_app_invite
 editor | List invited people and revoke app access | GET /api/v1/artifacts/{slug}/sharing, DELETE /api/v1/artifacts/{slug}/app-access | access app list, access app revoke | reslope_get_main_sharing, reslope_app_end
 signed-in person | Accept an app invitation or leave the app | POST /api/v1/shares/{token}/join, DELETE /api/v1/artifacts/{slug}/app-access | access app join, access app leave | reslope_app_join, reslope_app_end
@@ -154,7 +154,7 @@ editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{
 editor | Add or remove people on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId}, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | access links update --add --remove | reslope_share_invite, reslope_share_uninvite, reslope_update_share
 editor | Revoke a link | DELETE /api/v1/artifacts/{slug}/shares/{shareId} | access links revoke | reslope_revoke_share
 editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | reslope_views
-editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | audit | -
+editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | audit | reslope_admin_activity
 
 ## Folders, pins, sharing defaults
 signed-in person | Prepare a personal shortcut to an artifact | GET /api/v1/artifacts/{slug}/launch | shortcuts prepare | reslope_shortcut_prepare

@@ -33,7 +33,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List connections on this machine | anyone | `reslope accounts list` |  |
 | Switch the current connection | anyone | `reslope accounts use` |  |
 | Remove a connection | anyone | `reslope accounts remove` |  |
-| See the server's name, version, sign-in options | anyone | `reslope server info` |  |
+| See the server's name, version, sign-in options | anyone | `reslope server info` | `reslope_server_info` |
 | List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
 | Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
 | Create a named personal token for another program | signed-in person | `reslope tokens create --out` | `reslope_sign_in_start`, `reslope_sign_in_poll` |
@@ -127,8 +127,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
 | Open a share link from its address alone: what it is, what it allows | reader | `reslope info ADDRESS` | `reslope_open_share` |
 | Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` | `reslope_unlock` |
-| List a shared folder or library by its link | reader | `reslope find --collection` |  |
-| Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
+| List a shared folder or library by its link | reader | `reslope find --collection` | `reslope_collection` |
+| Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` | `reslope_wait` |
 | What may I do with this artifact, and why | reader | `reslope access explain` | `reslope_access_explain` |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
@@ -168,7 +168,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List the roles I can give | editor | `reslope access roles` | `reslope_access_roles` |
 | List what I can manage | editor | `reslope access managed` | `reslope_access_managed` |
 | See and change who can open someone else's artifact, with a recorded reason | workspace admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
-| Look up a person by name or address | signed-in person | `reslope people search` |  |
+| Look up a person by name or address | signed-in person | `reslope people search` | `reslope_people_search` |
 | Invite someone to use one private app | editor | `reslope access app invite` | `reslope_app_invite` |
 | List invited people and revoke app access | editor | `reslope access app list`, `reslope access app revoke` | `reslope_get_main_sharing`, `reslope_app_end` |
 | Accept an app invitation or leave the app | signed-in person | `reslope access app join`, `reslope access app leave` | `reslope_app_join`, `reslope_app_end` |
@@ -184,7 +184,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Add or remove people on a link | editor | `reslope access links update --add --remove` | `reslope_share_invite`, `reslope_share_uninvite`, `reslope_update_share` |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
 | See who opened an artifact, and how often | editor | `reslope views` | `reslope_views` |
-| See what administrators did to an artifact | editor | `reslope audit` |  |
+| See what administrators did to an artifact | editor | `reslope audit` | `reslope_admin_activity` |
 
 ## Folders, pins, sharing defaults
 
