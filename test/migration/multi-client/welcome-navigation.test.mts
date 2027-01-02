@@ -65,10 +65,8 @@ for (const mount of ["", "/migration"]) {
     const reader = publicUrl + "/s/" + slug;
     const back = "[data-viewer-return]";
     const expectBack = async (url: any) => {
-      await revealReader(owner);
       try {
-        await owner.waitForFunction((selector, result) => (document.querySelector(selector) as HTMLAnchorElement)?.href === result,
-          { timeout: 7000 }, back, url);
+        await revealReader(owner, url);
       } catch (error) {
         const actual = await owner.evaluate(selector => ({ url: location.href, back: (document.querySelector(selector) as HTMLAnchorElement)?.href,
           returnState: history.state?.artifactViewerReturn }), back);
