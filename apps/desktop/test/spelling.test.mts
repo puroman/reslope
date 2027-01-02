@@ -26,9 +26,9 @@ it("puts its dictionary in place once, again after damage, and never asks the ne
     const asked: unknown[] = [], session = { setSpellCheckerDictionaryDownloadURL: (address: string) => { asked.push(address); }, setSpellCheckerLanguages: (names: string[]) => { asked.push(names); } };
     const nowhere = "reslope-nowhere://none/";
     for (const [inside, system, expected] of [[from, "en-GB", ["en-GB"]], [from, "fr-FR", []], [undefined, "en-GB", []], [join(folder, "missing"), "en-GB", []]] as const) {
-      const use = createSpelling(inside, data, [system]);
-      use(session);
-      use(session);
+      const give = createSpelling(inside, data, [system]);
+      give(session);
+      give(session);
       assert.deepEqual(asked.splice(0), [nowhere, expected, nowhere, expected]);
     }
     assert.equal(readFileSync(placed, "utf8"), name);
