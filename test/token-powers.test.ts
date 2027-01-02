@@ -169,21 +169,66 @@ async function everything() {
   return { ada, ...await token(ada, every) };
 }
 
+describe("approving with a token", () => {
+  const approve = (headers: Headers, user_code: string, scopes?: string[]) => send("POST", "/api/v1/device/approve", headers, { user_code, scopes });
+  const ask = (scopes?: string[]) => made("POST", "/api/v1/device/start", {}, { name: "Printer", scopes });
+  const collect = (device_code: string) => made("POST", "/api/v1/device/poll", {}, { device_code });
+
+  it("needs sign-ins, a confirmation each time, and ends the new token with its own", async () => {
+    const ada = await member(), until = Date.now() + 3_600_000, { headers, id } = await token(ada, "sign-ins", until);
+    const { user_code, device_code } = await ask();
+    expect(brief(await approve((await token(ada)).headers, user_code, []))).toEqual([403, "insufficient_scope"]);
+    expect((await approve(await appToken(ada, "artifacts:read artifacts:write"), user_code, [])).status).toBe(401);
+    expect((await approve(headers, user_code)).json).toMatchObject({ code: "confirm_scopes", name: "Printer", scopes: [], expiresAt: until });
+    expect(await collect(device_code)).toEqual({ status: "pending" });
+    expect((await approve(headers, user_code, [])).json).toEqual({ ok: true });
+    const fresh = await collect(device_code);
+    expect(fresh).toMatchObject({ status: "approved", access: "full", scopes: [], expiresAt: until, user: { email: ada.email } });
+    expect(await made("GET", "/api/v1/auth/me", bearer(fresh.token))).toMatchObject({ user: { id: ada.id }, token: { name: "Printer", expiresAt: until } });
+    expect(await rbacQuery("SELECT target_id, token_id, reason FROM rbac_audit WHERE actor_id=$1 AND action='device.approve'", [ada.id]))
+      .toEqual([{ target_id: user_code, token_id: id, reason: '{"name":"Printer"}' }]);
+    const reader = await ask(["read"]);
+    expect((await approve(headers, reader.user_code, ["read"])).status).toBe(200);
+    expect(await collect(reader.device_code)).toMatchObject({ access: "read", expiresAt: until });
+    await rbacQuery("UPDATE publish_tokens SET expires_at=$1 WHERE name='Printer'", [Date.now() - 1]);
+    expect(brief(await send("GET", "/api/v1/me/artifacts", bearer(fresh.token)))).toEqual([401, "token_expired"]);
+  });
+
+  it("hands on only powers that the token has, while the person still has the role", async () => {
+    const ada = await member(), { headers } = await token(ada, "sign-ins"), both = await token(ada, "sign-ins workspaces");
+    serverAdmins(ada);
+    await administers(ada);
+    const admin = await ask(["admin"]), workspaces = await ask(["workspaces"]);
+    for (const sent of [headers, both.headers, { ...ada.headers, ...headers }]) expect((await approve(sent, admin.user_code, ["admin"])).json).toMatchObject({ code: "insufficient_scope", scope: "admin" });
+    expect(await collect(admin.device_code)).toEqual({ status: "pending" });
+    expect((await approve(both.headers, workspaces.user_code, [])).json).toMatchObject({ code: "confirm_scopes", scopes: ["workspaces"] });
+    expect((await approve(both.headers, workspaces.user_code, ["workspaces"])).status).toBe(200);
+    expect(await collect(workspaces.device_code)).toMatchObject({ scopes: ["workspaces"] });
+    const eve = await member(), plain = await token(eve, "sign-ins workspaces");
+    expect((await approve(plain.headers, (await ask(["workspaces"])).user_code, ["workspaces"])).json).toMatchObject({ code: "role_required", scope: "workspaces" });
+    expect((await approve(ada.headers, admin.user_code, ["admin"])).json).toEqual({ ok: true });
+  });
+
+  it("approves nothing when the token ends meanwhile", async () => {
+    const ada = await member(), { headers, end } = await token(ada, "sign-ins"), { user_code, device_code } = await ask();
+    hook.writing = () => end();
+    expect((await approve(headers, user_code, [])).status).toBe(401);
+    expect(await collect(device_code)).toEqual({ status: "pending" });
+  });
+});
+
 describe("never, with every scope and every role", () => {
-  it("creates a token, approves anything or stores a key", async () => {
+  it("creates a token or stores a key", async () => {
     const { ada, headers } = await everything(), key = await connected(ada);
-    const { user_code } = await made("POST", "/api/v1/device/start", {}, { scopes: ["admin"] });
     const count = () => rbacQuery("SELECT id, scopes, expires_at FROM publish_tokens ORDER BY id"), before = await count();
     for (const sent of [headers, { ...headers, origin: home }, { ...ada.headers, ...headers }]) {
       for (const [method, path, data] of [
-        ["POST", "/api/v1/me/tokens", { name: "Another" }], ["POST", "/api/v1/device/approve", { user_code, scopes: ["admin"] }],
+        ["POST", "/api/v1/me/tokens", { name: "Another" }],
         ["PUT", key.path + "/secret", key.store], ["POST", key.path + "/approve", key.store],
         ["POST", key.path + "/google", key.store], ["POST", key.path + "/linear", key.store],
       ] as const) expect((await send(method, path, sent, data)).status, path).toBe(401);
     }
-    expect((await send("POST", "/oauth/decision", { ...headers, origin: home }, "request=x&decision=allow")).status).toBeGreaterThanOrEqual(400);
     expect(await count()).toEqual(before);
-    expect((await made("POST", "/api/v1/device/approve", ada.headers, { user_code, scopes: ["admin"] })).ok).toBe(true);
   });
 
   it("opens or changes the artifacts and comments of somebody else, also with a reason", async () => {

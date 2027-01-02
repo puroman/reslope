@@ -6,7 +6,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 18 | 4 | 0 |
+| Signing in and accounts | 20 | 2 | 0 |
 | Publishing and editing | 33 | 0 | 0 |
 | Templates | 8 | 0 | 0 |
 | Finding and reading | 29 | 2 | 0 |
@@ -17,7 +17,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 18 | 3 | 0 |
 | Workspaces | 14 | 0 | 0 |
 | Running the server | 29 | 0 | 0 |
-| **All** | 243 | 9 | 0 |
+| **All** | 245 | 7 | 0 |
 
 ## Signing in and accounts
 
@@ -36,14 +36,14 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See the server's name, version, sign-in options | anyone | `reslope server info` |  |
 | List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
 | Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
-| Create a named personal token for another program | signed-in person | `reslope tokens create --out` |  |
+| Create a named personal token for another program | signed-in person | `reslope tokens create --out` | `reslope_sign_in_start`, `reslope_sign_in_poll` |
 | Create a token that can only read, for another program | signed-in person | `reslope tokens create --read-only` |  |
 | Sign in on this machine so that it can only read | signed-in person | `reslope login --read-only` |  |
 | List connected apps and what they may do | signed-in person | `reslope apps list` |  |
 | Disconnect an app | signed-in person | `reslope apps disconnect --yes --dry-run` |  |
-| Approve a new device or command line | signed-in person | Only in a browser |  |
+| Approve a new device or command line | signed-in person | `reslope tokens approve --yes --dry-run` | `reslope_sign_in_approve` |
 | Sign in at the identity provider | signed-in person | Only in a browser |  |
-| Allow or refuse an app that asks for access | signed-in person | Only in a browser |  |
+| Allow or refuse an app that asks for access | signed-in person | `reslope apps approve --yes --decline --dry-run` | `reslope_app_review`, `reslope_app_decide` |
 | Claim artifacts that were made in a browser before signing in | signed-in person | Only in a browser |  |
 
 ## Publishing and editing
@@ -332,9 +332,7 @@ What gives an agent more power needs a person. What only shows or takes away acc
 
 | Ability | Reason |
 | --- | --- |
-| Approve a new device or command line | A token could otherwise create more tokens. |
 | Sign in at the identity provider | The identity provider needs the person. |
-| Allow or refuse an app that asks for access | A token could otherwise let more programs in. |
 | Claim artifacts that were made in a browser before signing in | Only that browser holds the proof. |
 | Look at an artifact with the eyes: full screen, phone size, side by side | It needs eyes. |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | They are stored only in that browser. |

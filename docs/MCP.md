@@ -49,7 +49,7 @@ Sign in, open **Settings → Apps and tokens**, choose **New token** and put the
 }
 ```
 
-Keep the token in your private settings, never in a repository or a chat. Tokens can be created, listed and revoked only from a browser session, so a token cannot create another one. The same token works with the CLI as `RESLOPE_TOKEN`.
+Keep the token in your private settings, never in a repository or a chat. An ordinary token cannot create or approve another one. One with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token) can approve a program, with no more than it has itself. The same token works with the CLI as `RESLOPE_TOKEN`.
 
 ### Local MCP (stdio)
 
@@ -91,6 +91,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | To | Tools (without the `reslope_` prefix) |
 | --- | --- |
 | Check the connection and get instructions | `connection`, `guide` |
+| Connect another program or app | `sign_in_start`, `sign_in_poll`, `sign_in_approve`, `app_review`, `app_decide`. The approvals need a personal token with the [scope `sign-ins`](API.md#approve-a-device-or-an-app-with-a-token), such as in `RESLOPE_TOKEN` |
 | Find and read | `find`, `grep`, `get_artifact`, `read`, `export`, `preview_address` |
 | Publish and change | `publish`, `update`, `edit`, `fork_options`, `fork`, `restore_version`, `delete`, `set_preview` |
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_list`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |

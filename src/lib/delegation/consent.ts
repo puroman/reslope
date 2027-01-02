@@ -10,11 +10,13 @@ interface Consent extends Secrets {
   insertOauthAuthorization(row: OauthAuthorization): Promise<void>;
   getOauthAuthorization(id: string): Promise<OauthAuthorization | null>;
   consumeOauthAuthorization(id: string, when: number): Promise<boolean>;
-  approveOauthAuthorization(id: string, user: string, answer: { codeHash: string; grantId: string; expiresAt: number }, when: number): Promise<boolean>;
+  approveOauthAuthorization(id: string, user: string, answer: { codeHash: string; grantId: string; expiresAt: number; grantExpiresAt?: number | null }, when: number): Promise<boolean>;
 }
 
 const windowMs = 600_000, sessionCodeMs = 60_000;
 const fields = ["client_id", "redirect_uri", "state", "response_type", "code_challenge", "code_challenge_method", "resource", "scope"];
+/** A session opens everything a browser can do, which no personal token can. */
+const needsBrowser = (scopes: string[]) => scopes.includes(SCOPE_SESSION);
 const invalid = (title: string, message: string) => ({ kind: "invalid" as const, title, message });
 
 function reply(address: string, state: string | null, issuer: string, result: Record<string, string>) {
@@ -26,7 +28,7 @@ function reply(address: string, state: string | null, issuer: string, result: Re
 }
 
 export function consent(io: Consent) {
-  async function begin(query: URLSearchParams, issuer: string, account: string | null, byToken: boolean) {
+  async function begin(query: URLSearchParams, issuer: string, account: string | null, by: "browser" | "approver" | "token") {
     for (const name of fields) {
       const values = query.getAll(name);
       if (values.length > 1 || values[0]?.length > 2048) return invalid("Invalid authorization request", "Check the length and number of " + name + " values.");
@@ -56,13 +58,14 @@ export function consent(io: Consent) {
     const scopes = resource === issuer + "/api" ? apiGrantedScopes(scope, client.kind === "app") : grantedScopes(scope);
     if (!scopes) return refuse("invalid_scope", "Check the requested scopes");
     if (!account) return { kind: "login" as const };
-    if (byToken) return invalid("Browser sign-in required", "Open the application request in a signed-in browser.");
+    if (by === "token") return invalid("Browser sign-in required", "Open the application request in a signed-in browser, or use a personal token with the power sign-ins.");
+    if (by === "approver" && needsBrowser(scopes)) return invalid("Browser sign-in required", "This application asks for a full browser session. Only a person in a signed-in browser can allow that.");
 
     const requestId = io.random(32);
     await io.insertOauthAuthorization({
       id: requestId, userId: account, createdAt, expiresAt: createdAt + windowMs, resource, scope: scopes.join(" "),
       clientName: listedName(client, redirectUri), clientId: client.id, state, redirectUri, codeChallenge,
-      grantId: null, codeHash: null, consumedAt: null, approvedAt: null,
+      grantId: null, codeHash: null, consumedAt: null, approvedAt: null, grantExpiresAt: null,
     });
     await io.noteClientUse(client, createdAt);
     const { host, protocol } = new URL(redirectUri);
@@ -72,7 +75,8 @@ export function consent(io: Consent) {
       clientHost: client.kind === "metadata-document" ? new URL(client.id).host : null };
   }
 
-  async function answer(id: string, user: string, issuer: string, allow: boolean) {
+  /** `until` is the end of the personal token that answers, and null for a browser. The connection does not outlive it. */
+  async function answer(id: string, user: string, issuer: string, allow: boolean, until: number | null = null) {
     const expired = new OauthError("invalid_request", "Start a new authorization request from the app.");
     const now = io.now(), row = id && await io.getOauthAuthorization(id);
     if (!row || row.userId !== user || !matchesResource(row.resource, issuer) || now >= row.expiresAt ||
@@ -81,9 +85,11 @@ export function consent(io: Consent) {
       await io.consumeOauthAuthorization(id, now);
       return reply(row.redirectUri, row.state, issuer, { error: "access_denied", error_description: "Permission declined" });
     }
+    const session = needsBrowser(parseScopeList(row.scope));
+    if (session && until !== null) throw new OauthError("access_denied", "Only a person in a signed-in browser can allow a full browser session.", 403);
     const code = io.random(32);
-    const lifetime = parseScopeList(row.scope).includes(SCOPE_SESSION) ? sessionCodeMs : windowMs;
-    const approved = { codeHash: io.hash(code), expiresAt: now + lifetime, grantId: "grant_" + io.random(16) };
+    const lifetime = session ? sessionCodeMs : windowMs;
+    const approved = { codeHash: io.hash(code), expiresAt: now + lifetime, grantId: "grant_" + io.random(16), grantExpiresAt: until };
     if (!await io.approveOauthAuthorization(id, user, approved, now)) throw expired;
     return reply(row.redirectUri, row.state, issuer, { code });
   }

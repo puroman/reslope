@@ -49,8 +49,8 @@ it("keeps the guide under 8 KB and mentions every tool an agent calls directly",
   expect(Buffer.byteLength(guide)).toBeLessThan(8 * 1024);
   const names = new Set<string>([...mcpTools, ...dataMcpTools].map(([name]) => name));
   // The guide names these tools as families. Their own descriptions say the rest.
-  for (const family of ["workspace", "access"]) expect(guide).toContain(`\`reslope_${family}_*\``);
-  const direct = [...names].filter((name) => !/^reslope_(?:upload|workspace|access)_/.test(name) && name !== "reslope_guide");
+  for (const family of ["workspace", "sign_in", "access"]) expect(guide).toContain(`\`reslope_${family}_*\``);
+  const direct = [...names].filter((name) => !/^reslope_(?:upload|workspace|sign_in|access)_/.test(name) && name !== "reslope_guide");
   for (const name of direct) expect(guide, name).toContain(name);
   const bare = [...guide.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]).filter((word) => word.includes("_") && names.has(`reslope_${word}`));
   expect(bare).toEqual([]);

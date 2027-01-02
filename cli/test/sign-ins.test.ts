@@ -286,6 +286,39 @@ it("apps list says in plain words what each may do, and disconnect ends what was
   expect(await terminal(losing("app_2"))("apps", "disconnect", "app_2", "app_3", "--yes", "--json")).toMatchObject({ code: 5, value: { ended: [], unclear: ["app_2"], notEnded: ["app_3"] }, error: { next: expect.stringMatching(/ apps list$/) } });
 });
 
+it("tokens approve shows what a program asks for, and approves exactly that once it is confirmed", async ({ server }) => {
+  const { cli, terminal, name } = await ann(server, ["sign-ins"]), { state } = server, c = new ReslopeClient({ baseUrl: server.url, token: null });
+  const waiting = () => [...state.grants.values()].at(-1)!.status;
+  await c.deviceStart({ name: nasty });
+  expect((await cli("tokens", "approve", "ABCD-EFGH", "--json")).code).toBe(2);
+  expect((await cli("tokens", "approve", "ABCD-EFGH", "--dry-run", "--json")).value).toEqual({ name: nasty, powers: [], access: "full", expiresAt: expect.any(Number), approved: false, dryRun: true });
+  const asked: string[] = [], answering = (word: string) => terminal(undefined, async question => { asked.push(question); return word; });
+  expect((await answering("no")("tokens", "approve", "ABCD-EFGH")).code).toBe(1);
+  expect(asked[0]).toMatch(/^Give [^\n]* a token for your account\?\nIt publishes and changes[^]*It ends on \d{4}-/);
+  expect(waiting()).toBe("pending");
+  expect((await answering("yes")("tokens", "approve", "ABCD-EFGH")).code).toBe(0);
+  expect(waiting()).toBe("approved");
+  expect(await cli("tokens", "approve", "ABCD-EFGH", "--yes", "--json")).toMatchObject({ code: 1, error: { code: "code_invalid" } });
+  await c.deviceStart({ name: "Root", scopes: ["admin"] });
+  expect(await cli("tokens", "approve", "ABCD-EFGH", "--yes", "--json")).toMatchObject({ code: 3, error: { code: "insufficient_scope", next: `reslope --account=${name} login --allow admin` } });
+  expect(waiting()).toBe("pending");
+  state.features = state.features.filter(feature => feature !== "token-approvals");
+  expect(await cli("tokens", "approve", "ABCD-EFGH", "--yes", "--json")).toMatchObject({ code: 1, error: { code: "not_supported" } });
+});
+
+it("apps approve shows the app, and prints the address that finishes the answer", async ({ server }) => {
+  const { cli } = await ann(server, ["sign-ins"]), { state } = server, url = server.url + "/oauth/authorize?client_id=notes&state=a%26b";
+  expect(await cli("apps", "approve", url, "--yes", "--json")).toMatchObject({ code: 1, error: { code: "app_refused", message: expect.stringContaining("Unknown application") } });
+  state.appRequest = { kind: "consent", requestId: "req_1", clientName: nasty, clientHost: null, returnHost: "127.0.0.1:4510", returnKind: "loopback", scopes: ["artifacts:read"] };
+  expect((await cli("apps", "approve", "https://elsewhere.example/oauth/authorize?client_id=notes", "--yes")).code).toBe(2);
+  expect((await cli("apps", "approve", url, "--json")).code).toBe(2);
+  expect((await cli("apps", "approve", url, "--dry-run")).out).toMatch(/Nothing was sent[^]*It chose its name itself[^]*The answer goes to 127\.0\.0\.1:4510[^]*artifacts:read/);
+  expect(state.decision).toBeUndefined();
+  expect((await cli("apps", "approve", url, "--decline", "--json")).value).toMatchObject({ decision: "decline", location: expect.stringContaining("access_denied") });
+  const { code, value } = await cli("apps", "approve", url, "--yes", "--json");
+  expect({ code, value, decided: state.decision }).toEqual({ code: 0, decided: "allow", value: { app: { name: nasty, host: null, returnHost: "127.0.0.1:4510", scopes: ["artifacts:read"] }, decision: "allow", location: "http://127.0.0.1:4510/complete?code=once" } });
+});
+
 it("connectors disconnect removes a stored key once it is confirmed, and says what stops", async ({ dir, server }) => {
   const { cli, terminal, power } = await ann(server, ["sign-ins"]), { state } = server;
   const c = new ReslopeClient({ baseUrl: server.url, token: other(server, "Mine").key }), { slug } = await c.createPaste("<p>Tide</p>");

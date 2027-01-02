@@ -48,6 +48,11 @@ export function signIns(session: Session) {
   const asks = t("It always shows first what ends. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.");
   const allow = t("Needs the power sign-ins: reslope login --allow sign-ins.");
 
+  /** As the server refuses the change itself, but before anything is shown or asked. */
+  async function empowered(c: ReslopeClient) {
+    const { user, token } = await c.me();
+    if (!covers(token?.scopes ?? [], "sign-ins")) throw new ApiError(user ? 403 : 401, "Sign in with a personal account", user && { code: "insufficient_scope", scope: "sign-ins" });
+  }
   async function own(c: ReslopeClient): Promise<Own> {
     const { everyday } = chosen().selection!, idOf = async (c: ReslopeClient) => (await c.me()).token?.id;
     return { powers: await idOf(c), everyday: everyday ? await idOf(make(c.baseUrl, everyday).setContext(context())).catch(error => {
@@ -133,7 +138,38 @@ export function signIns(session: Session) {
       emit({ created: true, id, name, access: readOnly ? "read" : "full", file, email: person.email ?? null, baseUrl: c.baseUrl }, () => say([t("Token \"{name}\" written to {file}. Only you can read the file.", { name, file }), ...readOnly ? [t("It can only read.")] : [], ...id ? [t("End it with: {command}", { command: next("tokens revoke", id) })] : []]));
     });
 
-  const apps = program.command("apps").description(t("The apps that are connected to my account: list and disconnect them"));
+  /** A server without the feature lets only a browser approve. */
+  async function approvals(c: ReslopeClient) {
+    if (!(await c.features()).includes("token-approvals")) throw new CliError(t("{base} lets only a browser approve: its version is too old.", { base: c.baseUrl }), EXIT.failed, { code: "not_supported" });
+  }
+  const approving = (command: ReturnType<typeof program.command>) => command.option("--dry-run", t("show what asks for access, and approve nothing")).option("--yes", t("do it without asking"));
+  const mine = t("Approve only what you started yourself. --dry-run shows what asks. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.");
+
+  approving(tokens.command("approve").description(t("Approve a program that shows a sign-in code, and give it a token for my account")).argument("<code>", t("the eight letters that the program shows")))
+    .addHelpText("after", [allow, mine, t("The new token gets only powers that you have here, and ends no later than they do. For anything else approve in the browser.")].join(" "))
+    .action(async (code: string, { dryRun, yes }: Flags) => {
+      const confirm = confirmation(yes ?? dryRun);
+      await asAdmin(async c => {
+        await approvals(c);
+        // Without the powers that were shown, the server approves nothing and names them.
+        const asked = await c.approveDevice(code).then(() => { throw new Error(t("The server sent an empty or incomplete answer.")); }, error => {
+          const { code, body } = answer(error) ?? {};
+          if (code !== "confirm_scopes") throw error;
+          return body as { name?: string | null; scopes: string[]; expiresAt: number };
+        });
+        const { name = null, scopes, expiresAt } = asked, view = { name, powers: scopes.filter(scope => scope !== "read"), access: scopes.includes("read") ? "read" : "full", expiresAt };
+        const title = t("Give {name} a token for your account", { name: name ?? t("a program without a name") });
+        const effects = [view.access === "read" ? t("It can only read.") : view.powers.length ? t("extra powers: {scopes}", { scopes: view.powers.join(", ") }) : t("It publishes and changes what you can, without extra powers."),
+          t("It ends on {date}. End it earlier with reslope tokens revoke.", { date: when(expiresAt) })];
+        if (!dryRun) {
+          await confirm([title + "?", ...effects]);
+          await save(() => c.approveDevice(code, scopes) as Promise<{ ok?: true }>, { need: ["ok"], ...look(next("tokens list")) });
+        }
+        emit({ ...view, approved: !dryRun, dryRun }, () => say([...dryRun ? [t("Nothing was sent. This would happen:")] : [], title, ...effects]));
+      }, "sign-ins");
+    });
+
+  const apps = program.command("apps").description(t("The apps that are connected to my account: list, approve and disconnect them"));
   reads(apps.command("list")).description(t("Show connected apps, what each may do, since when, and its last use")).addHelpText("after", allow)
     .action(() => asAdmin(async c => {
       const { connections: rows } = await c.apps();
@@ -142,6 +178,31 @@ export function signIns(session: Session) {
         rows.forEach(row => io.out(appText(row)));
       });
     }, "sign-ins"));
+  approving(apps.command("approve").description(t("Allow or decline an app that asks to connect to my account")).argument("<url>", t("the /oauth/authorize address that the app opened")))
+    .option("--decline", t("refuse the app"))
+    .addHelpText("after", [allow, mine, t("It prints the address that takes the answer back to the app. Open it to finish, and keep it to yourself: it holds a code that works once. The connection ends no later than your extra powers. An app that asks for a full browser session can only be allowed in the browser.")].join(" "))
+    .action(async (address: string, { dryRun, yes, decline }: Flags & { decline?: true }) => {
+      const confirm = confirmation(yes ?? dryRun ?? decline);
+      await asAdmin(async c => {
+        const url = URL.parse(address);
+        if (!url || url.origin + url.pathname !== c.baseUrl + "/oauth/authorize") usage(t("Name the whole address that the app opened. It starts with {address}", { address: c.baseUrl + "/oauth/authorize" }));
+        await approvals(c);
+        await empowered(c);
+        const asked = await c.appRequest(url.searchParams);
+        if (asked.kind !== "consent") throw new CliError(asked.kind === "invalid" ? oneLine(asked.title + ": " + asked.message) : asked.kind === "login" ? "Sign in with a personal account"
+          : t("The app asked in a way that the server refuses: {reason}", { reason: oneLine(URL.parse(asked.location)?.searchParams.get("error_description") ?? "-") }), EXIT.failed, { code: "app_refused" });
+        const { clientName: name, clientHost: host, returnHost, scopes } = asked, app = { name, host, returnHost, scopes };
+        const title = t(decline ? "Decline {name}" : "Connect {name} to your account", { name });
+        const effects = [host ? t("Its description comes from {host}.", { host }) : t("It chose its name itself."), t("The answer goes to {host}.", { host: returnHost }), t("It asks for: {scopes}", { scopes: scopes.join(", ") })];
+        if (dryRun) return emit({ app, decision: null, location: null, dryRun }, () => say([t("Nothing was sent. This would happen:"), title, ...effects]));
+        if (!decline) await confirm([title + "?", ...effects]);
+        const { location } = await save(() => c.decideApp(asked.requestId, decline ? "decline" : "allow"), { need: ["location"], ...look(next("apps list")) });
+        emit({ app, decision: decline ? "decline" : "allow", location }, () => {
+          say([title, ...effects, t("Open this address to finish:")]);
+          io.out(location!);
+        });
+      }, "sign-ins");
+    });
   ending(apps.command("disconnect").description(t("Disconnect apps from my account")).argument("<id...>", t("IDs from apps list"))).addHelpText("after", [allow, asks].join(" "))
     .action(async (names: string[], flags: Flags) => {
       const ids = distinct(names, t("An app ID")), confirm = confirmation(flags.yes ?? flags.dryRun);
@@ -160,9 +221,7 @@ export function signIns(session: Session) {
       const confirm = confirmation(yes ?? dryRun);
       await asAdmin(async c => {
         // A token that has ended would only find no artifact here.
-        const { user, token } = await c.me();
-        // As the server refuses the removal itself, but before anything is shown or asked.
-        if (!covers(token?.scopes ?? [], "sign-ins")) throw new ApiError(user ? 403 : 401, "Sign in with a personal account", user && { code: "insufficient_scope", scope: "sign-ins" });
+        await empowered(c);
         const { connectors } = await c.connectors(slug), found = connectors.find(row => row.name === name);
         if (!found) throw new CliError(t("{slug} has no connector named {name}. It has: {names}", { slug, name, names: connectors.map(row => oneLine(row.name)).join(", ") || "-" }), EXIT.failed, { code: "not_found" });
         const { host, state } = found, view = { slug, connector: { name, host, state } };

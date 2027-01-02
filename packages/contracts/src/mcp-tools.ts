@@ -1,6 +1,11 @@
 export const mcpTools = [
   ["reslope_guide", "Agent guide"],
   ["reslope_connection", "Connection information"],
+  ["reslope_sign_in_start", "Start a device sign-in"],
+  ["reslope_sign_in_poll", "Collect a device token"],
+  ["reslope_sign_in_approve", "Approve a device sign-in"],
+  ["reslope_app_review", "Review an app connection"],
+  ["reslope_app_decide", "Allow or decline an app"],
   ["reslope_publish", "Publish an artifact"],
   ["reslope_update", "Update an artifact"],
   ["reslope_edit", "Edit a file"],

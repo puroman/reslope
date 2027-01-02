@@ -276,6 +276,9 @@ export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations
 export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; access?: "full" | "read"; scopes: string[]; expiresAt: number | null }
 /** An app that works for me. `clientHost` is where its description comes from; without one it chose its own name. */
 export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
+/** An app that asks to be connected. `redirect` carries a refusal that the app should hear. */
+export type AppRequest = { kind: "invalid"; title: string; message: string } | { kind: "redirect"; location: string } | { kind: "login" } | {
+  kind: "consent"; requestId: string; clientName: string; clientHost: string | null; returnHost: string; returnKind: string; scopes: string[] };
 /** `addedAt` is null when no key or connection is stored. The answer also has `hint`, the last characters of the key, and `addedBy`: never show them. */
 export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; host: string; state: string; addedAt: number | null; declaration?: Record<string, unknown>; stoppedReason?: string | null }
 /** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
@@ -681,6 +684,13 @@ export class ReslopeClient {
     } catch (error) { return tokenEnded(error); }
   }
   devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
+  /** Approves with a token that has the power sign-ins. Without `scopes` it approves nothing: the refusal names what was asked for. */
+  approveDevice(user_code: string, scopes?: string[]) { return this.post<{ ok?: unknown }>("/api/v1/device/approve", { user_code, scopes }); }
+  /** What an app asks for, from the query of its address. */
+  appRequest(query: URLSearchParams) { return this.get<AppRequest>("/api/v1/oauth/authorize?" + query); }
+  decideApp(request: string, decision: "allow" | "decline") {
+    return this.post<{ location?: string }>("/oauth/decision", { request, decision });
+  }
   tokens() { return this.get<{ tokens: TokenRow[] }>("/api/v1/me/tokens"); }
   /** `ok` only when the server says so. */
   private async confirmed(method: string, path: string, body?: object): Promise<{ ok?: true }> {

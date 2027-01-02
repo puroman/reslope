@@ -75,17 +75,18 @@ export function grants(db: Ledger) {
       if (!code || !proof) throw new OauthError("invalid_request", "Provide both code and code_verifier");
       const redemption = await db.redeemOauthCode(db.hash(code), now);
       if (!redemption?.authorization.grantId) throw denied("Code unavailable");
-      const { clientId, redirectUri, codeChallenge, userId, approvedAt, grantId } = redemption.authorization;
+      const { clientId, redirectUri, codeChallenge, userId, approvedAt, grantId, grantExpiresAt } = redemption.authorization;
       if (redemption.reused) {
         await writes.revokeOauthGrant(grantId, now);
         throw denied("Code replay ended this connection");
       }
       if (client.id !== clientId || db.callback(form.get("redirect_uri")) !== redirectUri) throw denied("Client or callback mismatch");
       if (!/^[\w.~-]{43,128}$/.test(proof) || !db.equal(db.challenge(proof), codeChallenge)) throw denied("Invalid S256 proof");
+      if (grantExpiresAt !== null && now >= grantExpiresAt) throw denied("Grant expired");
       checkTarget(redemption.authorization.resource, issuer, resource);
       await active(userId);
       if (client.kind === "registered") await writes.revokeOauthGrantsForClient(userId, clientId, now, grantId);
-      return issue({ userId, grantId, grantCreatedAt: approvedAt ?? now, absoluteExpiresAt: now + 90 * day,
+      return issue({ userId, grantId, grantCreatedAt: approvedAt ?? now, absoluteExpiresAt: Math.min(now + 90 * day, grantExpiresAt ?? Infinity),
         clientName: nameOf(redemption.authorization),
         scope: redemption.authorization.scope, resource: redemption.authorization.resource });
     }

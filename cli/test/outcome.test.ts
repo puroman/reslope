@@ -45,6 +45,7 @@ const owner = (server: FakeServer) => new ReslopeClient({ baseUrl: server.url, t
 
 /**
  * Every visible command. SLUG is an artifact, FILE a page and FOLDER a folder linked to the artifact.
+ * APP is the address of an app that asks for access.
  * `refused` is the exit code with a token that the server does not know, `missing` with an artifact that does not exist.
  * A text instead of a code says why the case cannot happen.
  */
@@ -164,9 +165,11 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
   "connectors disconnect": { args: ["SLUG", "metrics", "--yes"], refused: 3, missing: "needs extra powers, see sign-ins.test.ts" },
   "tokens list": { refused: 3, missing: none },
+  "tokens approve": { args: ["ABCD-EFGH", "--yes"], refused: 3, missing: none },
   "tokens revoke": { args: ["token_1", "--yes"], refused: 3, missing: none },
   "tokens create": { args: ["Backup", "--out", "NEW"], refused: 3, missing: none },
   "apps list": { refused: 3, missing: none },
+  "apps approve": { args: ["APP", "--yes"], refused: 3, missing: none },
   "apps disconnect": { args: ["app_1", "--yes"], refused: 3, missing: none },
   "notifications list": { refused: 3, missing: none },
   "notifications show": { args: ["ntf_1"], refused: 3, missing: none },
@@ -263,7 +266,7 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
   const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), BATCH: put(dir, "batch.json", '[{"action":"delete","path":"docs/one"}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
-    INVITATION: server.url + "/v/app_12345678901234567890123456789012",
+    APP: server.url + "/oauth/authorize?client_id=x", INVITATION: server.url + "/v/app_12345678901234567890123456789012",
     FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }
