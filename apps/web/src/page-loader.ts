@@ -7,6 +7,7 @@ import { browserRandomId } from "@reslope/ui/browser-random-id";
 import { marked } from "marked";
 import { data, redirect } from "react-router";
 import { localeCookies, localeFor, type Locale } from "./i18n";
+import { isWhole, placeOf } from "./library-place";
 import { loginPath, mountedPath } from "./paths";
 import { READER_NAVIGATION_HEADER, sidebarOf, type PageName, type Presentation, type ShellPage } from "./presentation";
 import { launchAddress } from "./launch";
@@ -17,7 +18,7 @@ import { sha256Hex } from "./sha256";
 const withAnchors = (html: string) => html.replace(/<h([23])>(.*?)<\/h\1>/g, (_, level: string, words: string) =>
   `<h${level} id="${words.replace(/<[^>]*>|&[^;]+;/g, "").toLowerCase().match(/[a-z0-9]+/g)?.join("-") ?? ""}">${words}</h${level}>`);
 function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & { folder: string; sharing: "all"; scope: "feed" | "pinned" | "owned" | "collab" | "public" } {
-  const rawScope = params.get("scope") ?? params.get("tab");
+  const rawScope = placeOf(params);
   const scope = rawScope === "owned" || rawScope === "pinned" || rawScope === "collab" || rawScope === "public" ? rawScope : "feed";
   const rawKind = params.get("kind");
   const kind = rawKind === "single" || rawKind === "folder" || rawKind === "document" ? rawKind : "all";
@@ -64,10 +65,6 @@ export type PageLoaderOptions = {
   /** The language when the address does not name one. */
   requestLocale: (request: Request) => Locale;
 };
-
-/** What makes the library a list of something else than all of it, where a collection is no entry. */
-const NARROWING = ["scope", "tab", "folder", "tag", "kind", "sharing", "include_drafts", "include_retired"];
-const isWhole = (params: URLSearchParams) => NARROWING.every(name => ["", "all", "feed"].includes(params.get(name)?.trim() ?? ""));
 
 /** The feature of the server behind each list with entries. */
 const ENTRIES = { mixed: "mixed-feed", search: "library-search", collections: "collection-entries" };
@@ -234,7 +231,9 @@ export function createPageLoader({ readLaunch, apiClient, basePath, publicBase, 
       const asking = apiClient.instance(signal).then(instance => { features = instance.features ?? []; return instance; });
       asked.delete("entries");
       const entries = grouped ? "collections" : asked.get("q")?.trim() ? "search" : "mixed";
-      if ((grouped || isWhole(asked)) && (features ?? (await asking).features)?.includes(ENTRIES[entries])) {
+      // A server takes an address without a part for everything that this person can open.
+      if (placeOf(asked) === "owned") asked.set("scope", "owned");
+      if ((grouped || isWhole(asked) && (entries !== "search" || placeOf(asked) === "feed")) && (features ?? (await asking).features)?.includes(ENTRIES[entries])) {
         // The page shows all of them at once, and the largest page of the server holds nearly as many as a person can have.
         if (grouped) asked = new URLSearchParams({ sort: asked.get("sort") ?? "", pageSize: String(DIRECTORY_PAGE_SIZES.at(-1)) });
         asked.set("entries", entries);

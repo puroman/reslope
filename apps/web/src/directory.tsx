@@ -17,6 +17,7 @@ import { FeedResults } from "./feed-results";
 import { FilterActions, filterIn, FilterItems, FILTERS, SCOPES } from "./filters";
 import { FolderControls, PlaceMenu } from "./folder-controls";
 import type { translator } from "./i18n";
+import { changed, LISTS, placeOf } from "./library-place";
 import { hasTemplates, isVisitor, type Collection, type HomePage, type Presentation } from "./presentation";
 import { TemplateCard, useFoundTemplates } from "./templates";
 import { useFreshLibrary } from "./use-fresh-library";
@@ -27,13 +28,13 @@ const scrolled = new Map<string, number>();
 /** The keyboard was at the results, as after a search. The next ones, which are built anew, take it over. */
 let hadKeyboard = false;
 
-/** Each collection and each part of the library keeps its own layout. */
-const viewPlace = (params: URLSearchParams, recent: boolean) => recent ? "recent" : params.get("folder") ?? (params.get("scope") || "feed");
+/** Each collection and each part of the library keeps its own layout. The first page has always kept its layout as "feed". */
+const viewPlace = (params: URLSearchParams) => params.get("folder") ?? (placeOf(params) === "owned" ? "feed" : placeOf(params));
 
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const { path } = useUi();
   const [params, setParams] = useSearchParams();
-  const { view, setView: keepView } = useFeedView(viewPlace(params, Boolean(recent)), params.get("view"));
+  const { view, setView: keepView } = useFeedView(viewPlace(params), params.get("view"));
   /** A choice here replaces the one in the address, or a reload would bring that back. */
   function setView(next: typeof view) {
     keepView(next);
@@ -78,13 +79,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   }, []);
 
   function change(patch: Record<string, string | string[]>) {
-    const next = new URLSearchParams(params);
-    next.delete("page");
-    for (const [name, value] of Object.entries(patch)) {
-      next.delete(name);
-      for (const entry of [value].flat()) if (entry) next.append(name, entry);
-    }
-    setParams(next);
+    setParams(changed(params, patch));
   }
   async function clearHistory() {
     if (recent && await confirm({ title: t("Clear your view history? The artifacts themselves stay."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
@@ -102,22 +97,22 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     document.querySelector<HTMLInputElement>("aside input, .app-search input")?.focus();
   }}>{t("Search everywhere")}</Button>;
 
-  const controls = (folder: Collection) => <FolderControls key={folder.id} folder={folder} local={!viewer} pins={pinnedCollections} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "" })} />;
+  const controls = (folder: Collection) => <FolderControls key={folder.id} folder={folder} local={!viewer} pins={pinnedCollections} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "", scope: "" })} />;
   const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
     : [folderId === "unfiled" && t("No collection"), where].filter(Boolean).join(", ") || t("All artifacts");
   const heading = hidden.length ? <>{name}{", " + hidden.join(", ")}</> : name;
   const filter = visitor && !query.tags.length ? undefined : filterIn(params);
   const menu = <>
     {(filtered || filter) && <FilterActions filter={q || hidden.length ? undefined : filter} pins={pinnedCollections}
-      clear={() => change({ ...Object.fromEntries(FILTERS.map(name => [name, ""])), ...(!visitor && { scope: "", tab: "" }), ...(folderId === "unfiled" && { folder: "" }) })} />}
+      clear={() => change({ ...Object.fromEntries(FILTERS.map(name => [name, ""])), ...(!visitor && !(place === "collab" && filtered && folderId === "all") && { scope: "" }), ...(folderId === "unfiled" && { folder: "" }) })} />}
     {folder && !filtered && !filter && controls(folder)}
     {recent && recent.items.length > 0 && <PlaceMenu label={t("View history")}><MenuItem label={t("Clear history")} onClick={() => void clearHistory()} /></PlaceMenu>}
   </>;
 
   /** The library shows its collections as stacks. A search there also finds collections and templates, on its first page. */
-  const library = !recent && place === "feed" && folderId === "all" && !hidden.length;
+  const library = !recent && LISTS.includes(place) && folderId === "all" && !hidden.length;
   /** Without entries from the server, the browser looks for these itself. */
-  const searched = library && !entries && query.page === 0 ? q : "", picked = library && query.page === 0 && query.tags.length > 0;
+  const searched = library && place === "feed" && !entries && query.page === 0 ? q : "", picked = library && place !== "collab" && query.page === 0 && query.tags.length > 0;
   const matching = searched || picked ? folders?.filter(({ name, tags = [] }) => query.tags.every(tag => tags.includes(tag))
     && [name, ...tags].some(text => text.toLocaleLowerCase().includes(q.toLocaleLowerCase()))) ?? [] : [];
   const stacks = matching.length ? { folders: matching, actions: controls, group: false } : library && (!filtered || entries) && folders ? { folders, actions: controls, group: true } : undefined;

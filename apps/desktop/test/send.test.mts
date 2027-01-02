@@ -271,8 +271,8 @@ it("says in the library on this computer that nobody else can open an artifact, 
     await gone(page);
   }
   // Without the pins and the tags of the test's own library.
-  const rows = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("#feed-filters :is(.ds-nav-item:not([data-pinned-artifact]), .ds-nav-fold:not([aria-controls=feed-tags]))")].map(row => row.innerText.split("\\n")[0].trim())`);
-  const places = ["All artifacts", "Collections", "Templates", "Inbox", "Connect an agent", "Settings"];
+  const rows = (page: number) => app.ask<string[]>("run", page, `[...document.querySelectorAll("#feed-filters :is(.ds-nav-item:not([data-pinned-artifact]), .ds-nav-fold:not([aria-controls=feed-pins]))")].map(row => row.innerText.split("\\n")[0].trim())`);
+  const places = ["Library", "My artifacts", "Collections", "Templates", "Inbox", "Connect an agent", "Settings"];
   assert.deepEqual(await rows(view), places);
   await upload(view, "Only on this computer. Nobody else can open it.");
   await pressIn(view, cardMenu(plan.slug));

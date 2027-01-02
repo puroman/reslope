@@ -171,11 +171,11 @@ for (const basePath of ["", "/team/artifacts"]) {
     }
 
     assert.equal((await page.goto(base + "/"))!.status(), 200);
-    await heading("All artifacts");
+    await heading("My artifacts");
     await page.waitForFunction(() => document.documentElement.dataset.theme === (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") && !document.getElementById("web-state"));
-    assert.equal(await page.$eval("[data-result-count]", output => (output as HTMLElement).dataset.resultCount), "13");
+    assert.equal(await page.$eval("[data-result-count]", output => (output as HTMLElement).dataset.resultCount), "12");
     const places = () => page.$$eval("#feed-filters [id^=feed-scope]", items => items.map(item => item.textContent));
-    assert.deepEqual(await places(), ["All artifacts"], "the sidebar has no filter that nobody pinned");
+    assert.deepEqual(await places(), ["My artifacts", "Shared with you"], "the sidebar has no filter that nobody pinned");
     assert.equal((await page.$$eval("[data-artifact-id]", rows => rows.map(row => (row as HTMLElement).dataset.artifactId))).length, 12);
     await page.evaluate(() => { window.webDocument = "original"; });
     await page.evaluate(() => { localStorage.setItem("reslope:theme", "dark"); });
@@ -197,7 +197,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await thumbnailFrame.waitForFunction(() => document.body?.textContent.includes("Public field guide thumbnail"));
 
     await page.goBack();
-    await heading("All artifacts");
+    await heading("My artifacts");
     assert.equal(page.url(), base + "/");
     assert.equal(await page.evaluate(() => window.webDocument), undefined);
     await page.goForward();
@@ -211,7 +211,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(await page.$eval("html", html => html.style.colorScheme), "dark");
     await page.click(".app-brand");
-    await heading("All artifacts");
+    await heading("My artifacts");
     await page.locator('#feed-filters [aria-label="Account"]').click();
     await page.waitForSelector(".auth-menu");
     assert.equal(await page.$(".auth-menu [aria-haspopup=menu]"), null);
@@ -227,9 +227,11 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal((await page.goto(base + "/missing"))!.status(), 404);
     await heading("Page not found");
     await page.click("main a");
-    await heading("All artifacts");
+    await heading("My artifacts");
     assert.equal(page.url(), basePath ? base : base + "/");
 
+    await page.goto(base + "/?scope=feed");
+    await heading("All artifacts");
     assert.equal(await page.$eval(".lib-pager button:first-child", button => button.disabled), true);
     await page.click(".lib-pager button:last-child");
     await page.waitForFunction(() => (document.querySelector("[data-artifact-id]") as HTMLElement)?.dataset.artifactId === "team-13");
@@ -238,7 +240,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(await page.$eval(".lib-pager button:last-child", button => button.disabled), true);
     await page.goBack();
     await page.waitForFunction(() => (document.querySelector("[data-artifact-id]") as HTMLElement)?.dataset.artifactId === "team-a");
-    await page.goto(base + "/?sort=title&page=1");
+    await page.goto(base + "/?scope=feed&sort=title&page=1");
     await page.waitForSelector(".lib-pager button:first-child:not(:disabled)");
     await page.click(".lib-pager button:first-child");
     await page.waitForFunction(() => new URL(location.href).searchParams.get("page") === "0");
@@ -249,9 +251,10 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.click(".lib-display");
     await page.waitForSelector("[role=menuitemradio]");
     assert.deepEqual(await page.$$eval("[role=menuitemradio]", items => items.map(item => [item.textContent, item.ariaChecked])),
-      [["Large grid", "false"], ["Small grid", "true"], ["Table", "false"], ["Recently updated", "false"], ["Title A–Z", "true"]]);
+      [["Large grid", "false"], ["Small grid", "true"], ["Table", "false"], ["Recently updated", "false"], ["Title A–Z", "true"],
+        ["My artifacts", "false"], ["Shared with you", "false"], ["All artifacts", "true"], ["Recent", "false"], ["Public", "false"]]);
     await page.keyboard.press("Escape");
-    await page.goto(base + "/?sort=title&pageSize=24");
+    await page.goto(base + "/?scope=feed&sort=title&pageSize=24");
     await page.waitForFunction(() => document.querySelectorAll("[data-artifact-id]").length === 13);
     const updatedQuery = new URL(page.url()).searchParams;
     assert.equal(updatedQuery.has("page"), false);
@@ -274,14 +277,16 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.click('.app-head [aria-label="Pin to sidebar"]');
     await page.waitForSelector(row + "[aria-current=true]");
     await page.click('.app-head [aria-label="Clear filters"]');
-    await heading("All artifacts");
-    assert.equal(new URL(page.url()).search, "");
+    await heading("Shared with you");
+    assert.equal(new URL(page.url()).search, "?scope=collab", "a place of the sidebar stays open");
     await page.click(row);
     await heading("Shared with you, project:alpha");
     await page.click('.app-head [aria-label="Unpin from sidebar"]');
     await page.waitForFunction(row => !document.querySelector(row), {}, row);
-    await chooseFilter(page, "Shared with you");
+    await chooseFilter(page, "All artifacts");
     await heading("project:alpha");
+    await chooseFilter(page, "My artifacts");
+    await heading("My artifacts, project:alpha");
     await page.goto(base + "/?scope=collections&tag=project:alpha");
     await heading("Collections, project:alpha");
     assert.equal(await page.$("[data-collection-id]"), null, "the collection of the fixture has no tag");
@@ -998,10 +1003,10 @@ test("Recent offers Pin or Unpin only where it knows which", { timeout: 30_000 }
 test("filters from an old address are named and can be cleared", { timeout: 30_000 }, async t => {
   const { page, at, origin } = await openLibrary(t, "");
   for (const [search, heading, clean, rest] of [
-    ["?scope=owned&kind=single", "Yours, filtered", "All artifacts", ""],
-    ["?sharing=private", "All artifacts, filtered", "All artifacts", ""],
-    ["?include_drafts=1&include_retired=1", "All artifacts, with drafts, with retired", "All artifacts", ""],
-    ["?folder=unfiled", "No collection", "All artifacts", ""],
+    ["?scope=owned&kind=single", "My artifacts, filtered", "My artifacts", ""],
+    ["?sharing=private", "All artifacts, filtered", "My artifacts", ""],
+    ["?include_drafts=1&include_retired=1", "All artifacts, with drafts, with retired", "My artifacts", ""],
+    ["?folder=unfiled", "No collection", "My artifacts", ""],
   ]) {
     await page.goto(origin + "/" + search);
     await at(heading, search);
@@ -1010,14 +1015,60 @@ test("filters from an old address are named and can be cleared", { timeout: 30_0
   }
 });
 
-test("a collection has only Pin, Rename and Delete, and Yours has no menu", { timeout: 30_000 }, async t => {
+test("the groups of the sidebar fold, and stay folded", { timeout: 30_000 }, async t => {
+  const { page, at } = await openLibrary(t, "");
+  await at("My artifacts", "");
+  const library = "[aria-controls=feed-library]", pins = "[aria-controls=feed-pins]";
+  for (const place of ["feed", "public"] as const) {
+    await openPlace(page, place);
+    await page.locator('.app-head [aria-label="Pin to sidebar"]').click();
+    await page.waitForSelector(`#feed-pins [data-filter="?scope=${place}"]`);
+  }
+  await page.click("#feed-scope-owned");
+  await at("My artifacts", "");
+  assert.equal(await page.$eval(pins, fold => fold.textContent), "Pinned");
+  await page.click(pins);
+  await page.waitForSelector("#feed-pins", { hidden: true });
+  assert.deepEqual(await page.$eval(pins, fold => [fold.textContent, fold.ariaExpanded]), ["Pinned2", "false"], "the number of pins stands for them");
+  assert.ok(await page.$eval("#feed-scope-owned", row => row.checkVisibility()), "the other group stays open");
+  await page.focus(library);
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#feed-library", { hidden: true });
+  await page.reload();
+  await page.waitForFunction(groups => groups.every(group => document.querySelector(group)?.ariaExpanded === "false"), {}, [library, pins]);
+  await page.click(library);
+  await page.click(pins);
+  await page.waitForSelector("#feed-scope-owned[aria-current=true]", { visible: true });
+  await page.waitForSelector("#feed-pins [data-filter]", { visible: true });
+});
+
+test("All artifacts is in the menu, and in the sidebar once somebody pins it", { timeout: 30_000 }, async t => {
+  const { page, at } = await openLibrary(t, "");
+  await at("My artifacts", "");
+  await openPlace(page, "feed");
+  await at("All artifacts", "?scope=feed");
+  await page.click('.app-head [aria-label="Pin to sidebar"]');
+  await page.waitForSelector('#feed-pins [data-filter="?scope=feed"][aria-current=true]');
+  await page.click("#feed-scope-collab");
+  await at("Shared with you", "?scope=collab");
+  assert.equal(await page.$('.app-head [aria-label="Pin to sidebar"]'), null, "it has a row already");
+  await page.click('#feed-pins [data-filter="?scope=feed"]');
+  await at("All artifacts", "?scope=feed");
+  await page.click('.app-head [aria-label="Clear filters"]');
+  await at("My artifacts", "");
+  // A tag keeps the part that is open.
+  await chooseFilter(page, "project:alpha", true);
+  await at("My artifacts, project:alpha", "?scope=owned&tag=project%3Aalpha");
+});
+
+test("a collection has only Pin, Rename and Delete, and My artifacts has no menu", { timeout: 30_000 }, async t => {
   const { page, at, origin } = await openLibrary(t, "?folder=work");
   await at("Work", "?folder=work");
   await page.click('main button[aria-label="Collection actions"]');
   await page.waitForSelector("[role=menuitem]");
   assert.deepEqual(await page.$$eval("[role=menuitem]", items => items.map(item => item.textContent)), ["Pin to sidebar", "Rename", "Delete"]);
   await page.goto(origin + "/?scope=owned");
-  await at("Yours", "?scope=owned");
+  await at("My artifacts", "?scope=owned");
   assert.equal(await page.$('main button[aria-label$=" actions"]'), null);
 });
 
@@ -1057,33 +1108,33 @@ test("old links into the agent guide still open the part they name", { timeout: 
 
 test("Back returns to the place before, not to each typed letter", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "");
-  await at("All artifacts", "");
-  await openPlace(page, "owned");
-  await at("Yours", "?scope=owned");
+  await at("My artifacts", "");
+  await openPlace(page, "feed");
+  await at("All artifacts", "?scope=feed");
   await page.type("input[type=search]", "team", { delay: 300 });
-  await page.waitForFunction(() => location.search === "?scope=owned&q=team");
+  await page.waitForFunction(() => location.search === "?scope=feed&q=team");
   // A filter narrows down what was searched for.
   await openPlace(page, "public");
   await at("Results for “team”“team”", "?q=team&scope=public");
   await page.goBack();
-  await page.waitForFunction(() => location.search === "?scope=owned&q=team");
+  await page.waitForFunction(() => location.search === "?scope=feed&q=team");
   await page.goBack();
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   // Going back at once also drops what was typed but not searched yet.
-  await openPlace(page, "owned");
-  await at("Yours", "?scope=owned");
+  await openPlace(page, "feed");
+  await at("All artifacts", "?scope=feed");
   await page.type("input[type=search]", "x");
   await page.goBack();
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   await new Promise(resolve => setTimeout(resolve, 400));
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   assert.equal(await page.$eval("input[type=search]", input => (input as HTMLInputElement).value), "");
 });
 
 test("Back brings the library to where it was, and everything new begins at its top", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "");
   await page.setViewport({ width: 700, height: 260 });
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   const top = () => page.$eval(".app-scroll", list => Math.round(list.scrollTop));
   const scroll = async (by: number) => {
     await page.$eval(".app-scroll", (list, by) => { list.scrollTop = by; }, by);
@@ -1094,21 +1145,21 @@ test("Back brings the library to where it was, and everything new begins at its 
   await page.$eval('main a[href^="/s/"]', link => (link as HTMLElement).click());
   await page.waitForSelector(".fs-frame");
   await page.goBack();
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   assert.equal(await top(), 120);
-  await openPlace(page, "owned");
-  await at("Yours", "?scope=owned");
+  await openPlace(page, "feed");
+  await at("All artifacts", "?scope=feed");
   assert.equal(await top(), 0);
   await scroll(40);
   await page.goBack();
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   assert.equal(await top(), 120);
   await page.goForward();
-  await at("Yours", "?scope=owned");
+  await at("All artifacts", "?scope=feed");
   assert.equal(await top(), 40);
   // The same place chosen again is a new visit.
-  await page.evaluate(() => document.getElementById("feed-scope-feed")!.click());
-  await at("All artifacts", "");
+  await page.evaluate(() => document.getElementById("feed-scope-owned")!.click());
+  await at("My artifacts", "");
   assert.equal(await top(), 0);
   // The reader's own Back is a link and not a step in the history. It leads to the last visit, which was at the top.
   const throughReader = async () => {
@@ -1119,17 +1170,17 @@ test("Back brings the library to where it was, and everything new begins at its 
     await page.$eval("[data-viewer-return]", link => (link as HTMLElement).click());
   };
   await throughReader();
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   assert.equal(await top(), 0);
   await scroll(120);
   await throughReader();
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   assert.equal(await top(), 120);
-  await openPlace(page, "owned");
-  await at("Yours", "?scope=owned");
+  await openPlace(page, "feed");
+  await at("All artifacts", "?scope=feed");
   await scroll(60);
   await throughReader();
-  await at("Yours", "?scope=owned");
+  await at("All artifacts", "?scope=feed");
   assert.equal(await top(), 60);
 });
 
@@ -1181,8 +1232,8 @@ test("Delete in the reader leads back to the part of the library that it was ope
   const { api, page, at } = await openLibrary(t, "", true, { readerFixture: true });
   api.publish("q3", "Third quarter");
   await page.setViewport({ width: 700, height: 260 });
-  await openPlace(page, "owned");
-  await at("Yours", "?scope=owned");
+  await openPlace(page, "feed");
+  await at("All artifacts", "?scope=feed");
   await page.$eval(".app-scroll", list => { list.scrollTop = 60; });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.$eval('main a[href^="/s/q3"]', link => (link as HTMLElement).click());
@@ -1192,7 +1243,7 @@ test("Delete in the reader leads back to the part of the library that it was ope
   await openReaderMore(page);
   await page.locator(readerItem("Delete")).click();
   await page.locator("[role=alertdialog] .ds-dialog-foot button:last-child").click();
-  await at("Yours", "?scope=owned");
+  await at("All artifacts", "?scope=feed");
   await page.waitForSelector(".ds-toast-title ::-p-text(Deleted)");
   assert.equal(await page.$eval(".app-scroll", list => Math.round(list.scrollTop)), 60);
 });
@@ -1206,9 +1257,9 @@ test("Back leads to the last list of the tab when an artifact came by a link fro
   };
   await back("/?q=notes");
   // Another one after it knows the first, as a second artifact of a chain does.
-  await page.goto(origin + "/?scope=owned");
-  await at("Yours", "?scope=owned");
-  await back("/?scope=owned");
+  await page.goto(origin + "/?scope=feed");
+  await at("All artifacts", "?scope=feed");
+  await back("/?scope=feed");
   // A tab that has shown no list leads home.
   await page.evaluate(() => sessionStorage.clear());
   await page.evaluate(() => history.replaceState(null, ""));
@@ -1228,20 +1279,20 @@ test("Ctrl+K puts the cursor in Search, also in a closed sidebar and beside a me
   for (const width of [900, 1024, 1100]) {
     await page.setViewport({ width, height: 650 });
     await page.goto(api.apiUrl + "/");
-    await at("All artifacts", "");
+    await at("My artifacts", "");
     assert.equal(await typed("Lig"), "Lig", `at ${width}px`);
   }
   // The keyboard goes into the drawer also when its button opened it.
   await page.setViewport({ width: 900, height: 650 });
   await page.goto(api.apiUrl + "/");
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   await page.locator(".app-toggle [aria-controls=feed-filters]").click();
   await page.waitForFunction(() => document.activeElement?.id === "feed-filters", { timeout: 2000 });
 
   await page.setViewport({ width: 1280, height: 800 });
   api.publish("q3", "Third quarter");
   await page.goto(api.apiUrl + "/");
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   await page.setRequestInterception(true);
   page.on("request", request => void (request.method() === "DELETE" ? request.respond({ status: 200, contentType: "application/json", body: "{}" }) : request.continue()));
   await page.$eval('main a[href^="/s/q3"]', link => (link as HTMLElement).click());
@@ -1266,7 +1317,7 @@ for (const mixedFeed of [true, false, "named"] as const) {
     const cards = () => page.$$eval(".lib-item", items => items.map(item => (item as HTMLElement).dataset.collectionId ? "= " + item.querySelector(".ds-card-title")!.textContent + ", " + item.querySelector(".ds-card-meta")!.textContent!.split(" · ")[0] : (item as HTMLElement).dataset.slug));
     const total = () => page.$eval("[data-result-count]", count => Number((count as HTMLElement).dataset.resultCount));
 
-    await page.goto(api.apiUrl + "/");
+    await page.goto(api.apiUrl + "/?scope=feed");
     await page.waitForSelector("#feed-results[data-ready]");
     const whole = await cards();
     assert.equal(asked(), mixedFeed ? "mixed" : null, "only a server that names it is asked");
@@ -1293,7 +1344,11 @@ for (const mixedFeed of [true, false, "named"] as const) {
     assert.deepEqual(await cards(), whole);
     await openPlace(page, "owned");
     await page.waitForSelector('[data-feed-scope="owned"]');
-    assert.equal(asked(), null, "a filter lists artifacts");
+    await page.waitForSelector("[data-collection-id]");
+    assert.equal(asked(), mixedFeed ? "mixed" : null, "a person's own artifacts lie in their collections too");
+    await openPlace(page, "public");
+    await page.waitForSelector('[data-feed-scope="public"]');
+    assert.equal(asked(), null, "Public lists artifacts");
     assert.equal(await page.$("[data-collection-id]"), null);
   });
 }
@@ -1369,7 +1424,7 @@ for (const librarySearch of [true, false]) {
 test("what an agent publishes comes into the open library, and moves nothing under a person", { timeout: 60_000 }, async t => {
   const { api, page, at } = await openLibrary(t, "");
   await page.setViewport({ width: 1280, height: 400 });
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   await page.waitForSelector("#feed-results[data-ready]");
   const first = () => page.$eval(".lib-item", item => (item as HTMLElement).dataset.slug);
   const comes = (slug: string) => page.waitForFunction(slug => document.querySelector<HTMLElement>(".lib-item")?.dataset.slug === slug, {}, slug);
@@ -1381,7 +1436,7 @@ test("what an agent publishes comes into the open library, and moves nothing und
   api.publish("fresh-1", "First run");
   await back();
   await comes("fresh-1");
-  assert.equal(await page.$eval("[data-result-count]", count => count.textContent), "14");
+  assert.equal(await page.$eval("[data-result-count]", count => count.textContent), "13");
   // By itself, once its time has come.
   api.publish("fresh-2", "Second run");
   await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31_000; });
@@ -1503,10 +1558,10 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
     current: document.querySelector("#feed-filters [aria-current]")?.textContent.replace(/\d+$/, ""), items: document.querySelectorAll(".lib-item").length,
     alert: document.querySelector("[role=alert]")?.textContent, step: history.state?.idx }));
   const settled = async () => { await page.waitForSelector(banner); return seen(); };
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   const before = await seen();
   assert.ok(before.items > 0);
-  assert.equal(before.current, "All artifacts");
+  assert.equal(before.current, "My artifacts");
   const failed = { ...before, alert: "Could not load that part of the library." };
 
   await page.setOfflineMode(true);
@@ -1520,20 +1575,20 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await again();
   await at("Public", "?scope=public");
   assert.equal(await page.$(banner), null);
-  assert.equal((await seen()).current, "All artifacts");
+  assert.equal((await seen()).current, undefined, "Public has no row");
 
   // Back without a connection, and then with one, ends where it would have ended.
   await page.setOfflineMode(true);
   await page.goBack();
   const stayed = await settled();
-  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Public", "?scope=public", "All artifacts"]);
+  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Public", "?scope=public", undefined]);
   // A second failure does not turn the step back into a new one.
   await again();
   await page.waitForNetworkIdle();
   assert.deepEqual(await seen(), stayed);
   await page.setOfflineMode(false);
   await again();
-  await at("All artifacts", "");
+  await at("My artifacts", "");
   await page.goForward();
   await at("Public", "?scope=public");
 
@@ -1612,7 +1667,7 @@ test("private shortcuts open the intended reader, recover without disclosing it 
     assert.equal(await page.$(".lib-grid"), null);
     assert.equal(await page.$eval("iframe", item => item.getAttribute("sandbox")!.includes("allow-same-origin")), false);
   };
-  await page.goto(api.apiUrl + "/?scope=owned");
+  await page.goto(api.apiUrl + "/?scope=feed");
   await button("Actions for Team planning notes").click();
   await page.waitForSelector(readerItem("Create shortcut"));
   await shot("library-menu");

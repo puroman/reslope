@@ -3,7 +3,7 @@ import { cva } from "class-variance-authority";
 import { ChevronDown } from "lucide-react";
 import type { ComponentProps, ComponentPropsWithRef, ReactNode } from "react";
 import { useUi } from "../runtime";
-import { focusRing, touchLink } from "./control-classes";
+import { focusRing } from "./control-classes";
 
 type ItemContent = { icon?: ReactNode; trailing?: ReactNode };
 
@@ -54,30 +54,31 @@ export function NavButton({ icon, trailing, children, current = false, className
   </button>;
 }
 
-export function NavGroup({ id, heading, actions, folded = false, onToggleFold, children }: {
+export function NavGroup({ id, heading, actions, summary, folded = false, onToggleFold, children }: {
   id?: string;
   heading?: ReactNode;
   actions?: ReactNode;
+  /** Stands for the rows while they are folded away, such as their number. */
+  summary?: ReactNode;
   folded?: boolean;
   onToggleFold?: () => void;
   children: ReactNode;
 }) {
   return <div className="ds-nav-group group/nav grid grid-cols-[minmax(0,1fr)] gap-0.5 [&+&]:mt-3" data-folded={folded || undefined}>
-    {heading != null && <div className={cn(
-      "flex min-h-7 items-center justify-between ps-2 text-note font-medium text-muted-foreground sm:text-xs",
-    )}>
+    {heading != null && <div className="flex min-h-7 items-center justify-between text-note font-medium text-muted-foreground sm:text-xs">
       {onToggleFold
         ? <button type="button" aria-expanded={!folded} aria-controls={id} onClick={onToggleFold}
-          className={cn("ds-nav-fold group/fold inline-flex min-w-0 items-center gap-1 rounded-sm p-0 text-start text-note font-medium text-inherit hover:text-(--color-text-secondary) sm:text-xs", buttonReset, focusRing, touchLink)}>
-          {/* The caret follows the label, so every label starts on the icons' edge. */}
-          {heading}<ChevronDown aria-hidden="true" className={cn(
-            "size-3.5 transition-[rotate] duration-(--duration-fast) ease-out",
-            folded && "-rotate-90",
+          className={cn("ds-nav-fold box-border flex min-h-9 min-w-0 flex-auto items-center gap-2 rounded-lg px-2 py-0 text-start text-note font-medium text-inherit hover:bg-foreground/4 hover:text-foreground sm:min-h-7 sm:text-xs pointer-coarse:min-h-11", buttonReset, focusRing)}>
+          <span className="min-w-0 flex-auto truncate">{heading}</span>
+          {folded && summary}
+          <ChevronDown aria-hidden="true" className={cn(
+            "size-3.5 flex-none transition-[rotate] duration-(--duration-fast) ease-out",
+            folded && "-rotate-90 rtl:rotate-90",
           )} />
         </button>
-        : <span>{heading}</span>}
+        : <span className="ps-2">{heading}</span>}
       {actions}
     </div>}
-    <div id={id} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{children}</div>
+    <div id={id} className={folded ? "hidden" : "grid grid-cols-[minmax(0,1fr)] gap-0.5"}>{children}</div>
   </div>;
 }

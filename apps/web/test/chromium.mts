@@ -100,14 +100,14 @@ export async function hideReader(page: Page) {
   await page.waitForSelector(restingReader, { visible: true });
 }
 
-/** Narrows the library down with a filter from the menu above the list. */
-export async function openPlace(page: Page, place: "owned" | "collab" | "recent" | "public") {
-  await chooseFilter(page, { owned: "Yours", collab: "Shared with you", recent: "Recent", public: "Public" }[place]);
+/** Opens a part of the library from the menu above the list. */
+export async function openPlace(page: Page, place: "feed" | "owned" | "collab" | "recent" | "public") {
+  await chooseFilter(page, { feed: "All artifacts", owned: "My artifacts", collab: "Shared with you", recent: "Recent", public: "Public" }[place]);
 }
 
 export async function chooseFilter(page: Page, name: string, tag = false) {
   await page.locator('.app-head [aria-label="Display"]').click();
   if (tag) await page.locator('::-p-aria([name="Tags"][role="menuitem"])').click();
-  await page.locator(`::-p-aria([name="${name}"][role="menuitemcheckbox"])`).click();
+  await page.locator(`::-p-aria([name="${name}"][role="${tag ? "menuitemcheckbox" : "menuitemradio"}"])`).click();
   await page.waitForSelector("[role=menu]", { hidden: true });
 }
