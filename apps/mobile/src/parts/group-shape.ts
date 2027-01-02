@@ -37,6 +37,9 @@ export function shape({ open, more, right, down }: Way, { size, row, tag, menu }
   const width = between(between(rest.width, rowWidth, open), menuWidth, more), height = between(rest.height, high, open) + menu.height * more;
   const wide = between(rowWidth, menuWidth, more), restY = (size - rest.height) / 2;
   const surface = { x: along(pad * open, width, size, right), y: between(restY, along(pad, high + menu.height * more, size, down), open), width, height };
+  // Relative to the fixed button. Fade through the padding before the menu reaches the row.
+  const menuY = along(-size - pad - line, menu.height, size, down);
+  const opacity = within(Math.max(menuY - size, -menuY - menu.height) / pad, 0, 1);
   return {
     surface,
     button: { x: -surface.x, y: -surface.y },
@@ -48,7 +51,7 @@ export function shape({ open, more, right, down }: Way, { size, row, tag, menu }
     },
     /** Buttons, words and menu that change places when it turns to the other side are gone while they cross. */
     seen: within(4 * Math.min(Math.abs(right * 2 - 1), between(1, Math.abs(down * 2 - 1), open)) - 2, 0, 1),
-    menu: { x: along(pad, menuWidth, size, right) - surface.x, y: along(-size - pad - line, menu.height, size, down) - surface.y, width: menuWidth },
+    menu: { x: along(pad, menuWidth, size, right) - surface.x, y: menuY - surface.y, width: menuWidth, opacity },
   };
 }
 
