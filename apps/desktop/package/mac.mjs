@@ -1,7 +1,8 @@
 /** What the packing and the signing of the app share. release-mac.mjs loads this before it takes the secrets, so nothing here comes from npm. */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFile, mkdir, readFile, symlink } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 
 const run = (command, ...values) => execFileSync(command, values, { stdio: ["ignore", "ignore", "inherit"] });
 
@@ -10,6 +11,17 @@ export const inside = folder => ({
   program: join(folder, { darwin: "Reslope.app/Contents/MacOS/Reslope", win32: "Reslope.exe" }[process.platform] ?? "reslope"),
   resources: join(folder, process.platform === "darwin" ? "Reslope.app/Contents/Resources" : "resources"),
 });
+
+/** GitHub's Macs sometimes say that a disk is busy, and take the same command a moment later. Anything else stops here, with what hdiutil has said. */
+export async function makeImage(values, { program = "hdiutil", tries = 5, wait = 10_000 } = {}) {
+  for (let left = tries; ; await pause(wait)) {
+    const { status, stdout, stderr, error } = spawnSync(program, ["create", ...values], { encoding: "utf8" });
+    if (status === 0) return;
+    const said = (error?.message ?? stdout + stderr).trim();
+    if (!--left || !/resource (temporarily unavailable|busy)/i.test(said)) throw Error("hdiutil made no disk image: " + said);
+    console.log("The disk is busy. Trying again: " + said);
+  }
+}
 
 /** Says the name of both files, without its ending. */
 export async function forMac(folder, work, out, version) {
@@ -23,7 +35,7 @@ export async function forMac(folder, work, out, version) {
   await symlink("/Applications", join(image, "Applications"));
   // The window that the Finder opens, see image/draw.mjs.
   for (const name of ["background.tiff", "DS_Store"]) await copyFile(join(import.meta.dirname, "image", name), join(image, "." + name));
-  run("hdiutil", "create", "-quiet", "-volname", "Reslope", "-srcfolder", image, "-fs", "APFS", "-format", "ULFO", name + ".dmg");
+  await makeImage(["-ov", "-volname", "Reslope", "-srcfolder", image, "-fs", "APFS", "-format", "ULFO", name + ".dmg"]);
   return name;
 }
 

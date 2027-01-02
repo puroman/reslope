@@ -251,20 +251,12 @@ Write what they can do now or what stopped going wrong, and link the PR. Skip re
 
 ## Publish a release
 
-1. In a PR, run `bun run changelog X.Y.Z YYYY-MM-DD "What the release is about."` with one or two
-   sentences. It joins the files in `changelog` into a new section of the changelog, breaking
-   changes first, and deletes them. Then read the section as a whole and put the entries that
-   matter most first.
-2. Set the same version everywhere. `test/changelog.test.ts` names any place you missed.
-3. State a speed or memory gain only with a measurement in [the benchmarks](docs/BENCHMARKS.md).
-   Report what got worse too.
-4. After the merge and a green `main`, tag that commit `vX.Y.Z` and push the tag. Never move a tag
-   after people have started using it.
-5. The tag starts a [workflow](apps/desktop/README.md#for-a-release) that makes the files of the
-   desktop app and leaves a draft of the release with them. Wait for it. Without the draft, do not
-   publish: every desktop app looks for `releases.json` in the latest release, and finds no
-   update when it is not there. Only until the first release with the app you can publish without it.
-6. Paste the section of the changelog into the draft, mark it as the latest release and publish it.
+[Releasing](docs/releasing.md) has the whole way, the commands and what to do when a run fails. In short:
+`bun run changelog X.Y.Z YYYY-MM-DD "What the release is about."` in a PR, then a tag on `main`. The tag
+publishes the release by itself.
+
+State a speed or memory gain only with a measurement in [the benchmarks](docs/BENCHMARKS.md). Report what got
+worse too. Never move a tag after people have started using it.
 
 ## Agent-first principle
 

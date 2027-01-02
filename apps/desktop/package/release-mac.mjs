@@ -6,7 +6,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { checkApp, forMac } from "./mac.mjs";
 import { checkSignature, contents, signing } from "./sign.mjs";
 
@@ -57,6 +58,38 @@ export function developerIn(keychain) {
   return { identity, team };
 }
 
+const xcrun = (...values) => spawnSync("xcrun", values, { encoding: "utf8", timeout: 20 * 60_000 });
+/**
+ * Has Apple look at an app or a disk image, and puts the answer into it.
+ * Apple mostly answers within minutes. Once it said nothing about a disk image for three hours, and took the same one at once when asked again. So this asks again and does not wait on.
+ */
+export async function notarize(path, credentials, work, { call = xcrun, tries = 3, wait = 30_000 } = {}) {
+  let file = path;
+  if (path.endsWith(".app")) run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", path, file = join(work, "notarize.zip"));
+  const again = async (what, ask) => {
+    for (let left = tries; ; await pause(wait)) {
+      const problem = ask();
+      if (!problem) return;
+      if (!--left) throw Error(`${what} ${basename(path)}: ${problem}`);
+      console.log(`${what} ${basename(path)}. Trying again: ${problem}`);
+    }
+  };
+  await again("No answer from Apple about", () => {
+    const { stdout, stderr, error } = call("notarytool", "submit", file, ...credentials, "--wait", "--timeout", "15m", "--output-format", "json");
+    let answer = {};
+    try { answer = JSON.parse(stdout); } catch { /* No connection, or an error of the tool. */ }
+    if (answer.status === "Accepted") return;
+    // That is an answer, and it stays the same for the same file.
+    if (["Invalid", "Rejected"].includes(answer.status)) throw Error(`Apple refused ${basename(path)}: ${call("notarytool", "log", answer.id, ...credentials).stdout}`);
+    return [error?.message, stdout, stderr].filter(Boolean).join(" ").trim() || "nothing";
+  });
+  // The ticket can take a moment to reach the servers that stapler asks.
+  await again("No ticket for", () => {
+    const { status, stdout, stderr } = call("stapler", "staple", path);
+    if (status !== 0) return (stdout + stderr).trim() || "nothing";
+  });
+}
+
 /** Says why macOS would not open an app or a disk image that somebody has downloaded, or nothing. Apple's answer has to be in the file, because a Mac can be offline. */
 export function refused(path) {
   const kind = path.endsWith(".dmg") ? ["open", "--context", "context:primary-signature"] : ["execute"];
@@ -80,7 +113,7 @@ async function checkDownloads(name, before, team, work) {
 
 async function release(zip, out, [certificate, password, key, appleApiKeyId, appleApiIssuer]) {
   // Only now, when the secrets are out of the environment. An import at the top of this file would run before that.
-  const [{ notarize }, { sign }] = await Promise.all([import("@electron/notarize"), import("@electron/osx-sign")]);
+  const { sign } = await import("@electron/osx-sign");
   const { version } = await Bun.file(resolve(import.meta.dirname, "../../../package.json")).json();
   const work = await mkdtemp(join(tmpdir(), "reslope-")), folder = join(work, "app"), app = join(folder, "Reslope.app"), appleApiKey = join(work, "key.p8");
   try {
@@ -90,9 +123,9 @@ async function release(zip, out, [certificate, password, key, appleApiKeyId, app
     await mkdir(out, { recursive: true });
     await writeFile(appleApiKey, key.trim() + "\n", { mode: 0o600 });
     await withKeychain(certificate, password, async keychain => {
-      const { identity, team } = developerIn(keychain), ask = appPath => notarize({ appPath, appleApiKey, appleApiKeyId: appleApiKeyId.trim(), appleApiIssuer: appleApiIssuer.trim() });
+      const { identity, team } = developerIn(keychain), ask = path => notarize(path, ["--key", appleApiKey, "--key-id", appleApiKeyId.trim(), "--issuer", appleApiIssuer.trim()], work);
       await sign({ app, keychain, ...await signing(identity, work) });
-      console.log("The app is signed. Now Apple looks at it, which can take from minutes to hours.");
+      console.log("The app is signed. Now Apple looks at it, mostly for a few minutes.");
       await ask(app);
       const name = await forMac(folder, work, out, version);
       run("codesign", "--sign", identity, "--keychain", keychain, "--timestamp", name + ".dmg");

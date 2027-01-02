@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import { it } from "node:test";
 import { createShortcut, desktopName, iconFile, linkDetails } from "../src/shortcuts/windows.ts";
+import { remove } from "../package/remove.mts";
 
 const input = {
   key: "0123456789abcdef".repeat(2), title: "東京 ✨ & Alex's plan", png: new Uint8Array(),
@@ -54,6 +55,19 @@ it("embeds the full 256px PNG in a 32-bit ICO entry", async () => {
   assert.deepEqual(ico.subarray(22), png);
 });
 
+// Bun's own rm gave up at once, and a release stopped because the app of the last link was still ending.
+it("waits for a folder that something still holds, and not for ever", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+  const held = await mkdtemp(join(tmpdir(), "reslope-")), inner = join(held, "inner");
+  await mkdir(inner);
+  await writeFile(join(inner, "file"), "");
+  await chmod(inner, 0o500);
+  await assert.rejects(remove(held, 0), /EACCES|EPERM|ENOTEMPTY/);
+  const removed = remove(held);
+  setTimeout(() => chmod(inner, 0o700), 300);
+  await removed;
+  await assert.rejects(readFile(join(inner, "file")), /ENOENT/);
+});
+
 // On Windows, set RESLOPE_WINDOWS_ELECTRON to an existing stock Electron distribution's electron.exe.
 // Run bun test --timeout 60000 ./apps/desktop/test/windows-shortcut.test.mts. No installer or real Desktop.
 const electron = process.env.RESLOPE_WINDOWS_ELECTRON;
@@ -73,6 +87,6 @@ it("writes, reads and launches two real Windows Shell Links", { skip: process.pl
     execFileSync(exe, ["--prepare-links"], { timeout: 40000, stdio: "inherit" });
     assert.equal(await readFile(join(root, "result"), "utf8"), "passed");
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10 });
+    await remove(root);
   }
 });

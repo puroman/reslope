@@ -11,6 +11,7 @@ import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
 import { makeProject, startAgent, wordsOf } from "../parts/agent.mts";
 import { openApp, openProgram } from "../parts/open-app.mts";
+import { remove } from "./remove.mts";
 import { inside } from "./mac.mjs";
 import { fuses, identifier, pack } from "./package.mjs";
 import { checkSignature, contents } from "./sign.mjs";
@@ -26,7 +27,7 @@ function newProfile() {
 const profile = newProfile(), older = newProfile();
 let tried = "";
 before(async () => { tried = await pack({ test: true }); });
-after(() => { for (const path of [profile, older, tried]) rmSync(path, { recursive: true, force: true, maxRetries: 10 }); });
+after(async () => { for (const path of [profile, older, tried]) await remove(path); });
 
 /** The archive begins with the list of its files. */
 function archive(path: string) {
@@ -182,7 +183,7 @@ it("checks English spelling with a dictionary of its own, and no other language"
     } finally {
       app.kill();
       await app.gone;
-      rmSync(path, { recursive: true, force: true, maxRetries: 10 });
+      await remove(path);
     }
   }
 });
