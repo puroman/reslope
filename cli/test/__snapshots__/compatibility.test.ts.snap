@@ -2737,9 +2737,7 @@ Options:
   --hostnames <value>      The host names that the token may bind and publish
                            to.
   --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
-                           configurePolicy, migrateAppHost)
-  --app-host <value>       With the option migrateAppHost: the one address that
-                           the app may move to.
+                           configurePolicy)
   --expires <value>        expires in days
   --limits <value>         limits (publishesPerHour, bindingsPerDay,
                            domainsPerDay, sitesPerDay)
@@ -2760,9 +2758,7 @@ Options:
   --hostnames <value>      The host names that the token may bind and publish
                            to.
   --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
-                           configurePolicy, migrateAppHost)
-  --app-host <value>       With the option migrateAppHost: the one address that
-                           the app may move to.
+                           configurePolicy)
   --expires <value>        expires in days
   --limits <value>         limits (publishesPerHour, bindingsPerDay,
                            domainsPerDay, sitesPerDay)
@@ -2837,9 +2833,7 @@ Options:
   --no-allow-create        the opposite
   --hostnames <value>      hostnames
   --admin-options <value>  admin options (unlockHostnameReuse, trustLocal,
-                           configurePolicy, migrateAppHost)
-  --app-host <value>       With the option migrateAppHost: the one address that
-                           the app may move to.
+                           configurePolicy)
   --expires <value>        expires in days
   --limits <value>         limits (publishesPerHour, bindingsPerDay,
                            domainsPerDay, sitesPerDay)

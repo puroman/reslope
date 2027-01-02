@@ -134,7 +134,7 @@ CREATE TABLE hosted_sites_managers (
 CREATE TABLE hosted_sites_grants (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL,
   secret_hash TEXT UNIQUE, connection_id TEXT, scopes TEXT NOT NULL, artifacts TEXT NOT NULL, allow_create INTEGER NOT NULL,
-  hostnames TEXT NOT NULL, admin_options TEXT NOT NULL, app_host TEXT, limits TEXT NOT NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL,
+  hostnames TEXT NOT NULL, admin_options TEXT NOT NULL, limits TEXT NOT NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL,
   last_used_at BIGINT, revoked_at BIGINT, revoked_by TEXT);
 CREATE INDEX hosted_sites_grants_by_user ON hosted_sites_grants(user_id);
 CREATE INDEX hosted_sites_grants_by_connection ON hosted_sites_grants(connection_id);
@@ -221,8 +221,6 @@ CREATE TABLE hosted_sites_tenants (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE, quotas TEXT NOT NULL DEFAULT '{}', suspended_reason TEXT, updated_at BIGINT NOT NULL);
 CREATE TABLE hosted_sites_traffic (tenant_id TEXT NOT NULL, month TEXT NOT NULL, requests BIGINT NOT NULL, bytes BIGINT NOT NULL, PRIMARY KEY(tenant_id,month));
 CREATE TABLE hosted_sites_reports (
-  id TEXT PRIMARY KEY, host TEXT NOT NULL, site_id TEXT, address TEXT NOT NULL, reason TEXT NOT NULL, contact TEXT, created_at BIGINT NOT NULL, closed_at BIGINT, closed_by TEXT, decision TEXT);
-CREATE TABLE hosted_sites_moves (
-  id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, user_id TEXT NOT NULL, credential_id TEXT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL);`,
+  id TEXT PRIMARY KEY, host TEXT NOT NULL, site_id TEXT, address TEXT NOT NULL, reason TEXT NOT NULL, contact TEXT, created_at BIGINT NOT NULL, closed_at BIGINT, closed_by TEXT, decision TEXT);`,
   },
 ];

@@ -112,18 +112,9 @@
      },
      "configurePolicy": {
       "type": "boolean"
-     },
-     "migrateAppHost": {
-      "type": "boolean"
      }
     },
     "additionalProperties": false
-   },
-   "appHost": {
-    "description": "With the option migrateAppHost: the one address that the app may move to.",
-    "type": "string",
-    "minLength": 1,
-    "maxLength": 253
    },
    "expiresInDays": {
     "default": 30,
@@ -252,18 +243,9 @@
      },
      "configurePolicy": {
       "type": "boolean"
-     },
-     "migrateAppHost": {
-      "type": "boolean"
      }
     },
     "additionalProperties": false
-   },
-   "appHost": {
-    "description": "With the option migrateAppHost: the one address that the app may move to.",
-    "type": "string",
-    "minLength": 1,
-    "maxLength": 253
    },
    "expiresInDays": {
     "type": "number",
@@ -435,18 +417,9 @@
      },
      "configurePolicy": {
       "type": "boolean"
-     },
-     "migrateAppHost": {
-      "type": "boolean"
      }
     },
     "additionalProperties": false
-   },
-   "appHost": {
-    "description": "With the option migrateAppHost: the one address that the app may move to.",
-    "type": "string",
-    "minLength": 1,
-    "maxLength": 253
    },
    "expiresInDays": {
     "default": 30,

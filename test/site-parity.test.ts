@@ -76,7 +76,7 @@ describe("each operation over HTTP, MCP and the command line", () => {
       vi.stubEnv("RESLOPE_ADMIN_EMAILS", owner.email);
       const site = await artifact(owner), managing = await manager(owner), input = sample(operation, site.slug);
       const token = person === "open" ? null : scopes.length
-        ? (await grant(managing, { scopes: [scopes[0]], artifacts: [site.slug], hostnames: ["www.example.dev"], allowCreate: scopes[0] === "sites:write", ...(option && { adminOptions: { [option]: true }, ...(option === "migrateAppHost" && { appHost: "new.example.org" }) }) })).token
+        ? (await grant(managing, { scopes: [scopes[0]], artifacts: [site.slug], hostnames: ["www.example.dev"], allowCreate: scopes[0] === "sites:write", ...(option && { adminOptions: { [option]: true } }) })).token
         : person === "manager" || managed ? () => manager(owner) : OPERATOR;
       const found = await everywhere(token, name, input);
       for (const [via, [status, code]] of Object.entries(found)) {

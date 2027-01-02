@@ -16,7 +16,6 @@ export interface Grant {
   hostnames: string[];
   adminOptions: Partial<Record<AdminOption, boolean>>;
   /** The only host that the app may move to with this token. */
-  appHost: string | null;
   limits: Partial<Record<GrantLimit, number>>;
   createdAt: number;
   expiresAt: number;
@@ -29,7 +28,7 @@ const number = (value: unknown) => value == null ? null : Number(value);
 export const toGrant = (row: Row): Grant => ({
   id: String(row.id), userId: String(row.user_id), name: String(row.name), connectionId: row.connection_id as string | null,
   scopes: JSON.parse(String(row.scopes)), artifacts: JSON.parse(String(row.artifacts)), allowCreate: Number(row.allow_create) === 1,
-  hostnames: JSON.parse(String(row.hostnames)), adminOptions: JSON.parse(String(row.admin_options)), appHost: row.app_host as string | null, limits: JSON.parse(String(row.limits)),
+  hostnames: JSON.parse(String(row.hostnames)), adminOptions: JSON.parse(String(row.admin_options)), limits: JSON.parse(String(row.limits)),
   createdAt: Number(row.created_at), expiresAt: Number(row.expires_at), lastUsedAt: number(row.last_used_at), revokedAt: number(row.revoked_at),
 });
 
@@ -49,16 +48,16 @@ export async function grantOfConnection(q: RbacQuery, connectionId: string, user
 }
 
 export async function insertGrant(q: RbacQuery, grant: NewGrant) {
-  await q(`INSERT INTO hosted_sites_grants(id,user_id,name,secret_hash,connection_id,scopes,artifacts,allow_create,hostnames,admin_options,limits,created_at,expires_at,app_host)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [grant.id, grant.userId, grant.name, grant.secretHash, grant.connectionId, JSON.stringify(grant.scopes),
+  await q(`INSERT INTO hosted_sites_grants(id,user_id,name,secret_hash,connection_id,scopes,artifacts,allow_create,hostnames,admin_options,limits,created_at,expires_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [grant.id, grant.userId, grant.name, grant.secretHash, grant.connectionId, JSON.stringify(grant.scopes),
     JSON.stringify(grant.artifacts), Number(grant.allowCreate), JSON.stringify(grant.hostnames), JSON.stringify(grant.adminOptions), JSON.stringify(grant.limits),
-    grant.createdAt, grant.expiresAt, grant.appHost]);
+    grant.createdAt, grant.expiresAt]);
 }
 
 export async function saveGrant(q: RbacQuery, grant: Grant) {
-  await q(`UPDATE hosted_sites_grants SET name=$2,scopes=$3,artifacts=$4,allow_create=$5,hostnames=$6,admin_options=$7,limits=$8,expires_at=$9,app_host=$10 WHERE id=$1`,
+  await q(`UPDATE hosted_sites_grants SET name=$2,scopes=$3,artifacts=$4,allow_create=$5,hostnames=$6,admin_options=$7,limits=$8,expires_at=$9 WHERE id=$1`,
     [grant.id, grant.name, JSON.stringify(grant.scopes), JSON.stringify(grant.artifacts), Number(grant.allowCreate), JSON.stringify(grant.hostnames),
-      JSON.stringify(grant.adminOptions), JSON.stringify(grant.limits), grant.expiresAt, grant.appHost]);
+      JSON.stringify(grant.adminOptions), JSON.stringify(grant.limits), grant.expiresAt]);
 }
 
 /** Everything that still hangs on the grant ends with it. What is published stays. */

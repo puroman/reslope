@@ -36,7 +36,7 @@ The agent uses that token with MCP (`Authorization: Bearer rsg_…`), with `RESL
 | `sites:unsandbox` | Switch a host name or a public share on |
 | `sites:preview` | Create private previews |
 | `sites:review` | Approve what another credential made |
-| `domains:admin` | Manage the domains of the server. Its options `unlockHostnameReuse`, `trustLocal`, `configurePolicy` and `migrateAppHost` are off unless you name them |
+| `domains:admin` | Manage the domains of the server. Its options `unlockHostnameReuse`, `trustLocal` and `configurePolicy` are off unless you name them |
 | `plugins:admin` | Install and configure plugins |
 | `tenants:admin` | Run the workspaces of Reslope Cloud |
 

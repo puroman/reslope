@@ -24,7 +24,7 @@ const needed: Partial<Record<SiteScope, Right>> = {
 const ofServer: readonly SiteScope[] = ["domains:admin", "plugins:admin", "tenants:admin"];
 interface Terms {
   name: string; scopes: SiteScope[]; artifacts: string[]; allowCreate: boolean; hostnames: string[];
-  adminOptions: Partial<Record<AdminOption, boolean>>; appHost?: string | null; limits: Partial<Record<GrantLimit, number>>;
+  adminOptions: Partial<Record<AdminOption, boolean>>; limits: Partial<Record<GrantLimit, number>>;
 }
 
 async function check({ q, caller }: Context, terms: Terms) {
@@ -37,8 +37,6 @@ async function check({ q, caller }: Context, terms: Terms) {
   }
   if (Object.keys(options).length && !scopes.includes("domains:admin")) throw invalid("option_without_scope", "adminOptions belong to the scope domains:admin.");
   if (terms.allowCreate && !scopes.includes("sites:write")) throw invalid("option_without_scope", "allowCreate needs the scope sites:write.");
-  const appHost = terms.appHost ? host(terms.appHost) : null;
-  if (!!options.migrateAppHost !== !!appHost) throw invalid("app_host_required", "migrateAppHost and appHost belong together: name the one host that the app may move to.");
   const artifacts: string[] = [];
   for (const slug of new Set(terms.artifacts)) {
     const [row] = await q("SELECT * FROM sites WHERE slug=$1 AND deleted_at IS NULL", [slug]);
@@ -50,7 +48,7 @@ async function check({ q, caller }: Context, terms: Terms) {
     }
     artifacts.push(site.id);
   }
-  return { name: terms.name, scopes, artifacts, allowCreate: terms.allowCreate, hostnames: [...new Set(terms.hostnames.map(host))], adminOptions: options, appHost, limits: terms.limits };
+  return { name: terms.name, scopes, artifacts, allowCreate: terms.allowCreate, hostnames: [...new Set(terms.hostnames.map(host))], adminOptions: options, limits: terms.limits };
 }
 function host(value: string) {
   const name = value.includes(":") ? null : hostname(value);
@@ -106,7 +104,7 @@ export const grantHandlers = {
       if (before.revokedAt || before.expiresAt <= now) throw invalid("grant_ended", "This grant has ended. Create a new one.");
       // The same rules as for a new one: a role that the person has lost since then takes its scopes away here as well.
       const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<Terms>;
-      const kept = { ...before, artifacts: before.artifacts.flatMap(id => names.get(id) ?? []), ...(given.adminOptions && !given.adminOptions.migrateAppHost && { appHost: null }) };
+      const kept = { ...before, artifacts: before.artifacts.flatMap(id => names.get(id) ?? []) };
       const after: Grant = { ...before, ...await check(context, { ...kept, ...given }), ...(expiresInDays !== undefined && { expiresAt: now + expiresInDays * DAY }) };
       await saveGrant(q, after);
       const view = await shown(q, after);

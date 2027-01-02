@@ -8,7 +8,7 @@ export const SITE_SCOPES = ["sites:write", "sites:publish", "sites:bind", "sites
   "domains:admin", "plugins:admin", "tenants:admin"] as const;
 export type SiteScope = typeof SITE_SCOPES[number];
 /** Each opens one dangerous part of `domains:admin`, which alone never includes it. */
-export const ADMIN_OPTIONS = ["unlockHostnameReuse", "trustLocal", "configurePolicy", "migrateAppHost"] as const;
+export const ADMIN_OPTIONS = ["unlockHostnameReuse", "trustLocal", "configurePolicy"] as const;
 export type AdminOption = typeof ADMIN_OPTIONS[number];
 export const GRANT_PREFIX = "rsg_", MANAGER_PREFIX = "rsm_";
 /** How much one token may do. The person who gives it can choose less or more, up to `most`. */
@@ -132,7 +132,6 @@ const grant = {
   allowCreate: z.boolean().default(false).describe("Lets the token create sites. Each one belongs to you and joins the artifacts of the token."),
   hostnames: z.array(hostname).max(200).default([]).describe("The host names that the token may bind and publish to."),
   adminOptions: z.strictObject(Object.fromEntries(ADMIN_OPTIONS.map(option => [option, z.boolean().optional()]))).default({}),
-  appHost: hostname.optional().describe("With the option migrateAppHost: the one address that the app may move to."),
   expiresInDays: z.number().positive().max(90).default(30),
   limits: limits.default({}),
 };
