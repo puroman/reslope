@@ -14,18 +14,18 @@ export function preflight(candidate: unknown, previous?: unknown) {
     if (!rules?.length || !served.user) issues.add(label + " needs user and at least one db.sharing declaration.");
     const policy = (level: "interact" | "owner" | "view", viewerId?: string) =>
       createDataPolicy({ served, current, viewer: { level, viewerId } });
-    const player = policy("interact", "player"), peer = policy("interact", "peer");
+    const participant = policy("interact", "participant"), peer = policy("interact", "peer");
     const owner = policy("owner", "creator"), visitor = policy("view");
     for (const { collection, target } of rules ?? []) {
-      const source = "data/users/player/private/" + collection + "/one";
-      const result = target + "/player/" + collection + "/one";
-      if (!player.canWrite(source) || !player.canRead(source)) issues.add(label + " blocks the player's journal.");
+      const source = "data/users/participant/private/" + collection + "/one";
+      const result = target + "/participant/" + collection + "/one";
+      if (!participant.canWrite(source) || !participant.canRead(source)) issues.add(label + " blocks the participant's personal records.");
       if ([visitor, owner, peer].some(p => p.canRead(source) || p.canWrite(source) || p.canCopy(source))) {
         issues.add(label + " exposes " + collection + " to another account.");
       }
       if (visitor.canRead(result)) issues.add(label + " exposes " + target + " to viewers.");
-      if (!peer.canRead(result) || !player.canShare(result)) issues.add(label + " blocks reviewed results.");
-      if (peer.canShare(result) || player.canWrite(result) || peer.canWrite(result) || owner.canCopy(result)) {
+      if (!peer.canRead(result) || !participant.canShare(result)) issues.add(label + " blocks reviewed results.");
+      if (peer.canShare(result) || participant.canWrite(result) || peer.canWrite(result) || owner.canCopy(result)) {
         issues.add(label + " permits unreviewed changes or copying for " + target + ".");
       }
     }

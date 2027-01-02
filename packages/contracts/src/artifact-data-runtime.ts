@@ -27,7 +27,8 @@ export const downloadLimits = {
   ],
 } as const;
 
-export type AppAlert = { id: string; kind: "rest" | "group" | "reminder"; at: number };
+export const ALERT_KINDS = ["timer", "group", "reminder"] as const;
+export type AppAlert = { id: string; kind: typeof ALERT_KINDS[number]; at: number };
 export type AlertRequest = { action: "status" } | { action: "cancel"; id: string } | ({ action: "schedule" } & AppAlert);
 export type AlertStatus = Record<AppAlert["kind"] | "background", boolean>;
 

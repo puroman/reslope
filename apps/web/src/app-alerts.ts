@@ -1,11 +1,11 @@
-import type { AlertRequest, AlertStatus, AppAlert } from "@reslope/contracts/artifact-data-runtime";
+import { ALERT_KINDS, type AlertRequest, type AlertStatus, type AppAlert } from "@reslope/contracts/artifact-data-runtime";
 
 type Kind = AppAlert["kind"];
 type Pending = AppAlert & { version: string };
 type State = { settings: AlertStatus; pending: Pending[]; last: Partial<Record<Kind, number>> };
-const empty = (): State => ({ settings: { rest: false, group: false, reminder: false, background: false }, pending: [], last: {} });
-const interval = { rest: 10_000, group: 60_000, reminder: 60_000 };
-const grace = { rest: 5 * 60_000, group: 60 * 60_000, reminder: 60 * 60_000 };
+const empty = (): State => ({ settings: { timer: false, group: false, reminder: false, background: false }, pending: [], last: {} });
+const interval = { timer: 10_000, group: 60_000, reminder: 60_000 };
+const grace = { timer: 5 * 60_000, group: 60 * 60_000, reminder: 60 * 60_000 };
 const change = "reslope:app-alerts";
 const background = () => typeof Notification !== "undefined" && Notification.permission === "granted";
 const stale = (job: Pending) => Date.now() - job.at > grace[job.kind];
@@ -17,7 +17,12 @@ export function alertStore(mount: string, account: string, site: string) {
   function read(): State {
     try {
       const state: State = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (state?.settings && Array.isArray(state.pending) && state.last) return state;
+      if (state?.settings && Array.isArray(state.pending) && state.last) {
+        // Another version of the reader may have saved kinds that this one does not have.
+        const { settings } = empty();
+        for (const key of [...ALERT_KINDS, "background"] as const) settings[key] = state.settings[key] === true;
+        return { ...state, settings, pending: state.pending.filter(job => ALERT_KINDS.includes(job.kind)) };
+      }
     } catch { /* Storage disabled or cleared. Never infer permission. */ }
     return empty();
   }

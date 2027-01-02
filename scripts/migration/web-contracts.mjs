@@ -8,6 +8,8 @@ const normalize = path => path.replace(/\{[^}]+\}|:[\w]+/g, "{}");
 const contracts = [...operations("", document.paths), ...webExceptions];
 const screens = ["/", ...Array.from(readFileSync("apps/web/src/routes.tsx", "utf8").matchAll(/path: "([^"]+)"/g), m => normalize(m[1].replace(/\/\*$/, "")))];
 const artifact = "/api/v1/artifacts/{}";
+// Records belong to the page that keeps them. Only packages/artifact-host writes them, for a running page and with its binding.
+const pageWrite = artifact + "/data/write";
 // Delegating transports. Validate their callers, or the constrained destination for server-issued addresses.
 const delegates = new Map([
   ["apps/web/src/launch-copy.ts:fetch:preview.url", ["GET /api/preview/{}"]],
@@ -49,7 +51,6 @@ export function webViolations(tree) {
   const client = file.startsWith("packages/client/src/");
   const templates = file === "packages/client/src/templates.ts";
   const copy = file === "apps/web/src/launch-copy.ts";
-  const wearable = file === "apps/web/src/wearables/connection.ts";
   const viewerRequests = new Set();
   const text = node => node?.getText(tree) ?? "";
   function fail(node, reason) {
@@ -83,6 +84,7 @@ export function webViolations(tree) {
     let path = raw.split(/[?#]/)[0].replace(/^\{\}(?=\/)/, "");
     if (client && !path.startsWith("/")) path = "/" + path;
     if (navigation && (!path || /^(https?:|mailto:)/.test(path) || screens.some(screen => matches(screen, path)))) return;
+    if (method === "POST" && matches(pageWrite, path)) return fail(node, "Only packages/artifact-host may write page data: " + path);
     if (contracts.some(op => op.method === method && matches(op.path, path))) return;
     fail(node, "No contract for " + method + " " + path);
   }
@@ -146,7 +148,6 @@ export function webViolations(tree) {
     if (!first) return;
     if (/^(?:(?:window|document)\.)?location\.(assign|replace)$|^(navigate|redirect|window.open)$/.test(name)) return target(first, "GET", true);
     if (templates && name === "send") return check(first, args[2] ? resolve(args[2]) : "GET", "/api/v1/templates" + resolve(first));
-    if (wearable && name === "post") return check(first, "POST", artifact + "/data/" + resolve(first));
     if (copy && name === "get") return check(first, args[1] ? "POST" : "GET", resolve(first));
     if (name === "checkIdentity" && args[1]) return target(args[1], "GET");
     if (name === "submitCode") return target(first, "POST");
@@ -163,8 +164,6 @@ export function webViolations(tree) {
     if (templates && wrapper === "send" && name === "read" && text(first) === "root + path" &&
         resolve(values.get("root")) === "api/v1/templates") return;
     if (copy && wrapper === "get" && name === "fetch" && text(first) === "url") return;
-    if (wearable && wrapper === "post" && name === "request" && text(first) === "url" &&
-        resolve(first).split("?")[0] === artifact + "/data/{}") return;
     if (file === "apps/web/src/account-watch.ts" && wrapper === "checkIdentity" && name === "request" && text(first) === "path") return;
     if (!viewerRequests.has(name) && !/^(?:(?:window|globalThis)\.)?fetch$|^(request|json)$/.test(name) && !(client && ["read", "fetcher"].includes(name))) return;
     const delegated = delegates.get(file + ":" + name + ":" + text(first));
@@ -201,7 +200,8 @@ export function webViolations(tree) {
     if (ts.isStringLiteralLike(node) && /^\/?api\//.test(node.text) && !ts.isCallExpression(node.parent)) {
       // Endpoint constants passed to UI helpers may never reach a local fetch call.
       const path = "/" + node.text.replace(/^\//, "").split(/[?#]/)[0];
-      if (!path.endsWith("/") && !contracts.some(op => matches(op.path, path))) {
+      if (matches(pageWrite, path)) fail(node, "Only packages/artifact-host may write page data: " + path);
+      else if (!path.endsWith("/") && !contracts.some(op => matches(op.path, path))) {
         fail(node, "Undeclared API path " + path);
       }
     }

@@ -77,3 +77,27 @@ it("lets a token that can only read review the records, and change none", async 
   await expect(reader.invoke("data_personal", { slug, action: "delete_all", review: state.review })).rejects.toThrow(/insufficient_scope|reading only/);
   expect((await owner.ok("data_personal", { slug, action: "review" })).records).toHaveLength(1);
 });
+
+it("keeps records private with the smallest declaration, and lets the person export and delete them", async () => {
+  const owner = await member("host"), user = await getUser(owner.userId);
+  const { site } = await createSite({ mode: "paste", html: "<h1>Reading list</h1>", capabilities: { db: {}, user: {} } },
+    { ownerId: owner.userId, tenantId: user?.tenantId ?? undefined });
+  const { slug } = site, { result: me } = await owner.ok("data_runtime", { slug, action: "me" });
+  const path = `data/users/${me.id}/imports`, data = { entries: [{ id: "one", title: "First" }] };
+  await owner.ok("data_write", { slug, action: "set", path, data });
+  await owner.ok("data_write", { slug, action: "set", path: "notes/welcome", data: { text: "Hello" } });
+  await owner.ok("set_visibility", { slug, visibility: "public" });
+
+  const friend = await member("friend"), read = (path: string) => friend.ok("data_read", { slug, action: "get", path });
+  expect((await read("notes/welcome")).document.data).toEqual({ text: "Hello" });
+  expect((await read(path)).document).toBeNull();
+  await friend.refused("data_write", { slug, action: "set", path, data: {} });
+
+  const personal = (args: object) => owner.ok("data_personal", { slug, ...args });
+  expect((await personal({ action: "export" })).documents).toMatchObject([{ path, data }]);
+  const { records: [record] } = await personal({ action: "review" });
+  expect(record).toMatchObject({ path });
+  await personal({ action: "delete", path, review: record.review });
+  expect((await personal({ action: "export" })).documents).toEqual([]);
+  expect((await read("notes/welcome")).document.data).toEqual({ text: "Hello" });
+});

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import type { ArtifactMetadata } from "@reslope/contracts/browser";
-import type { AlertStatus } from "@reslope/contracts/artifact-data-runtime";
+import { ALERT_KINDS, type AlertStatus } from "@reslope/contracts/artifact-data-runtime";
 import { Banner, Button, Checkbox, Dialog, useToast } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import { alertStore, watchAlerts, type AlertStore } from "./app-alerts";
@@ -22,7 +22,7 @@ export function AppAlertDelivery({ artifact }: { artifact: ArtifactMetadata }) {
   useEffect(() => {
     if (!store || !account) return;
     return watchAlerts(store, version => alertAccess(path, slug, account, version), async kind => {
-      const message = kind === "rest" ? t("Rest timer finished") : kind === "group" ? t("New group activity") : t("App reminder");
+      const message = kind === "timer" ? t("Timer finished") : kind === "group" ? t("New group activity") : t("App reminder");
       if (document.hidden) return showBackground(path, message);
       add({ title: message, priority: "high" });
       return true;
@@ -45,7 +45,7 @@ export function AppAlertControls({ store, title, close, finalFocus }: {
     window.addEventListener("focus", read);
     return () => { unsubscribe(); window.removeEventListener("focus", read); };
   }, [store]);
-  const labels = { rest: t("Rest timers"), group: t("Group activity"), reminder: t("Reminders"), background: t("Show on this device when the app is in the background") };
+  const labels = { timer: t("Timers"), group: t("Group activity"), reminder: t("Reminders"), background: t("Show on this device when the app is in the background") };
   const supported = typeof Notification !== "undefined" && window.isSecureContext;
   const denied = supported && Notification.permission === "denied";
   async function change(key: keyof AlertStatus, enabled: boolean) {
@@ -62,7 +62,7 @@ export function AppAlertControls({ store, title, close, finalFocus }: {
   return <Dialog open title={t("App alerts")} finalFocus={finalFocus} onOpenChange={open => { if (!open) close(); }}
     footer={<Button onClick={close}>{t("Done")}</Button>}>
     <div>{t("Choose which alerts you want from {app} for your account in this browser. Turning a type off cancels its pending alerts.", { app: title })}</div>
-    {(["rest", "group", "reminder", "background"] as const).map(key =>
+    {([...ALERT_KINDS, "background"] as const).map(key =>
       <label key={key} className="flex min-h-11 items-center gap-2">
         <Checkbox checked={state.settings[key]} disabled={busy || key === "background" && !state.settings.background && (!supported || denied)}
           onChange={event => void change(key, event.target.checked)} />

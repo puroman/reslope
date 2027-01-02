@@ -117,13 +117,26 @@ test("web transports validate their callers and reject lookalike calls", () => {
     ["packages/client/src/templates.ts", 'send("/private/extra")'],
     ["apps/web/src/launch-copy.ts", 'get("/private")'],
     ["apps/web/src/launch-copy.ts", 'const url = "/private"; fetch(url)'],
-    ["apps/web/src/wearables/connection.ts", 'post("private")'],
     ["apps/web/src/session-guard.tsx", 'checkIdentity(request, "/private")'],
     ["apps/web/src/reader.tsx", 'const send = useSameViewer(user); send("/private")'],
   ]) {
     const tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
     expect(webViolations(tree)[0], code).toStartWith(file + ":1 ");
   }
+});
+
+test("only the artifact host writes page data, never the web app or the shared client", () => {
+  const inspect = (file, code) => webViolations(ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true));
+  const write = "`/api/v1/artifacts/${slug}/data/write?version_id=${version}`";
+  for (const [file, code] of [
+    ["apps/web/src/example.tsx", `fetch(${write}, { method: "POST" })`],
+    ["apps/web/src/example.tsx", `const url = path(${write}); request(url, { method: "post", body })`],
+    ["apps/web/src/example.tsx", `const send = useSameViewer(user); send(${write}, { method: "POST" })`],
+    ["apps/web/src/example.tsx", 'save({ endpoint: "/api/v1/artifacts/q3/data/write" })'],
+    ["packages/client/src/index.ts", 'read(`api/v1/artifacts/${slug}/data/write`, body, { method: "POST" })'],
+  ]) expect(inspect(file, code), code).toEqual([expect.stringContaining("Only packages/artifact-host may write page data")]);
+  expect(inspect("apps/web/src/example.tsx", 'fetch(`/api/v1/artifacts/${slug}/data/read`, { method: "POST" })')).toEqual([]);
+  expect(inspect("apps/web/src/example.tsx", 'fetch(`/api/v1/artifacts/${slug}/data/personal`, { method: "POST" })')).toEqual([]);
 });
 
 const protocol = { category: "protocol", reason: "Publishes discovery metadata." };

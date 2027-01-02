@@ -6,7 +6,6 @@ import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, InlineMenu, Lucide
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
-import { WearableDialog } from "./wearables/dialog";
 import { PersonalData, useShareReview } from "./personal-data";
 import { ReaderLivePanel } from "./reader-live-panel";
 import { popup as atBar, ReaderBar, type MenuPlace } from "./reader-bar";
@@ -15,7 +14,7 @@ import { coverClass, stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type ComponentProps, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLoaderData, useLocation, useNavigate, useNavigationType, useRevalidator } from "react-router";
-import { ArrowLeft, ArrowRight, Bell, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, LockKeyhole, Minimize2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, Watch, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, ChevronDown, Download, Ellipsis, History, LayoutTemplate, Link2, LockKeyhole, Minimize2, Pencil, Pin, PinOff, Radio, Share, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -83,7 +82,7 @@ function comingAt(event: Event) {
   return menu && holds(menu) ? [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(holds) ?? menu : undefined;
 }
 
-type Surface = "personal" | "wearables" | "alerts" | "shortcut" | "template" | "menu" | "versions" | "rename" | "download" | "delete";
+type Surface = "personal" | "alerts" | "shortcut" | "template" | "menu" | "versions" | "rename" | "download" | "delete";
 
 export function ArtifactPage(props: ArtifactPageProps) {
   return <LucideProvider><ConfirmProvider><ArtifactReader {...props} /></ConfirmProvider></LucideProvider>;
@@ -234,7 +233,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   };
   const viewHistoryVersion = useCallback((selected: string | null) => setHistory({ root: version.id, selected }), [version.id]);
   const dataRequest = useSameViewer(discussion);
-  const wearables = !shareToken && !opened?.byLink && !closed && discussion?.userId && artifact.uses?.includes("db") && artifact.uses.includes("user");
   const alerts = useAppAlerts(artifact, !shareToken && !opened?.byLink && !closed);
   const gallery = query.get("imageCache") !== "0" && !shareToken && artifact.kind === "folder";
   useEffect(() => {
@@ -416,7 +414,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {!shareToken && !opened?.byLink && <>
       <MenuItem label={t(pinned ? "Unpin" : "Pin")} icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} disabled={pins.pending.has(slug)} onClick={() => { fold(); setSurface(undefined); void togglePin(); }} />
       {alerts && <MenuItem label={t("App alerts")} icon={<Bell size={16} />} onClick={pick("alerts")} />}
-      {wearables && <MenuItem label={t("Wearable data")} icon={<Watch size={16} />} onClick={pick("wearables")} />}
       {artifact.uses?.includes("db") && discussion?.userId && <MenuItem label={t("My data")} icon={<LockKeyhole size={16} />} onClick={pick("personal")} />}
       {shortcutLabel && discussion?.userId && <MenuItem label={shortcutLabel} icon={<SquareArrowOutUpRight size={16} />} onClick={pick("shortcut")} />}
       {discussion?.userId && <OpenInApp slug={slug} version={rememberedVersion} account={discussion.userId} />}
@@ -511,8 +508,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       <KeepApp key={running.app} identity={running.app} pinned={pinned} pending={pins.pending.has(slug)} pin={() => void togglePin()}
         shortcut={shortcutLabel} create={pick("shortcut")} />}
     {surface === "alerts" && alerts && <AppAlertControls store={alerts} title={title} close={closeSurface} finalFocus={toggle} />}
-    {surface === "wearables" && wearables && discussion?.userId && <WearableDialog key={frameKey} basePath={basePath} slug={slug} title={title}
-      account={discussion.userId} siteId={discussion.siteId} versionId={selectedVersion} request={dataRequest} close={closeSurface} finalFocus={toggle} />}
     {surface === "shortcut" && discussion?.userId && <ShortcutEditor slug={slug} viewer={{ userId: discussion.userId, siteId: discussion.siteId }} close={closeSurface} finalFocus={toggle} />}
     {surface === "template" && canSaveTemplate && <SaveTemplate slug={slug} onSaved={setMessage} close={closeSurface} finalFocus={toggle} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={toggle} />}
