@@ -19,7 +19,8 @@ for (let i = 0; i < fields.length - 1; i += 3) {
   }
   if (parents.includes(" ")) continue;
   const dependabot = author === "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>";
-  if ((!dependabot && title.length >= 72) || !/^Signed-off-by: .+ <[^<>]+>$/mi.test(message)) {
+  const subject = title.replace(/ \(#\d+\)$/, "");
+  if ((!dependabot && subject.length >= 72) || !/^Signed-off-by: .+ <[^<>]+>$/mi.test(message)) {
     console.error("Use a title under 72 characters and sign off with git commit -s.", title);
     process.exitCode = 1;
   }
