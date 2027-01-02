@@ -95,6 +95,8 @@ async function clickPoint(view: number, find: string, inside = false) {
   await until(() => app.ask(inside ? "runInUpload" : "run", view, `performance.getEntriesByType("paint").length > 0`).catch(() => false), "The page draws nothing");
   // It has to stay in one place, because a page moves while it is built.
   await until(async () => { const last = String(at); return (at = await app.ask<[number, number] | null>(inside ? "runInUpload" : "run", view, point).catch(() => null)) && String(at) === last; }, "There is nothing to click: " + find);
+  // Until what has just opened is drawn, Chromium gives the click to the artifact below it.
+  await Promise.race([app.ask(inside ? "runInUpload" : "run", view, "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50))))").catch(() => {}), pause(1000)]);
   const [left, top] = inside ? await run<[number, number]>(view, `(({ x, y }) => [x, y])(document.querySelector("main iframe").getBoundingClientRect())`) : [0, 0];
   return [at![0] + left, at![1] + top] as const;
 }
@@ -777,7 +779,12 @@ const strips = async (...wanted: string[]) => {
   await until(async () => String(seen = await buttons()) === String(wanted), "The strip has " + wanted).catch(error => { throw new Error(`${error.message}. It has ${seen}`); });
 };
 const open = () => run<string[]>(0, `[...document.querySelectorAll(".group [aria-expanded=true]")].map(({ id }) => id)`);
-const inStrip = (id: string) => click(0, `document.querySelector("#${id}")`);
+/** The app drops a press on a button that it drew for an earlier state of the page, and a page that opens changes a few times. */
+const settled = () => {
+  const at = () => run<number | undefined>(0, "reslope.state().then(({ reader }) => reader?.at)");
+  return until(async () => { const before = await at(); await pause(300); return await at() === before; }, "The page does not settle");
+};
+const inStrip = async (id: string) => { await settled(); await click(0, `document.querySelector("#${id}")`); };
 const sees = (at: Place, selector: string, there = true) => until(async () => await run(at.view, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`) === there, `${there ? "There is no" : "There is still a"} ${selector}`);
 const atHome = (at: Place) => until(async () => new URL(await app.ask<string>("address", at.view)).pathname === "/" && await run(at.view, `!!document.querySelector("#feed-results")`).catch(() => false), "The library is not there");
 const pageMenu = ".reader-panel-menu [role=menu]";
@@ -1038,7 +1045,7 @@ it("keeps Back in reach above a wide menu", async () => {
 
 it("asks before Back leaves a pending change to sharing", async () => {
   await go(acme, "/s/" + (await publish(acme, "Sharing")).slug);
-  await idle();
+  await strips(...all);
   await inStrip("share");
   await run(acme.view, `{
     const send = window.fetch;
