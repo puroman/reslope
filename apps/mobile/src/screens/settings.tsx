@@ -26,10 +26,9 @@ export function Settings({ onAccount, onAddServer, onLicenses }: { onAccount: (i
       <GroupedPage>
         {appUpdate.ready && <Group rows={[{ title: t("Update ready"), value: t("Restart"), kind: "action", onPress: restart }]} />}
         <Group title={t("Servers")} rows={[
-          ...libraries.map(library => {
-            const look = looks?.get(library.baseUrl);
-            return { id: library.id, title: library.name, leading: look && <ServerMark look={look} />, subtitle: tellApart(library, libraries), opens: "screen" as const, onPress: () => onAccount(library.id) };
-          }),
+          ...libraries.map(library => ({
+            id: library.id, title: library.name, leading: <ServerMark look={looks?.get(library.baseUrl)} />, subtitle: tellApart(library, libraries), opens: "screen" as const, onPress: () => onAccount(library.id),
+          })),
           { title: t("Add server"), icon: "add", kind: "action", onPress: onAddServer },
         ]} />
         <Group rows={[
