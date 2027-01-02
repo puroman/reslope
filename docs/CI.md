@@ -51,8 +51,8 @@ Empty, unknown and malformed licenses fail. Each violation is one JSON line on
 stderr with `code`, `package`, `license`, `scope` and `action`. After a dependency
 change, run `bun scripts/package-inventory.mjs` to update the inventory.
 
-PRs into `dev` do not run this check. Turn on the
-[pre-commit hook](../CONTRIBUTING.md#dependency-licenses) to catch violations
+PRs into `dev` do not run this check. `bun install` turns on a
+[pre-commit hook](../CONTRIBUTING.md#dependency-licenses) that catches violations
 before the promotion to `main`.
 
 ## Promotion

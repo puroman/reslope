@@ -207,15 +207,12 @@ Every dependency needs a license no more restrictive than MIT. See the
 in each JSON line if it fails. Prefer another package to an exception. Only a maintainer can
 approve one. It needs a linked issue and a new `exceptionLimit` in the same PR.
 
-Turn on the pre-commit hook once for each clone. It runs the same check when a commit touches
-a `package.json`, a lockfile, the inventory or the license policy:
-
-```sh
-git config core.hooksPath .githooks
-```
-
-Git then ignores `.git/hooks`. If you have hooks there, skip this setting and run
-`.githooks/pre-commit` from your own `pre-commit` instead.
+`bun install` in the root folder turns on a pre-commit hook for the clone and all its worktrees.
+It runs the same check when a commit touches a `package.json`, a lockfile, the inventory or the
+license policy. The installer changes no git settings and does nothing in CI or without `.git`.
+An existing `pre-commit` hook is kept as `.git/hooks/pre-commit.before-reslope` and runs first.
+Other hooks stay as they are. If you set `core.hooksPath` yourself, the installer leaves that
+folder alone and prints a warning. Call `.githooks/pre-commit` from your own hook there.
 
 ## Submit a pull request
 

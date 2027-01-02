@@ -1,6 +1,6 @@
 #!/bin/sh
-# Checks dependency licenses when a commit touches dependencies or the license policy. Turn it on with
-# git config core.hooksPath .githooks
+# Checks dependency licenses when a commit touches dependencies or the license policy.
+# bun install turns it on through scripts/install-hooks.mjs.
 set -- ':(top,glob)**/bun.lock' ':(top)docs/npm-packages.tsv' ':(top)config/license-policy.json' \
   ':(top)config/license-exceptions.json' ':(top)scripts/license-policy.mts' ':(top)scripts/package-inventory.mjs'
 git diff --cached --quiet -- "$@" ':(top,glob)**/package.json' && exit 0

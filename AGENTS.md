@@ -48,7 +48,7 @@ Run `bun run check:readme` after editing the README.
 After changing dependencies run `bun scripts/package-inventory.mjs`. It prints one JSON line with an
 `action` for each license that is not allowed. Use another package. Never add a license exception, a recorded
 license or an allowed license, or raise `exceptionLimit`, without a maintainer's approval. See the
-[license rules](docs/CI.md#dependency-licenses) and turn on the hook with `git config core.hooksPath .githooks`.
+[license rules](docs/CI.md#dependency-licenses) and never skip the pre-commit hook that `bun install` turns on.
 
 If people will notice the change, add a file to `changelog/`. Its README shows the
 format. Only a release edits `CHANGELOG.md`.
