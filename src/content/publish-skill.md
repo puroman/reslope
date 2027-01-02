@@ -884,7 +884,8 @@ its session or weaken the sandbox.
   `base:'./'` in Vite or `"homepage":"."` in Create React App.
 - In ordinary website pages the injected `<base>` comes first and points at the artifact root. Even from
   `sub/page.html`, use `sub/style.css` to reach that sibling. A second base won't fix it. Package pages resolve
-  from their own directory and can use an in-package base.
+  from their own directory and can use an in-package base. Pages of a version with `reslope.site.json` also
+  resolve from their own directory, as on the site's domain. There `/style.css` still goes to the platform root.
 - Resource cache tags such as `?v=hash`, `?t=timestamp` or `?share=value` belong to the file. Reserve the entire
   `__artifact_` namespace including `__artifact_version`, `__artifact_share` and `__artifact_image` for the
   platform. On the unkeyed preview entry `/api/preview/<slug>`, legacy `v` and `share` still work, with reserved
