@@ -89,6 +89,8 @@ describe("writes signed with a cookie", () => {
       SELECT 'app-token','refresh','app',user_id,'reslope-app','Reslope','session','x',created_at,created_at,expires_at,absolute_expires_at FROM sessions LIMIT 1`);
     const response = await call("/api/v1/me/pins", { method: "POST", body: "{}", headers });
     expect(["cross_site", CSRF_REQUIRED]).not.toContain(await code(response));
+    // The app has renewed the session while the page was open.
+    expect(await code(await call("/api/v1/me/pins", { method: "POST", body: "{}", headers: { ...headers, [CSRF_HEADER]: "of-an-earlier-session" } }))).not.toBe(CSRF_REQUIRED);
     expect(await code(await call("/api/v1/me/pins", { method: "POST", body: "{}", headers: { ...headers, origin: "https://sibling.example" } }))).toBe("cross_site");
   });
 });

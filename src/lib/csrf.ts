@@ -93,7 +93,8 @@ export async function refuseForgedWrite(request: Request, path: string): Promise
   if (!isSameOrigin(request)) return privateJson({ error: "The request must come from this site", code: "cross_site" }, 401);
   const token = await presented(request);
   if (token && safeEqual(token, expected)) return null;
-  if (!token && (anonymousProgram(request) || await releasedApp(request))) return null;
+  // Also with the token of an earlier session: an app renews its session while a page is open.
+  if (anonymousProgram(request) || await releasedApp(request)) return null;
   if (request.headers.get("accept")?.includes("text/html")) {
     const title = "Reload the page and try again";
     return new Response(standaloneErrorPage({ heading: title, title, message: "This page was open for too long. Nothing was changed.", actions: [{ href: appPath("/"), label: "Home" }] }),
