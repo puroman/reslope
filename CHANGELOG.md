@@ -2,6 +2,32 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.7.1 (2027-01-02)
+
+A Windows installer, the bundled reslope command, a clearer library sidebar, and a cleaner domain-agnostic reader.
+
+### Added
+
+- **The desktop app has an installer for Windows.** It needs 64-bit Windows 10 or later and no administrator. It opens your servers, and a library on the computer itself is not there yet. ([details](apps/desktop/README.md#install-the-app))
+- **The desktop app brings the `reslope` command.** New terminals, and agents in them, find the command line in the version of the app on macOS, Linux and Windows. Settings turns it off on macOS and Windows, and a `reslope` that you installed yourself stays as it is. ([details](apps/desktop/README.md#the-command-reslope))
+- **Every site has an icon in the browser tab.** Set one with `reslope sites icon set` without a new version, or keep it in the files of the site. A site without an icon shows the one of your Reslope server. ([details](docs/SITES.md#the-icon-in-the-browser-tab))
+- **The desktop app checks English spelling on Linux and Windows.** It underlines mistakes in comments when English is the first language of your system. The dictionaries are inside the app, so it still asks nobody but your servers and GitHub. ([details](apps/desktop/README.md))
+
+### Changed
+
+- **The library opens with My artifacts.** The sidebar lists what you made and **Shared with you** as separate places. All artifacts moved to the filters above the list, and you can pin it to the sidebar. Links with a search, a tag or a collection still look through everything.
+- **The groups of the sidebar fold.** Press Library or Pinned to hide its rows. The browser remembers your choice.
+
+### Removed
+
+- **The reader no longer imports wearable data.** Records you already imported stay private in the app. Open **More → My data** to export or delete them. ([details](docs/WEARABLES.md))
+- **App alerts have a general Timers kind in place of rest timers.** If you used rest timers, turn on **Timers** under **More → App alerts**. Apps schedule them with `kind: "timer"`, and `kind: "rest"` is no longer accepted. ([details](docs/ARTIFACT-RUNTIME.md#app-alerts))
+
+### Fixed
+
+- **The window's buttons stay in line on Windows and Linux.** With Zoom in or Zoom out they keep to the middle of the library's bar.
+- **Turning on Sites no longer drops your own redirects.** Put site blocks that only your server has into `deploy/extra.caddy`, and the bundled Caddy keeps them. ([details](SELFHOST.md#sites))
+
 ## 0.7.0 (2027-01-02)
 
 Publish an artifact on your own domain. Agents can set up the site, preview drafts, schedule articles and roll back a publication through HTTP, MCP or the CLI.
@@ -122,8 +148,8 @@ Invite friends to a private app, save progress from your phone or chat, and choo
 - **Keep a joined app handy.** Pin it or create a shortcut after first use. Web shortcuts open directly with one floating menu. You can finish your work before switching to a newly published version. ([details](apps/web/README.md#install-an-artifact))
 - **Resume an app on this device.** Apps can keep drafts across reloads and retry saves after a lost connection. The web reader shows what is still pending and lets you download conflicting edits. ([details](docs/ARTIFACT-RUNTIME.md#resume-work-on-this-device))
 - **Open a web shortcut offline.** Save a single-file app with a passphrase, resume your work without a connection and unlock again online to sync pending edits. ([details](apps/web/README.md#open-a-single-file-app-offline))
-- **Choose alerts for each app.** In the web reader, open More → App alerts to turn on rest timers, group activity or reminders, cancel a scheduled alert or allow background notifications while the app is open. ([details](docs/ARTIFACT-RUNTIME.md#app-alerts))
-- **Import workouts into your own app data.** Review Apple Health or CSV workouts before saving, refresh a linked file in supported browsers and disconnect or remove imports at any time. ([details](docs/WEARABLES.md))
+- **Choose alerts for each app.** In the web reader, open More → App alerts to turn on rest timers (renamed to Timers in 0.7.1), group activity or reminders, cancel a scheduled alert or allow background notifications while the app is open. ([details](docs/ARTIFACT-RUNTIME.md#app-alerts))
+- **Import workouts into your own app data.** *(Removed in 0.7.1.)* Review Apple Health or CSV workouts before saving, refresh a linked file in supported browsers and disconnect or remove imports at any time. ([details](docs/WEARABLES.md))
 - **Run an app’s named actions from chat or the command line.** For example, log a workout privately and read it back. Reslope checks the inputs and your access, and a retry with the same operation key records it once. ([details](docs/ARTIFACT-DATA.md#named-actions))
 - **Pages can save related changes together.** A page can check document versions before saving and retry a lost response without saving twice. ([details](docs/ARTIFACT-RUNTIME.md#save-related-changes-together))
 - **MCP tools take an artifact's address.** Paste the `/s/` link in place of the slug. A link to another server is refused before anything is read or changed. ([details](docs/MCP.md#several-servers))

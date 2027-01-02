@@ -16,7 +16,7 @@ it("reads the server's public settings", async () => {
   const agent = await member();
   expect(agent.sdk.getServerVersion()?.version).toBe(version);
   const info = await agent.ok("server_info");
-  expect(info).toMatchObject({ displayName: "Tide library", signInEnabled: true, apiVersions: ["1"] });
+  expect(info).toMatchObject({ displayName: "Tide library", signInEnabled: true, apiVersions: ["1"], release: version });
   expect(info.features).toContain("library-search");
 });
 
