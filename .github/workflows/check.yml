@@ -73,8 +73,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd cli
-      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
-      - run: bun run build:archive
+      - uses: ./.github/actions/archive
       # Generate the mobile types normally prepared by prelint.
       - run: bun run --cwd apps/mobile types
       # Without E2E_CHROME the browser tests are skipped.
@@ -88,7 +87,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Each runner has room for two of the four parts at the same time.
+        shards: [1/4 2/4, 3/4 4/4]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -99,9 +99,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd cli
-      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
-      - run: bun run build:archive
-      - run: make test-pg SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: ./.github/actions/archive
+      - run: printf '%s\n' ${{ matrix.shards }} | xargs -P 2 -I {} make test-pg SHARD={}
 
   electron:
     if: (github.event.action != 'edited' || github.event.changes.base != null) && !(startsWith(github.head_ref, 'hotfix/') && github.event.pull_request.head.repo.full_name == github.repository)
@@ -110,17 +109,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Keep test:electron as the complete list. Each runner excludes the files of the others, and two share the longest one.
+          # Keep test:electron as the complete list. Each runner excludes the files of the others, and three share the longest one.
           - group: links 1
             ignore: '**/{electron,local-screens,send,sign-in}.test.mts'
-            part: 1/2
+            part: 1/3
           - group: links 2
             ignore: '**/{electron,local-screens,send,sign-in}.test.mts'
-            part: 2/2
+            part: 2/3
+          - group: links 3
+            ignore: '**/{electron,local-screens,send,sign-in}.test.mts'
+            part: 3/3
           - group: window
-            ignore: '**/{local-screens,open,sign-in}.test.mts'
-          - group: sessions
-            ignore: '**/{electron,open,send}.test.mts'
+            ignore: '**/{local-screens,open,send,sign-in}.test.mts'
+          - group: sign-in
+            ignore: '**/{electron,local-screens,open,send}.test.mts'
+          - group: local
+            ignore: '**/{electron,open,sign-in}.test.mts'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -131,11 +135,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd cli
-      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
-      - run: bun run build:archive
+      - uses: ./.github/actions/archive
       - run: bun scripts/check-electron-shards.mjs
       # Openbox is for the test that minimises the window.
-      - run: sudo apt-get install -y --no-install-recommends openbox
+      - if: matrix.group == 'window'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends openbox
       # Ubuntu blocks the user namespaces that Chromium's sandbox needs. The test must run with that sandbox.
       # This step stays last, because it lifts the limit for the rest of the job.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron --path-ignore-patterns='${{ matrix.ignore }}'
@@ -148,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [server, clients]
+        group: [server, clients, mobile]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -159,10 +163,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd cli
-      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      - uses: ./.github/actions/archive
       # Packing the CLI in the static job builds it only on that runner.
       - run: bun run --cwd cli build
-      - run: bun run build:archive && bun run build
+      - run: bun run build
       - if: matrix.group == 'server'
         run: bun run --cwd apps/api test:transport
       - if: matrix.group == 'server'
@@ -181,7 +185,7 @@ jobs:
       - if: matrix.group == 'clients'
         run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
       # Expo's command line runs on the Node.js of the runner image.
-      - if: matrix.group == 'clients'
+      - if: matrix.group == 'mobile'
         run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test
 
   ci-pass:

@@ -41,6 +41,15 @@ test("only a hotfix of this repository skips the slow jobs, and nothing else", (
   for (const name of ["static", "unit"]) assert.ok(!passes(true, { ...skipped, [name]: "skipped" }), name);
 });
 
+test("the postgres runners share every part, and one failed part fails its runner", () => {
+  const { strategy, steps } = check.jobs.postgres, parts = strategy.matrix.shards.flatMap(shards => shards.split(" "));
+  assert.deepEqual(parts, parts.map((_, i) => `${i + 1}/${parts.length}`));
+  const run = steps.at(-1).run.replace("${{ matrix.shards }}", "1/2 2/2");
+  const passes = failing => Bun.spawnSync(["bash", "-e", "-c", run.replace("make test-pg", `test ${failing} !=`).replace("SHARD=", "")]).success;
+  assert.ok(passes("none"));
+  for (const part of ["1/2", "2/2"]) assert.ok(!passes(part), part);
+});
+
 test("the main source guard accepts forks and named promotion or hotfix branches", () => {
   const guard = check.jobs["ci-pass"].steps.find(step => step.name === "Check the source of PRs into main");
   assert.equal(guard.if, "always() && github.event_name == 'pull_request'");
