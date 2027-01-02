@@ -18,9 +18,8 @@ export function repeatableId(...parts: unknown[]) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((parseInt(hex[16], 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-/** The discussion a call means. Without IDs it is the one comments_list shows: the current version, or the presented share. */
+/** The discussion a call means. Without IDs it is the one comments_list shows: the current version, or the presented share. It refuses a private artifact like an unknown address. */
 export async function locate(api: Call, { headers }: Request, { slug, version_id, share_id }: Discussion) {
-  if (version_id && !headers.has("x-artifact-share")) return { versionId: version_id, ...(share_id && { shareId: share_id }) };
   const inspect = share_id && !headers.has("x-artifact-share");
   const { scope } = await api("comments_list", { slug, query: {
     limit: "1", ...(inspect && { aggregate: "true" }), ...(version_id && { versionId: version_id }), ...(share_id && { shareId: share_id }),

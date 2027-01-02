@@ -142,6 +142,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "comments follow": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments unfollow": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments handoff": { args: ["SLUG"], refused: 3, missing: 1 },
+  "shortcuts prepare": { args: ["SLUG"], refused: 3, missing: 1 },
+  "shortcuts resolve": { args: ["site_1", "account_1"], refused: 3, missing: none },
   "like": { args: ["SLUG"], refused: 3, missing: 1 },
   "unlike": { args: ["SLUG"], refused: 3, missing: 1 },
   "likes": { args: ["SLUG"], refused: 3, missing: 1 },

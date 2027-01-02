@@ -161,7 +161,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "token-notification-target", "token-approvals"];
+  features = ["folder-tags", "template-library", "admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "comments-unique-quote", "token-scopes", "token-sign-out", "token-notifications", "token-notification-target", "token-approvals", "artifact-launch"];
   apps: AppRow[] = [];
   /** The app that asks at /oauth/authorize, and what was decided. */
   appRequest: AppRequest = { kind: "invalid", title: "Unknown application", message: "The server could not verify this application." };
@@ -612,6 +612,7 @@ export class Library {
       if (!this.can(page, owner, operator).permissions.canReadAudit) fail(403, "You do not have permission to perform this action on this report");
       return json({ entries: this.activity.get(slug) ?? [], truncated: false, limit: 200 });
     }
+    if (command === "GET launch") return json({ id: "site_" + slug, account: "account_1", slug, versionId: head.id });
     if (action === "likes") {
       const rows = this.likes.get(slug) ?? [], mine = rows.find(row => row.user === owner && owner !== null);
       if (method === "PUT") {
