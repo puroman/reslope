@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AccessibilityInfo, Platform } from "react-native";
+import { BRAND_MARK } from "@reslope/client";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
 import { ago } from "../src/ago.ts";
 import ArtifactScreen from "../src/app/artifact/[slug].tsx";
@@ -582,7 +583,7 @@ describe("the page of a library", () => {
       await add("alex");
       await draw();
       const control = document.querySelector('button[aria-label^="Open sidebar"]')!;
-      assert.equal(control.getAttribute("data-icon"), "square.stack.3d.up");
+      assert.equal(control.querySelectorAll("svg path").length, BRAND_MARK.length);
       assert.equal(control.textContent, "");
       await press("Open sidebar");
       assert.match(document.querySelector("nav")!.textContent!, /All artifacts/);

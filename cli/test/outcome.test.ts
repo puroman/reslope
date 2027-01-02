@@ -46,6 +46,7 @@ const owner = (server: FakeServer) => new ReslopeClient({ baseUrl: server.url, t
 
 /**
  * Every visible command. SLUG is an artifact, FILE a page and FOLDER a folder linked to the artifact.
+ * APP is the address of an app that asks for access.
  * `refused` is the exit code with a token that the server does not know, `missing` with an artifact that does not exist.
  * A text instead of a code says why the case cannot happen.
  */
@@ -127,6 +128,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "grep": { args: ["Tide", "SLUG"], refused: 3, missing: 1 },
   "outline": { args: ["SLUG"], refused: 3, missing: 1 },
   "read": { args: ["SLUG"], refused: 3, missing: 1 },
+  "preview-url": { args: ["SLUG"], refused: 3, missing: 1 },
   "uploads list": { refused: 3, missing: none },
   "uploads status": { args: ["ver_1"], refused: 3, missing: none },
   "uploads retry": { args: ["ver_1"], refused: 3, missing: none },
@@ -141,6 +143,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "comments follow": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments unfollow": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments handoff": { args: ["SLUG"], refused: 3, missing: 1 },
+  "shortcuts prepare": { args: ["SLUG"], refused: 3, missing: 1 },
+  "shortcuts resolve": { args: ["site_1", "account_1"], refused: 3, missing: none },
   "like": { args: ["SLUG"], refused: 3, missing: 1 },
   "unlike": { args: ["SLUG"], refused: 3, missing: 1 },
   "likes": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -164,11 +168,14 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
   "connectors disconnect": { args: ["SLUG", "metrics", "--yes"], refused: 3, missing: "needs extra powers, see sign-ins.test.ts" },
   "tokens list": { refused: 3, missing: none },
+  "tokens approve": { args: ["ABCD-EFGH", "--yes"], refused: 3, missing: none },
   "tokens revoke": { args: ["token_1", "--yes"], refused: 3, missing: none },
   "tokens create": { args: ["Backup", "--out", "NEW"], refused: 3, missing: none },
   "apps list": { refused: 3, missing: none },
+  "apps approve": { args: ["APP", "--yes"], refused: 3, missing: none },
   "apps disconnect": { args: ["app_1", "--yes"], refused: 3, missing: none },
   "notifications list": { refused: 3, missing: none },
+  "notifications show": { args: ["ntf_1"], refused: 3, missing: none },
   "notifications mark-read": { args: ["--all"], refused: 3, missing: none },
   "actions ls": { args: ["SLUG"], refused: 3, missing: 1 },
   "actions run": { args: ["SLUG", "getProgress"], refused: 3, missing: 1 },
@@ -181,6 +188,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "data batch": { args: ["SLUG", "BATCH", "--yes"], refused: 3, missing: 1 },
   "data acquire": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
   "data profiles": { args: ["SLUG"], refused: 3, missing: 1 },
+  "data runtime": { args: ["SLUG", "roles"], refused: 3, missing: 1 },
+  "data personal": { args: ["SLUG", "--delete-all", "--yes"], refused: 3, missing: 1 },
   "data import": { args: ["SLUG", "docs", "ROWS", "--id-field", "id"], refused: 3, missing: 1 },
   "data export": { args: ["SLUG"], refused: 3, missing: 1 },
   "data snapshots": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -270,7 +279,7 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
   const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), BATCH: put(dir, "batch.json", '[{"action":"delete","path":"docs/one"}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
-    INVITATION: server.url + "/v/app_12345678901234567890123456789012",
+    APP: server.url + "/oauth/authorize?client_id=x", INVITATION: server.url + "/v/app_12345678901234567890123456789012",
     FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }
@@ -285,7 +294,7 @@ for (const [name, { args }] of Object.entries(commands)) if (marked(name)) it(`$
   // Some save a file where they run.
   process.chdir(dir);
   try { await strict(terminal(), ...name.split(" "), ...words); } finally { process.chdir(start); }
-  expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !path.endsWith("/data/read"))).toEqual([]);
+  expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !/\/data\/(read|runtime)$/.test(path))).toEqual([]);
   expect(server.state.reasons).toEqual([]);
 });
 

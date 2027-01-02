@@ -1,4 +1,5 @@
 import identity from "./identity.json";
+import type { PublicInstance } from "./instance";
 
 export const SITE_COLOR = identity.color;
 export const SITE_THEME = identity.theme;
@@ -6,6 +7,8 @@ export const SITE_NAME = identity.name;
 /** The sign of an installation, in a box of 24 by 24: one SVG path in the color of the text, or paths with their own colors from back to front. */
 export type Mark = string | readonly { path: string; color: string }[];
 export const BRAND_MARK: Mark = identity.mark;
+/** A build with a sign of its own says so to the apps, because they know only ours. */
+export const builtInLook = (mark: Mark = BRAND_MARK): Pick<PublicInstance, "color" | "theme" | "mark"> => typeof mark === "string" ? { color: SITE_COLOR, theme: SITE_THEME as PublicInstance["theme"], mark } : {};
 export const BRAND_CARD_PATH = "/brand/social.png";
 export const BRAND_CARD_SIZE = { width: 1200, height: 630 } as const;
 export const CARD_IMAGE_SEGMENT = "og-image.png";

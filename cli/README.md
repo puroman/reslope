@@ -165,6 +165,9 @@ It shows the titles, the workspace and what changes, then asks. Without a termin
   `reslope access YOUR_SLUG --viewers view` stops that. The proof no longer counts for it, so leave out `--anonymous`.
 - **Exit code 5** means that some were not added; it names them. A repeat is safe. Guests and the operator token cannot claim.
 
+Agents connected through `reslope mcp` can do the same with `reslope_claim_list`, `reslope_claim` and `reslope_find` with `scope: "anonymous"`.
+The local server sends the proof of this computer to its server along with your sign-in, and never shows it to the agent.
+
 ## Find and file work
 
 | Command | JSON `scope` | Contents |
@@ -251,6 +254,18 @@ Reuse an ID only on that server and account. Folders and pins belong to a person
   as the file says; `notFiled` gives each artifact with the reason. A new folder also gets its tags, and `tagsNotSaved` names one that did not. `--dry-run` shows this without sending anything.
 - **`pins`** `list`, `add` and `remove` manage what you pinned; the last pinned comes first. Adding one again only moves it to
   the top. `remove` says so if an artifact was not pinned.
+
+### Personal shortcuts
+
+```bash
+reslope shortcuts prepare YOUR_SLUG --json     # id, account, slug and versionId
+reslope shortcuts resolve ARTIFACT_ID ACCOUNT  # what it opens now
+```
+
+Keep the `id` and `account` with the address of the server. They grant no access, and go on working when the slug changes.
+`prepare` prints the address for a browser that is signed in to the same account. `resolve` checks your access each time
+and gives the current version. "Shortcut unavailable" can mean another account, a removed artifact or lost access.
+A server without the feature `artifact-launch` is refused (`not_supported`).
 
 ## Work from a folder
 
@@ -1022,6 +1037,9 @@ reslope data delete SLUG reviews/one reviews/two --dry-run                   # w
 reslope data batch SLUG changes.json                                         # all of it, or nothing
 reslope data acquire SLUG jobs/nightly --for 5m                              # reserve it, so that others who ask are refused
 reslope data profiles SLUG                                                   # who last changed the documents
+reslope data runtime SLUG can write reviews/one                              # what the app's page lets you do
+reslope data personal SLUG                                                   # your own private records, and what sharing would publish
+reslope data personal SLUG --share data/users/u_…/private/activities/run     # shows the summary, and asks
 ```
 
 - **Nothing is overwritten unseen.** The server needs the version of a document that exists. `update` and `acquire` take it with
@@ -1062,7 +1080,7 @@ reslope logout --powers                    # ends them; you stay signed in
 | `admin` | Every command of `admin` and `workspace`. That includes [downloading anybody's artifact](#download-anybodys-artifact) and [changing who can open it](#change-who-can-open-anybodys-artifact), for a reason that is recorded | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `artifacts`, `rename`, `defaults` and `members`, in the workspaces you administer | An administrator of a workspace |
 | `artifacts` | [`admin artifacts access`](#change-who-can-open-anybodys-artifact) for the artifacts in the workspaces you administer, for a reason that is recorded. For an administrator of the server it reaches every artifact on it and also [downloads](#download-anybodys-artifact) each one, and `admin` includes it | An administrator of a workspace or of the server |
-| `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
+| `sign-ins` | [`tokens list`, `tokens approve`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
@@ -1087,15 +1105,18 @@ reslope logout --powers                    # ends them; you stay signed in
 ## Your tokens, apps and notifications
 
 ```bash
-reslope login --allow sign-ins             # once, for tokens list and revoke, apps, and connectors disconnect
+reslope login --allow sign-ins             # once, for tokens list, approve and revoke, apps, and connectors disconnect
 reslope tokens list
 reslope tokens create "Nightly backup" --out backup.token
 reslope tokens create "Weekly summary" --read-only --out summary.token
 reslope tokens revoke TOKEN_ID --dry-run
 reslope apps list
+reslope tokens approve ABCD-EFGH --dry-run
+reslope apps approve 'https://your-server/oauth/authorize?client_id=...' --dry-run
 reslope apps disconnect APP_ID --yes
 reslope connectors disconnect SLUG NAME --yes
 reslope notifications list --unread
+reslope notifications show NOTIFICATION_ID
 reslope notifications mark-read --all
 ```
 
@@ -1111,6 +1132,12 @@ reslope notifications mark-read --all
   refused before the browser opens. If another account approves or the file cannot be written, the token is ended.
   With `--read-only` it reads what you can read and changes nothing. That needs a server with the feature `token-read`. On an older
   one the command stops before the browser opens, because the token would have full access.
+- **`tokens approve`** gives a program that shows a sign-in code a token for your account, without the browser. `--dry-run` shows its
+  name, its powers and the end. It gets only powers that you have here, and its token ends no later than they do.
+- **`apps approve`** answers an app that asks to connect. It shows the app, where the answer goes and what it asks for, then prints the
+  address that finishes the connection. Keep that address to yourself: it holds a code that works once. The connection ends no later
+  than your extra powers. `--decline` refuses. An app that asks for a full browser session can only be allowed in the browser.
+- **Both approvals** need a server with the feature `token-approvals`. Approve only what you started yourself.
 - **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. The
   host stands before the name. An app without a `host` chose its name itself, and the list says so.
 - **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the
@@ -1118,8 +1145,9 @@ reslope notifications mark-read --all
 - **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
   as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
   With `--json` a notification has the `slug` and `versionId` to open, on a server with the feature `notification-artifact`. They
-  are missing if you cannot open the artifact at its main address.
-- **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
+  are missing if you cannot open the artifact at its main address. `show` names the artifact, version, thread and message that one
+  leads to, also without marking it, on a server with the feature `token-notification-target`.
+- **Questions:** `tokens approve`, `tokens revoke`, `apps approve`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
   they need `--yes`.
 - **A lost answer** is never reported as done, and neither is "not found" (404): look at the list then. Several tokens, apps or
   notifications go one by one, up to the first that fails (exit code 5), and `--json` has what is certain, unclear and left.

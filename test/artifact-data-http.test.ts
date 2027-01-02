@@ -29,7 +29,7 @@ import { createId, type QuotaOwner } from "@/lib/metadata-model";
 import { readSiteDataPointer } from "@/lib/site-data-pointer";
 import { readOwnerUsage } from "@/lib/quota-usage";
 import { SCOPE_READ, SCOPE_WRITE } from "@/lib/delegation/scopes";
-import { createPublishTokenSecret, hashTokenSecret, OAUTH_ACCESS_TOKEN_PREFIX } from "@/lib/publish-token";
+import { createPublishTokenSecret, hashTokenSecret, personalTokenIdOf, OAUTH_ACCESS_TOKEN_PREFIX } from "@/lib/publish-token";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { putUserSiteRole } from "./site-role";
 import { mintSession } from "@/lib/session";
@@ -539,7 +539,7 @@ it("gates host writes separately, requires same-origin sessions and keeps agent 
   const token = createPublishTokenSecret();
   await insertPublishToken({ id: hashTokenSecret(token), userId: f.owner.user.id, name: "Agent", createdAt: Date.now() });
   const authorization = `Bearer ${token}`;
-  expect((await f.request("/runtime?version_id=" + f.version.id, { action: "roles" }, "", { authorization })).status).toBe(404);
+  expect((await f.request("/runtime?version_id=" + f.version.id, { action: "roles" }, "", { authorization })).status).toBe(200);
   expect((await f.request(route, set("docs/live"), "", { ...page, authorization })).status).toBe(403);
   expect((await f.request("/write", set("docs/live"), "", { authorization })).status).toBe(400);
   expect((await f.request("/write", set("docs/live"), f.owner.cookie, page)).status).toBe(400);
@@ -985,15 +985,17 @@ it("accepts a read-only OAuth token on the POST read route and rechecks revocati
   const read = { action: "get", path: "docs/one" };
   const opaque = await opaqueViewerId(f.site.tenantId, f.owner.user.id);
   const profiles = { action: "profiles", ids: [opaque] };
-  expect((await f.request("/runtime?version_id=" + f.version.id, profiles, "", headers)).status).toBe(404);
   expect(await json(await f.request("/read", read, "", headers))).toMatchObject({ document: { path: "docs/one" } });
   expect(await json(await f.request("/read", profiles, "", headers)))
     .toEqual({ profiles: [{ id: opaque, name: "", avatarUrl: "", email: f.owner.user.email }] });
+  const runtime = () => f.request("/runtime?version_id=" + f.version.id, profiles, "", headers);
+  expect(await json(await runtime())).toEqual([{ id: opaque, name: "", avatarUrl: "", email: f.owner.user.email }]);
   expect((await f.request("/write", set("docs/two"), "", headers)).status).toBe(400);
   expect((await f.request("/snapshots", undefined, "", headers)).status).toBe(403);
   expect((await f.request("/restore", { generation: 1, if_generation: 2 }, "", headers)).status).toBe(403);
   await revokeOauthToken(id);
   expect((await f.request("/read", read, f.owner.cookie, headers)).status).toBe(404);
+  expect((await runtime()).status).toBe(404);
   expect((await f.request("/read", profiles, f.owner.cookie, headers)).status).toBe(404);
 });
 
@@ -1460,6 +1462,34 @@ it("personal data controls bind consent to the exact person, app version, record
   expect((await json(await f.request("/read", { action: "get", path: score }))).document).toBeNull();
   expect((await review()).shared).toBeNull();
   await personal(approval, 409);
+});
+
+it("answers the runtime and personal data for a token as for its person, and keeps page-only operations closed to it", async () => {
+  const f = await fixture({ ...sharedDb, user: {}, connectors: { prices: { type: "http", host: "api.example.test", every: "1h", run: "view", requests: { day: { get: "/day", into: "prices/day", keep: ["price"] } } } } });
+  const id = await opaqueViewerId(f.site.tenantId, f.owner.user.id), path = `data/users/${id}/private/activities/run`;
+  const [full, reader] = [createPublishTokenSecret(), createPublishTokenSecret("read")];
+  for (const token of [full, reader]) await insertPublishToken({ id: personalTokenIdOf(token), userId: f.owner.user.id, name: "Agent", createdAt: Date.now(), ...token === reader && { scopes: "read" } });
+  const ask = (token: string, suffix: string, body: object, extra = {}) => f.request(suffix, body, "", { origin: "", authorization: "Bearer " + token, ...extra });
+  await json(await f.request("/write", { action: "set", path, data: { day: "Monday", sport: "Run", minutes: 23 } }));
+
+  for (const token of [full, reader]) expect(await json(await ask(token, "/runtime", { action: "me" }))).toEqual({ id });
+  for (const [token, allowed] of [[full, true], [reader, false]] as const) {
+    expect(await json(await ask(token, "/runtime", { action: "can", operation: "write", path }))).toBe(allowed);
+    expect(await json(await ask(token, "/personal", { action: "review" }))).toMatchObject({ writable: allowed, records: [{ path }] });
+  }
+  expect((await json(await ask(reader, "/personal", { action: "export" }))).documents).toMatchObject([{ path }]);
+  await json(await ask(full, "/runtime", { action: "connector_run", name: "prices" }), 403);
+  // Without a token the origin and the exact version still count.
+  expect((await f.request("/runtime", { action: "me" })).status).toBe(404);
+  expect((await f.request("/runtime?version_id=" + f.version.id, { action: "me" }, f.owner.cookie, { origin: "", authorization: "Bearer unknown" })).status).toBe(404);
+
+  const [record] = (await json(await ask(full, "/personal", { action: "review" }))).records, share = { action: "share", path, review: record.review };
+  await json(await ask(reader, "/personal", share), 403);
+  await json(await ask(full, "/personal", share, { "x-artifact-data-page-write": "0".repeat(64) }), 403);
+  await json(await ask(full, "/personal", share, (await f.share("edit")).headers), 403);
+  await json(await ask(full, "/personal", share));
+  await json(await ask(full, "/personal", share), 409);
+  expect((await getDataStore().get(f.site.id, `scores/${id}/activities/run`))?.data).toEqual({ day: "Monday", sport: "Run", minutes: 23 });
 });
 
 it("personal data corrections, deletion and withdrawal remove scores atomically and preserve other accounts", async () => {

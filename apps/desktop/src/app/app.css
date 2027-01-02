@@ -6,7 +6,7 @@
    page.ts sets the zoom, the tab and the tint on the page while there is one. On Windows and Linux the browser says where the buttons of the window stand, usually at the end. */
 :root {
   --server-accent: var(--brand);
-  --server-ink: light-dark(var(--foreground), var(--background));
+  --server-tile: light-dark(var(--foreground), var(--border)); --server-ink: light-dark(var(--background), var(--foreground));
   --zoom: 1; --start: env(titlebar-area-x, 0px); --end: calc(100vw - var(--start) - env(titlebar-area-width, 100vw));
   --tab-left: 0; --tab-width: 0; --tab-back: var(--card);
   --tint-back: var(--window-ground); --tint-text: var(--foreground); --tint-quiet: var(--color-text-secondary); --tint-line: var(--border); --tint-hover: var(--window-hover); --tint-press: var(--window-press); --tab-hover: var(--window-hover);
@@ -175,7 +175,8 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .row .btn { flex: none; }
 .row b { font: var(--window-body-strong); }
 .who { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--window-round); background: var(--primary); color: var(--primary-foreground); font: var(--window-micro); }
-.who[data-mark] { background: var(--server-accent); color: var(--server-ink); }
+.who[data-mark] { background: var(--server-tile); color: var(--server-accent); }
+.who[data-here] { background: var(--server-tile); color: var(--server-ink); }
 .who[data-mark] svg { color: inherit; }
 .row small { color: var(--muted-foreground); font: var(--window-small); }
 .pick { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-3); border: 0; background: none; text-align: left; }
@@ -264,9 +265,11 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 [data-mac] .menu { left: 80px; max-width: min(440px, 100% - 86px); }
 .menu hr { height: 1px; margin: var(--space-1) 0; border: 0; background: var(--border); }
 .menu button { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 30px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: none; font: var(--window-body); text-align: left; }
-.menu button:hover { background: var(--window-highlight); }
-.menu button:focus-visible { outline-offset: -2px; }
+/* As in the menus of the system: no ring, which stays only for forced colors. */
+.menu button:is(:hover, :focus-visible) { outline-color: transparent; background: var(--window-highlight); }
 .menu button > svg, .menu kbd { color: var(--muted-foreground); }
+/* Below the marks, which are wider. */
+.menu button > svg:first-child { margin-inline: var(--space-1); }
 .menu span { flex: 1; min-width: 0; }
 .menu kbd { font: var(--window-small); }
 .menu .conn { align-items: flex-start; padding: var(--space-1-5) var(--space-2); }
@@ -275,10 +278,9 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space
 .menu .conn .who { margin-block: calc(-1 * var(--space-0-5)); }
 .menu .conn kbd { line-height: var(--window-line); }
 .menu .on { color: var(--foreground); }
-.menu .off { visibility: hidden; }
-.menu .server { display: flex; align-items: baseline; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-2) var(--space-0-5) var(--space-8); }
+.menu .server { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-2) var(--space-0-5); }
 .menu .under { padding-block: var(--space-1); }
-.menu .under .what { padding-left: var(--space-3); }
+.menu .under .what { padding-left: var(--space-8); }
 /* Accounts can differ only at their end. */
 .under .line span { white-space: normal; overflow-wrap: anywhere; }
 .line { display: flex; align-items: baseline; gap: var(--space-1-5); }

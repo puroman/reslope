@@ -26,7 +26,7 @@ it("gives visitors, signed-in HTTP clients and tool users the same effective dat
   }
   expect((await ok("connection")).dataLimits).toEqual(limits);
   const names = (await sdk.listTools()).tools.map(t => t.name);
-  expect(names.filter(name => name.startsWith("reslope_data_"))).toEqual(["reslope_data_read", "reslope_data_write"]);
+  expect(names.filter(name => name.startsWith("reslope_data_"))).toEqual(["reslope_data_read", "reslope_data_write", "reslope_data_history", "reslope_data_export", "reslope_data_restore", "reslope_data_runtime", "reslope_data_personal"]);
 });
 
 it("treats a connector's self-declared trust as ordinary content", async () => {
@@ -222,9 +222,12 @@ async function readerGrant() {
 
 it("refuses a data change with a read grant", async () => {
   const { token, batch } = await readerGrant();
-  const result = await post({ ...bearer(token), ...jsonHeaders }, rpc("data_write", batch));
-  expect(result.status).toBe(403);
-  expect(await result.json()).toMatchObject({ scope: SCOPE_WRITE, code: "insufficient_scope" });
+  const restore = { slug: batch.slug, generation: 1, if_generation: 1 };
+  for (const call of [rpc("data_write", batch), rpc("data_restore", restore)]) {
+    const result = await post({ ...bearer(token), ...jsonHeaders }, call);
+    expect(result.status).toBe(403);
+    expect(await result.json()).toMatchObject({ scope: SCOPE_WRITE, code: "insufficient_scope" });
+  }
 });
 
 it("checks write scope inside an array of calls", async () => {

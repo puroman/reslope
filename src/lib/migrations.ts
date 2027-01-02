@@ -103,7 +103,12 @@ CREATE TABLE upload_receipts (
     },
   },
   {
-    id: "0012-hosted-sites",
+    // A personal token can approve an app, for no longer than it lives itself. Null for a person at a browser.
+    id: "0012-app-approval-end",
+    sql: "ALTER TABLE oauth_authorizations ADD COLUMN grant_expires_at BIGINT;",
+  },
+  {
+    id: "0013-hosted-sites",
     sql: `INSERT INTO permissions VALUES ('site.publish','site','Publish content that is served without a sandbox');
 INSERT INTO role_permissions SELECT role_id,'site.publish' FROM role_permissions WHERE permission_code='site.admins.manage';
 INSERT INTO role_permissions VALUES ('site-admin','site.publish');

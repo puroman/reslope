@@ -82,7 +82,7 @@ async function revoke(table: "sessions" | "publish_tokens" | "oauth_tokens", at:
 
 /** Adds a credential for an active account. Disabling takes the same lock, so it always finds the ones issued before it. */
 function issue(userId: string, add: (q: RbacQuery) => Promise<unknown>): Promise<void> {
-  return rbacTransaction(async q => {
+  return joinTransaction(async q => {
     const active = await q("SELECT id FROM users WHERE id=$1 AND disabled_at IS NULL", [userId]);
     if (!active.length) throw new AuthError("Account unavailable");
     await add(q);
@@ -212,12 +212,12 @@ export function getOauthAuthorization(id: string): Promise<OauthAuthorization | 
 }
 
 export async function approveOauthAuthorization(
-  id: string, userId: string, code: { codeHash: string; grantId: string; expiresAt: number }, now = Date.now(),
+  id: string, userId: string, code: { codeHash: string; grantId: string; expiresAt: number; grantExpiresAt?: number | null }, now = Date.now(),
 ): Promise<boolean> {
   const approved = await rbacQuery(
-    `UPDATE oauth_authorizations SET code_hash=$3, grant_id=$4, expires_at=$5, approved_at=$6
+    `UPDATE oauth_authorizations SET code_hash=$3, grant_id=$4, expires_at=$5, approved_at=$6, grant_expires_at=$7
      WHERE id=$1 AND user_id=$2 AND approved_at IS NULL AND consumed_at IS NULL AND expires_at>$6 RETURNING id`,
-    [id, userId, code.codeHash, code.grantId, code.expiresAt, now]);
+    [id, userId, code.codeHash, code.grantId, code.expiresAt, now, code.grantExpiresAt ?? null]);
   return approved.length > 0;
 }
 
@@ -329,10 +329,10 @@ export function getPendingDeviceGrant(userCode: string, now = Date.now()): Promi
   return first(toDeviceGrant, "SELECT * FROM device_grants WHERE user_code=$1 AND status='pending' AND expires_at>$2", userCode, now);
 }
 
-/** Extra powers have to be named here. Without them it approves an ordinary request only.
+/** Extra powers have to be named here. Without them it approves an ordinary request only. A token that approves also sets an end.
  *  Takes the shared lock: disabling the account finds the approval, or comes first and there is none. */
 export async function approveDeviceGrant(userCode: string, userId: string, now = Date.now(), extra?: { scopes: string; expiresAt: number | null }): Promise<boolean> {
-  const approved = await rbacTransaction(q => q(
+  const approved = await joinTransaction(q => q(
     `UPDATE device_grants SET status='approved', user_id=$1, token_expires_at=$4
      WHERE user_code=$2 AND status='pending' AND expires_at>$3 AND COALESCE(scopes,'')=$5
        AND EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND u.disabled_at IS NULL) RETURNING device_code`,

@@ -1,9 +1,35 @@
 {
   "paths": {
+    "/for-agents.md": {
+      "get": {
+        "operationId": "readAgentInstructions",
+        "x-agent": {"mcp": "reslope_guide", "cli": "skill"},
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Read this server's instructions for agents",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The publishing guide with this server's address in it.",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The guide did not change."
+          }
+        }
+      }
+    },
     "/api/v1/instance": {
       "get": {
         "operationId": "getInstance",
-        "x-agent": {"exempt": {"reason": "CLI `reslope server info` covers this operation. No equivalent MCP tool.", "issue": 1248, "expires": "2027-04-01"}},
+        "x-agent": {"mcp": "reslope_server_info", "cli": "server info"},
         "summary": "Read public instance settings",
         "responses": {
           "200": {

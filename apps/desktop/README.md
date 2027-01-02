@@ -7,7 +7,7 @@ One window for your Reslope servers, built on Electron. The interface ships with
 Look for desktop installers in the [release assets](https://github.com/puroman/reslope/releases) for 0.6.2 or later. If the version you want has no installer, you can [start from source](#start-from-source).
 
 - **Mac with Apple silicon and macOS 13 or later.** Open the disk image ending in `-mac-arm64.dmg` and drag Reslope into Applications.
-- **Debian 12 or later and Ubuntu 22.04 or later.** Run `dpkg --print-architecture` and download the matching `amd64` or `arm64` package. From the download folder, run `sudo apt install ./reslope_0.6.4_amd64.deb` with the filename you downloaded. Open Reslope from the application menu or run `reslope-app`.
+- **Debian 12 or later and Ubuntu 22.04 or later.** Run `dpkg --print-architecture` and download the matching `amd64` or `arm64` package. From the download folder, run `sudo apt install ./reslope_0.6.6_amd64.deb` with the filename you downloaded. Open Reslope from the application menu or run `reslope-app`.
 
 There are no installers for Intel Macs or Windows. To use an existing server, select **Add a server** and enter its address. It needs Reslope 0.3.1 or later. To work locally, choose **This Mac** or **This computer**.
 
@@ -252,7 +252,7 @@ After `package`, this puts the app into a disk image and a ZIP on macOS, or into
 bun run --cwd apps/desktop installers
 ```
 
-They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`.
+They are in `package/dist/installers`. `package/installers.mjs` uses only tools of the system: `hdiutil` and `ditto`, or `dpkg-deb`. The window of the disk image is in [`package/image`](package/image): change `window.html`, then run `draw.mjs`, and `layout.py` if the size or the places of the icons change.
 
 The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope-app`, the icon and the entry in the menu in their usual places. The command `reslope` is kept for the [command line](../../cli/README.md). Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. If they have a mistake, the profile cannot be loaded, and the installation says so. Removing the package removes the profile, but never your data folder with the library.
 

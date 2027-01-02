@@ -14,7 +14,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 ### What a server can do
 
-`GET /api/v1/instance` includes the public `displayName` and, only where they differ from Reslope's defaults, `color` (six-digit `#rrggbb`), `theme` (`neutral`, `warm` or `cool`) and `mark` (one filled SVG path in a 24 by 24 box). Clients validate each value independently and generate the colors locally. [Server settings](../SELFHOST.md#give-the-server-its-own-look) include an example.
+`GET /api/v1/instance` includes the public `displayName` and, only where they differ from Reslope's defaults, `color` (six-digit `#rrggbb`), `theme` (`neutral`, `warm` or `cool`) and `mark` (one filled SVG path in a 24 by 24 box). A build with its own `identity.json` sends all three. Clients validate each value independently and generate the colors locally. [Server settings](../SELFHOST.md#give-the-server-its-own-look) include an example.
 
 `GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
 
@@ -46,6 +46,8 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `template-address` | `GET /api/v1/templates/<id>` without `x-artifact-tenant` finds a saved template in any workspace of the person, and names the workspace in `workspaceId` |
 | `template-library` | `/api/v1/templates` supports task search, inspection, private copies and saving personal or workspace templates |
 | `template-records` | A saved template in `/api/v1/templates` has `sourceSlug`, `authorName` and `versionCreatedAt` of its version, and `thumbnailVersion` once there is a picture of it |
+| `token-approvals` | A personal token with the scope `sign-ins` can approve a device at `POST /api/v1/device/approve` and an app at `POST /oauth/decision`. It hands on only scopes that it has, and nothing that outlives it |
+| `token-notification-target` | `GET /api/v1/notifications/<id>` also accepts a token of the person |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
 | `token-read` | A personal token can be made that only reads: with `access: "read"` in `POST /api/v1/me/tokens`, or with `scopes: ["read"]` in `POST /api/v1/device/start`. The answer, the list and `GET /api/v1/auth/me` name the `access`. A server without this name can ignore `access` and make a token with full access |
 | `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
@@ -142,7 +144,10 @@ The session that an app opens with `POST /api/v1/auth/app-session` works without
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
+| `POST /api/v1/device/approve` | [Approve a device](#approve-a-device-or-an-app-with-a-token) by its code |
+| `GET /api/v1/oauth/authorize`, `POST /oauth/decision` | See what an app asks for, and [allow or decline it](#approve-a-device-or-an-app-with-a-token) |
 | `GET /api/v1/me/tokens` | [List your personal tokens](#list-personal-tokens) |
+| `POST /api/v1/me/tokens` | [Create a personal token](#create-a-personal-token) |
 | `DELETE /api/v1/me/tokens/<id>` | [Revoke a personal token](#revoke-a-personal-token) |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
 | `GET /api/v1/me/connections` | [List your connected apps](#list-connected-apps) |
@@ -293,6 +298,8 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/artifacts/<slug>/data` | Collections, counts, limits and rules |
 | `POST /api/v1/artifacts/<slug>/data/read` | Read or query |
 | `POST /api/v1/artifacts/<slug>/data/write` | Write |
+| `POST /api/v1/artifacts/<slug>/data/runtime` | [See what the app lets you do](ARTIFACT-DATA.md#your-own-records) |
+| `POST /api/v1/artifacts/<slug>/data/personal` | [Manage your own private records](ARTIFACT-DATA.md#your-own-records) |
 | `GET /api/v1/artifacts/<slug>/data/freshness` | When it last changed |
 | `GET /api/v1/artifacts/<slug>/data/export` | SQLite or JSON |
 | `GET /api/v1/artifacts/<slug>/data/snapshots` | Earlier states |
@@ -490,7 +497,7 @@ The answer has up to 50 `artifacts`, the newest first, and `nextCursor`, which i
 
 ## Make a token that can only read
 
-In a browser session, `POST /api/v1/me/tokens` with `{"name": "Reader", "access": "read"}` makes a personal token that reads what you can read: artifacts, their sources, comments and data, also with the tools of an agent. It changes nothing, and it has no end date.
+`POST /api/v1/me/tokens` with `{"name": "Reader", "access": "read"}` makes a personal token that reads what you can read: artifacts, their sources, comments and data, also with the tools of an agent. It changes nothing. Send it from a browser session or with a token that has [`sign-ins`](#give-a-token-extra-powers), and see [Create a personal token](#create-a-personal-token) for when it ends.
 
 - **Check for `token-read` first** in the features of the server. An older server ignores `access` and makes a token with full access.
 - **A change is refused** with `403` and `{"code": "insufficient_scope", "scope": "artifacts:write"}`. A few addresses answer with the `400` or `401` that they give to everybody who may not change something there.
@@ -505,7 +512,7 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 
 | Scope | Opens | Role |
 | --- | --- | --- |
-| `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
+| `sign-ins` | `GET, POST /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `POST /device/approve`, `GET /oauth/authorize`, `POST /oauth/decision` (without `/api/v1`), `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
 | `workspaces` | `GET, PATCH /workspaces/<workspaceId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
 | `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /workspaces`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /workspaces` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
 | `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `versions`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` and `versions` also of the workspace that the artifact is in |
@@ -515,9 +522,18 @@ All addresses start with `/api/v1`.
 - **Without the scope** you get `403` with `{"code": "insufficient_scope", "scope": "workspaces"}`. The scope is the word to ask for.
 - **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
 - **For a role you may not know about** you get `404`, as for an ID that does not exist: `/authorization/bindings/<id>` for a role on a workspace you do not administer, and everything under `/authorization/` about an artifact you cannot open.
-- **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tools of an agent and the tokens of apps gain nothing either.
+- **Never, with any scope:** create a token with extra powers without a device sign-in, give another program more than the token has or for longer, allow an app a full browser session, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tokens of apps gain nothing. Of the tools of an agent, only those for [tokens and connected apps](MCP.md#tokens-and-connected-apps), the two approvals below, workspaces and workspace templates use a scope.
 - **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries. Every entry for a change made with a personal token has it, also without a scope: publishing, the main link, comments and data. Servers up to 0.3.9 leave it out for those.
-- **A personal token that its person ends, or that ends itself, is in the record** of the person's default workspace as `token.end`, and an app that they disconnect as `app.disconnect`. An app that ends its own access at `/oauth/revoke` is not. The target is its ID, and the reason has its name. Servers up to 0.3.9 do not record it.
+- **A personal token that its person ends, or that ends itself, is in the record** of the person's default workspace as `token.end`, and an app that they disconnect as `app.disconnect`. A new token made at `POST /me/tokens` is there as `token.create`, an approved device as `device.approve` and an app as `app.approve`, also from a browser. An app that ends its own access at `/oauth/revoke` is not. The target is its ID, and the reason has its name. Servers up to 0.3.9 do not record it.
+
+### Approve a device or an app with a token
+
+With the scope `sign-ins` a program can connect another one without the browser. A server without the feature `token-approvals` answers `401`.
+
+- **A device:** `POST /api/v1/device/approve` with `{"user_code": "ABCD-EFGH"}` approves nothing yet. It answers `409` with `confirm_scopes` and the `name`, `scopes` and `expiresAt` of the request. Show them, then send the same `scopes` back, also if the list is empty.
+- **An app:** send the query of its `/oauth/authorize` address to `GET /api/v1/oauth/authorize`. Show the `clientName`, `returnHost` and `scopes`, then send `{"request": "<requestId>", "decision": "allow"}` to `POST /oauth/decision`. Any other decision declines. The answer is `{"location": "..."}`, the address that takes the single-use code back to the app.
+- **No more than the token has.** A request for a scope that it lacks gets `403` with `insufficient_scope`. An app that asks for a full browser session needs a browser.
+- **No longer than the token lives.** The new token or connection ends when the one that approved it would end, or earlier. Ending that one early does not end what it approved, so look at both lists.
 
 ## Administer a server
 
@@ -760,9 +776,12 @@ Discard earlier answers. A 401 calls for sign-in. A 404 can mean the wrong accou
 Offer to reconnect without revealing details. Neither endpoint accepts a share key or version query.
 An ordinary link that specifies a version still opens that revision.
 
+Agents use `reslope_shortcut_prepare` and `reslope_shortcut_resolve`. On the command line, use
+`reslope shortcuts prepare <slug>` and `reslope shortcuts resolve <id> <account>`.
+
 ## Show a version in an app
 
-A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie. `v` picks a version; without it you get the one the person would see.
+A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie, or a token as `Authorization: Bearer`. `v` picks a version; without it you get the one the person would see.
 
 ```json
 {
@@ -813,7 +832,7 @@ If the artifact opens another of its pages, that page starts from the beginning:
 
 **Keep a copy that opens without a network.** Everyone who can open an artifact may keep a copy. It needs nothing beyond the address:
 
-1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file. If it answers 404, do not offer a copy. This happens to a person who once commented through a share link and comes back without it: they get an address for that discussion, but cannot open the artifact.
+1. Ask for the address, then for `GET /api/v1/artifacts/<slug>/export?manifest=1&version=<versionId>` with the same `versionId`. `files` in the answer has the path of every file. If it answers 404, do not offer a copy. This happens to a person who once commented through a share link and comes back without it: with a web session they get an address for that discussion, but cannot open the artifact.
 2. Load `url` itself, which is the first page, and `url` plus each path, with every part of the path percent-encoded. A file that answers 415 is not one a page can load: leave it out. In an uploaded folder these include text files, which only the server can show. Renew the address if it ends on the way.
 3. Store the files under names of your own, because two paths can differ only in upper and lower case. HTML and CSS contain the path of the address, `/api/preview/…/`, without the server: put your own in its place.
 4. Show the copy in the same `sandbox`, and send each file with the headers it came with: `Content-Type`, `Content-Security-Policy`, `Access-Control-Allow-Origin`, `X-Content-Type-Options` and `Referrer-Policy`. Without the third one, scripts and fonts of the page do not load in the sandbox.
@@ -825,6 +844,7 @@ If the artifact opens another of its pages, that page starts from the beginning:
 **When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
 
 - the person signs out, or the app opens a new session for the same connection;
+- the token that asked for it is revoked, renewed or expires. An app that shows a page for longer should use a web session, which outlives a renewed token;
 - the person loses access, or the artifact is deleted or taken down;
 - a newer version is published and the person may not open older ones.
 
@@ -833,7 +853,8 @@ A version that is public and current opens for everyone, so its address does not
 | Answer | Meaning |
 | --- | --- |
 | `400` `invalid_binding` | Send `binding` exactly as you got it, or leave it out |
-| `403` `session_required` | The request has an `Authorization: Bearer` header. A token is refused, because the address would end when the token is renewed |
+| `401` | The token no longer works |
+| `403` `session_required` | Only from older servers, which refuse a token. Send a web session |
 | `404` | No such artifact or version, no access, or nobody is signed in. The answer does not say which. A taken-down artifact answers this too, except to its owner and moderators |
 
 ## Show a person's library
@@ -1191,7 +1212,7 @@ On a server with `notification-artifact`, a readable notification in `GET /api/v
 
 ### Open a notification
 
-`GET /api/v1/notifications/<id>` says which comment a notification is about, and on which version to show it. Send the person's [web session](APP-SIGN-IN.md) as the cookie: a token gives 401. A notification of somebody else, or one whose discussion you can no longer open, gives 404. Asking does not mark it as read.
+`GET /api/v1/notifications/<id>` says which comment a notification is about, and on which version to show it. Send the person's [web session](APP-SIGN-IN.md) as the cookie, or on a server with `token-notification-target` a token of the person. A notification of somebody else, or one whose discussion you can no longer open, gives 404. Asking does not mark it as read.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -1261,7 +1282,7 @@ An empty code gives 400, a wrong code 403, a missing link 404, a body over 4096 
 These addresses work on your own account. You can use a browser session for all of them. For changes, the browser must send an `Origin` header that matches the server.
 
 - **Folders** also accept an ordinary personal token or an app token with `artifacts:write`.
-- To **list or revoke tokens and app connections**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). An app token cannot manage sign-ins.
+- To **list, create or revoke tokens and to list or disconnect apps**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). An app token cannot manage sign-ins.
 
 Success gives 200 unless stated otherwise. Times are milliseconds since the Unix epoch. See [errors](#errors-for-folders-and-sign-ins) below.
 
@@ -1327,6 +1348,19 @@ The answer includes all your folders and assignments. The counts cover just this
 | `tokens[].access` | string | `full`, or `read` for a token that can only read |
 | `tokens[].scopes[]` | string | One extra power. The list is empty for an ordinary token |
 | `tokens[].expiresAt` | integer or null | When it expires, or null for no expiry |
+
+### Create a personal token
+
+Send `POST /api/v1/me/tokens` with `{"name":"Reader","access":"read"}`. `name` has 1 to 80 characters. `access` is `full` if you leave it out. Success gives 201, and the secret is in no later answer. You can have 100 active tokens.
+
+The new token has no extra powers. Made in a browser, it has no end date. Made with a token that has `sign-ins`, it ends when that token does. Ending the first token does not end those it made: list them and end each one. Servers up to 0.6.6 refuse a token here with 401.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `token` | string | The secret. Keep it in private settings |
+| `id` | string | The id to revoke |
+| `access` | string | `full` or `read` |
+| `expiresAt` | integer or null | When it expires, or null for no expiry |
 
 ### Revoke a personal token
 
@@ -1701,14 +1735,9 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
-- `POST /api/v1/artifacts/<slug>/data/personal`
-- `POST /api/v1/artifacts/<slug>/data/runtime`
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
 - `POST /api/v1/artifacts/<slug>/permissions`
 - `POST /api/v1/auth/logout`
-- `POST /api/v1/device/approve`
-- `POST /api/v1/me/tokens`
-- `GET /api/v1/oauth/authorize`
 
 Retired, always answered with 410:
 

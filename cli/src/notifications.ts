@@ -30,9 +30,9 @@ function text(row: Notification) {
 
 export function notifying(session: Session) {
   const { program, client, emit, io, json, next } = session, { say, save, look, inTurn, changed, line } = tools(session);
-  async function open() {
+  async function open(feature = "token-notifications") {
     const c = client();
-    if ((await c.features()).includes("token-notifications")) return c;
+    if ((await c.features()).includes(feature)) return c;
     throw new CliError(t("{base} shows notifications only in the browser: its version is too old.", { base: c.baseUrl }), EXIT.failed, { code: "not_supported" });
   }
   /** Page after page, until there are enough. */
@@ -57,6 +57,16 @@ export function notifying(session: Session) {
       const nextCursor = last && (more || rows.length > limit) ? last.createdAt + ":" + last.id : null;
       emit({ notifications: shown.map(view), nextCursor }, () => shown.length ? shown.forEach(row => io.out(text(row))) : say([t(unread ? "No unread notifications." : "No notifications.")]));
       if (nextCursor) io.err(oneLine(t("Next page: {command}", { command: next(["notifications list", ...unread ? ["--unread"] : [], "--limit " + limit, "--cursor " + quote(nextCursor), ...json() ? ["--json"] : []].join(" ")) })));
+    });
+  reads(group.command("show")).description(t("Show the artifact, version and discussion that a notification leads to")).argument("<id>", t("ID from notifications list"))
+    .addHelpText("after", t("Showing it does not mark it as read."))
+    .action(async (id: string) => {
+      const [name] = distinct([id], t("A notification ID"));
+      const { slug, title, scope: { versionId, entry }, filePath, threadId, messageId } = await (await open("token-notification-target")).notificationTarget(name);
+      const shareId = entry.kind === "share" ? entry.shareId : null;
+      emit({ id: name, slug, title, versionId, shareId, filePath, threadId, messageId }, () => say([
+        `${title} (${slug})`, t("Version: {id}", { id: versionId }), ...shareId ? [t("Separate link: {id}", { id: shareId })] : [], t("File: {path}", { path: filePath }),
+        t("Thread: {id}", { id: threadId }), t("Message: {id}", { id: messageId })]));
     });
   group.command("mark-read").description(t("Mark notifications as read")).argument("[id...]", t("IDs from notifications list")).option("--all", t("all up to the newest one there is now"))
     .action(async (names: string[], { all }: { all?: true }) => {

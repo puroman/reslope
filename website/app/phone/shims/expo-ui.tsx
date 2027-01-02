@@ -185,7 +185,7 @@ export const Host = ({ children, style, colorScheme, pointerEvents }: any) => (
 );
 
 export const RNHostView = ({ children, matchContents }: any) => (
-  <div style={{ display: "flex", flexDirection: "column", flex: matchContents ? undefined : 1, minHeight: 0, minWidth: 0, width: "100%" }}>
+  <div style={{ display: "flex", flexDirection: "column", flex: matchContents ? undefined : 1, minHeight: 0, minWidth: 0, width: matchContents ? "max-content" : "100%", maxWidth: "100%" }}>
     {children}
   </div>
 );

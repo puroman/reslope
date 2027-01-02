@@ -32,8 +32,9 @@ import { publicationRoutes } from "./publication-routes";
 import { compatibilityRoutes } from "./compatibility-routes";
 import { finishBrowserLogin, startBrowserLogin } from "@/lib/application/identity/browser";
 import { OIDC_CALLBACK_PATHS } from "@/lib/config";
-import { readAnonymousFeed, readExplore, readFeed } from "../directory";
-import { readInstance } from "../instance";
+import { readExplore, readFeed } from "../directory";
+import { GET as readAnonymousFeed } from "@/lib/application/anonymous-feed";
+import { readInstance } from "@/lib/application/instance";
 
 export function routes(basePath: string, shutdown: AbortSignal) {
   // Addresses from before 0.4, such as /api/v1/tenants, reach the same handlers.

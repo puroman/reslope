@@ -5,18 +5,20 @@ import { config } from "@/lib/config";
 import * as accounts from "@/lib/db-accounts";
 import { consent } from "@/lib/delegation/consent";
 import { requestBase } from "@/lib/public-base";
-import { isTokenSession } from "@/lib/publish-token";
+import { isTokenSession, presentsToken } from "@/lib/publish-token";
 import { checkRateLimit, RateLimitError, withRetryAfter } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { outsidersMaySignIn } from "@/lib/sign-in-policy";
 import { standaloneErrorPage } from "@/lib/standalone-page";
+import { tokenHas } from "@/lib/token-powers";
 import type { Session } from "@/lib/types";
-import { browserAccount, smallBody } from "./boundary";
+import { approver, changeSignIn, smallBody } from "./boundary";
 
 const flow = consent({ ...accounts, ...clients, ...secrets, noteClientUse, now: () => Date.now() });
-export function prepareAuthorization(query: URLSearchParams, session: Session | null, issuer: string) {
+export async function prepareAuthorization(query: URLSearchParams, session: Session | null, issuer: string) {
   if (!config.oidcEnabled) return { kind: "invalid" as const, title: "Sign-in is not configured", message: "Configure OIDC before connecting applications." };
-  return flow.begin(query, issuer, session?.userId ?? null, !!session && isTokenSession(session));
+  const by = !session || !isTokenSession(session) ? "browser" : await tokenHas(session, "sign-ins") ? "approver" : "token";
+  return flow.begin(query, issuer, session?.userId ?? null, by);
 }
 
 export async function authorize(request: Request) {
@@ -40,13 +42,20 @@ export async function authorize(request: Request) {
 }
 
 export const postOnly = () => new Response(null, { status: 405, headers: { allow: "POST" } });
+/** Sends a browser back to the app. A program with a token gets the address instead, and opens it itself. */
 export async function decide(request: Request) {
+  const byToken = presentsToken(request);
   const headers = { "cache-control": "no-store" };
   try {
     checkRateLimit(request);
-    const user = await browserAccount(request);
-    const form = await new Response(await smallBody(request), { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData();
-    const result = await flow.answer(String(form.get("request") ?? ""), user, requestBase(request), form.get("decision") === "allow");
+    const { session, limit } = await approver(request);
+    const body = await smallBody(request), type = request.headers.get("content-type") ?? "";
+    const parsed = new Response(body, { headers: { "content-type": type } });
+    const fields = await (type.startsWith("application/json") ? parsed.json() : parsed.formData().then(Object.fromEntries)).catch(() => null) ?? {};
+    const id = String(fields.request ?? ""), allow = fields.decision === "allow", issuer = requestBase(request);
+    const answer = (user: string) => flow.answer(id, user, issuer, allow, limit?.until ?? null);
+    const result = allow ? await changeSignIn(session, "app.approve", id, answer) : await answer(session.userId);
+    if (limit) return privateJson({ location: result.location });
     const response = new Response(null, { status: 303, headers: { ...headers, location: result.location } });
     // Only the registered phone callback after consent. This host-only flag is never a credential.
     if (result.location.startsWith("dev.reslope.app:/signed-in?") && new URL(result.location).searchParams.has("code")) {
@@ -54,6 +63,7 @@ export async function decide(request: Request) {
     }
     return response;
   } catch (error) {
+    if (byToken) return errorResponse(error);
     const status = error instanceof Error && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : 500;
     if (status >= 500) console.error("[oauth-consent]", error);
     const title = "Could not finish authorization";

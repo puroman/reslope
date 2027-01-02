@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import ts from "typescript";
 import { checkParity, operations, summary } from "../scripts/check-agent-parity.mjs";
 import { comparison, missingAcceptance } from "../scripts/check-agent-acceptance-changed.mjs";
+import { webExceptions } from "../scripts/web-exceptions.mjs";
 import { webViolations } from "../scripts/migration/web-contracts.mjs";
 
 const today = "2027-01-01", agent = { mcp: "reslope_find", cli: "find" };
@@ -66,7 +67,7 @@ test("compare PR merge base, pushed range or promotion branch", () => {
 });
 
 test("web requests must match both the contract path and method", () => {
-  const inspect = (source, file = "apps/web/src/example.tsx") => webViolations(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true), today);
+  const inspect = (source, file = "apps/web/src/example.tsx") => webViolations(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
   for (const code of ['"use server";', 'fetch("/private")', 'fetch("/api/v1/instance", {method:"POST"})',
     'const url = "/api/internal"; window.fetch(url)', 'new XMLHttpRequest()', '<form action="/private" />',
     'location.href = "/private"', 'navigate("/internal")', '<a href="/secret" />', 'request(unknown)']) {
@@ -75,6 +76,15 @@ test("web requests must match both the contract path and method", () => {
   expect(inspect('read("api/v1/private")', "packages/client/src/example.ts")).toHaveLength(1);
   expect(inspect('fetch(mountedPath(base, `/api/v1/artifacts/${slug}?v=1`))')).toEqual([]);
   expect(inspect('navigate("/account")')).toEqual([]);
+});
+
+test("web requests that no server answers are permanent exceptions and nothing beside them passes", () => {
+  const inspect = code => webViolations(ts.createSourceFile("apps/web/src/example.tsx", code, ts.ScriptTarget.Latest, true));
+  expect(inspect('location.assign("/api/desktop/move?artifact=a")')).toEqual([]);
+  expect(inspect('location.assign("/api/desktop/other")')).toHaveLength(1);
+  expect(inspect('fetch("/api/desktop/move", {method:"POST"})')).toHaveLength(1);
+  const result = checkParity([entry, ...webExceptions], new Set([agent.mcp]), new Set([agent.cli]), today, { permanentLimit: webExceptions.length });
+  expect(result).toMatchObject({ failures: [], coverage: 100, eligible: 1, permanentCount: webExceptions.length });
 });
 
 test("specialized MCP tools require their backing operation, except the standalone guide", () => {
@@ -112,7 +122,7 @@ test("web transports validate their callers and reject lookalike calls", () => {
     ["apps/web/src/reader.tsx", 'const send = useSameViewer(user); send("/private")'],
   ]) {
     const tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
-    expect(webViolations(tree, today)[0], code).toStartWith(file + ":1 ");
+    expect(webViolations(tree)[0], code).toStartWith(file + ":1 ");
   }
 });
 
@@ -157,9 +167,9 @@ test("mobile navigation accepts only state initialized by the imported handoff a
         const [destination, setDestination] = useState(() => ${initial});
         useEffect(() => location.assign(destination), [destination]);
         return <button onClick={() => setDestination(${update})} />;
-      }`, ts.ScriptTarget.Latest, true), today);
+      }`, ts.ScriptTarget.Latest, true));
   const helper = url => webViolations(ts.createSourceFile("apps/web/src/mobile-handoff.ts",
-    `function mobileHandoff() { return "${url}" + new URLSearchParams(); }`, ts.ScriptTarget.Latest, true), today);
+    `function mobileHandoff() { return "${url}" + new URLSearchParams(); }`, ts.ScriptTarget.Latest, true));
   expect(helper("dev.reslope.app:/open?")).toEqual([]);
   expect(helper("/private?")).not.toEqual([]);
   const handoff = "mobileHandoff(new URL(location.href), server, slug, account)";
@@ -175,7 +185,7 @@ test("reader redirects check both destinations before an optional query string",
       const reader = share ? "${shared}" + encodeURIComponent(share) : "${own}" + encodeURIComponent(slug);
       const next = new URLSearchParams();
       redirect(reader + (next.size ? "${suffix}" + next : ""), 307);
-    `, ts.ScriptTarget.Latest, true), today);
+    `, ts.ScriptTarget.Latest, true));
   expect(inspect("/v/", "/s/")).toEqual([]);
   expect(inspect("/private/", "/s/")).not.toEqual([]);
   expect(inspect("/v/", "/private/")).not.toEqual([]);

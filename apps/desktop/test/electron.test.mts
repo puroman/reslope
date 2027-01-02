@@ -1,4 +1,4 @@
-import { generate, markColor } from "@reslope/client";
+import { BRAND_MARK, generate, markColor } from "@reslope/client";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
@@ -372,6 +372,7 @@ const type = (address: string) => ask("run", 0, `{
 }`);
 async function addServer(address: string) {
   await ask("menu", "File", "Add server…");
+  await eventually(() => ask("run", 0, `!!document.querySelector("#address")`), true);
   await type(address);
   await click(".btn.primary");
 }
@@ -2364,6 +2365,7 @@ it("keeps the names of servers with and without a look on one line", async () =>
     await startWithServers();
     await click(".switch");
     await eventually(() => off(".conn", "b"), [true, true]);
+    assert.deepEqual(await ask("run", 0, '[...document.querySelectorAll(".conn .who")].map(tile => [...tile.querySelectorAll("path")].map(path => path.getAttribute("d")))'), [["M2 4h20L12 22Z"], (BRAND_MARK as readonly { path: string }[]).map(({ path }) => path)]);
     assert.equal(await ask("run", 0, 'new Set([...document.querySelectorAll(".conn b")].map(name => name.getBoundingClientRect().left)).size'), 1);
     await click(".menu button", "Settings");
     await eventually(() => off(".sec", "div"), [true, true]);

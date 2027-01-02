@@ -47,3 +47,4 @@ apps/mobile
 dist-archive
 !src/content/*.md
 !skills/reslope/SKILL.md
+reslope-redirect-backups

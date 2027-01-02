@@ -64,6 +64,9 @@ Commands:
                                    artifact, leaving its source unchanged
   open [options] <slug>            Open an artifact in the browser, and print
                                    its address
+  preview-url [options] <slug>     Get a temporary address that opens one
+                                   version without signing in, for a web view or
+                                   a screenshot
   info [options] <slug>            Inspect a remote artifact: kind, current
                                    version, files and history; optionally
                                    sharing records
@@ -119,9 +122,11 @@ Commands:
   tokens                           My personal tokens: list them, end them, and
                                    make one for another program
   apps                             The apps that are connected to my account:
-                                   list and disconnect them
+                                   list, approve and disconnect them
   notifications                    Mentions of me, and replies in discussions
                                    that I follow
+  shortcuts                        Personal shortcuts that open an artifact at
+                                   its current version, for one account
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
@@ -1721,7 +1726,7 @@ Options:
   -h, --help        display help for command",
   "reslope apps": "Usage: reslope apps [options] [command]
 
-The apps that are connected to my account: list and disconnect them
+The apps that are connected to my account: list, approve and disconnect them
 
 Options:
   -h, --help                    display help for command
@@ -1729,8 +1734,23 @@ Options:
 Commands:
   list                          Show connected apps, what each may do, since
                                 when, and its last use
+  approve [options] <url>       Allow or decline an app that asks to connect to
+                                my account
   disconnect [options] <id...>  Disconnect apps from my account
   help [command]                display help for command",
+  "reslope apps approve": "Usage: reslope apps approve [options] <url>
+
+Allow or decline an app that asks to connect to my account
+
+Arguments:
+  url         the /oauth/authorize address that the app opened
+
+Options:
+  --dry-run   show what asks for access, and approve nothing
+  --yes       do it without asking
+  --decline   refuse the app
+  -h, --help  display help for command
+Needs the power sign-ins: reslope login --allow sign-ins. Approve only what you started yourself. --dry-run shows what asks. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. It prints the address that takes the answer back to the app. Open it to finish, and keep it to yourself: it holds a code that works once. The connection ends no later than your extra powers. An app that asks for a full browser session can only be allowed in the browser.",
   "reslope apps disconnect": "Usage: reslope apps disconnect [options] <id...>
 
 Disconnect apps from my account
@@ -2133,23 +2153,25 @@ Options:
 Inspect, write, import, export and restore shared artifact data
 
 Options:
-  -h, --help                                   display help for command
+  -h, --help                                      display help for command
 
 Commands:
-  ls [options] <slug> [collection]             Show visible collections or list documents in a collection
-  get [options] <slug> <path>                  Get a document and its version
-  query [options] <slug> <collection>          Query documents within a collection
-  set [options] <slug> <path> [json]           Create or replace a document
-  import [options] <slug> <collection> <file>  Import JSONL or a JSON array using stable document IDs
-  export [options] <slug>                      Export readable rows as SQLite or one collection as JSON
-  snapshots [options] <slug>                   List retained data generations
-  restore [options] <slug> <generation>        Replace live data with a retained generation
-  update [options] <slug> <path> [json]        Change some fields of a document, or replace a text in one field
-  delete [options] <slug> <path...>            Delete documents: all of them, or none
-  batch [options] <slug> <file>                Write several changes as one: all of them, or none
-  acquire [options] <slug> <path> [json]       Reserve a document for a time, so that others who ask for it are refused
-  profiles [options] <slug> [id...]            Show the people behind the data
-  help [command]                               display help for command",
+  ls [options] <slug> [collection]                Show visible collections or list documents in a collection
+  get [options] <slug> <path>                     Get a document and its version
+  query [options] <slug> <collection>             Query documents within a collection
+  set [options] <slug> <path> [json]              Create or replace a document
+  import [options] <slug> <collection> <file>     Import JSONL or a JSON array using stable document IDs
+  export [options] <slug>                         Export readable rows as SQLite or one collection as JSON
+  snapshots [options] <slug>                      List retained data generations
+  restore [options] <slug> <generation>           Replace live data with a retained generation
+  update [options] <slug> <path> [json]           Change some fields of a document, or replace a text in one field
+  delete [options] <slug> <path...>               Delete documents: all of them, or none
+  batch [options] <slug> <file>                   Write several changes as one: all of them, or none
+  acquire [options] <slug> <path> [json]          Reserve a document for a time, so that others who ask for it are refused
+  profiles [options] <slug> [id...]               Show the people behind the data
+  runtime [options] <slug> <question> [value...]  Ask what an artifact's page lets you do there
+  personal [options] <slug>                       Review, export, share, withdraw or delete your own private records in an app
+  help [command]                                  display help for command",
   "reslope data acquire": "Usage: reslope data acquire [options] <slug> <path> [json]
 
 Reserve a document for a time, so that others who ask for it are refused
@@ -2258,6 +2280,22 @@ Options:
                           for standard input
   -h, --help              display help for command
 In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
+  "reslope data personal": "Usage: reslope data personal [options] <slug>
+
+Review, export, share, withdraw or delete your own private records in an app
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  --export           print the complete records as JSON
+  --share <path>     publish the summary of this record to the people who can
+                     open the app
+  --withdraw <path>  take the summary of this record back
+  --delete <path>    delete this record and its summary
+  --delete-all       delete all your records here and their summaries
+  --dry-run          show what would happen, and send nothing
+  --yes              do it without asking
+  -h, --help         display help for command
+Without an option it lists your records and what sharing would publish. A change is for exactly what it shows: if the record or the app changed meanwhile, nothing happens (exit code 4). Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.",
   "reslope data profiles": "Usage: reslope data profiles [options] <slug> [id...]
 
 Show the people behind the data
@@ -2308,6 +2346,21 @@ Options:
                        "admin")
   --if-generation <n>  current data generation from data snapshots
   -h, --help           display help for command",
+  "reslope data runtime": "Usage: reslope data runtime [options] <slug> <question> [value...]
+
+Ask what an artifact's page lets you do there
+
+Arguments:
+  slug
+  question           what to ask (choices: "permissions", "roles", "metadata",
+                     "me", "can", "profiles", "search", "connector_status")
+  value              for can: read or write, and a path; for profiles: IDs; for
+                     search: a name
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  -h, --help         display help for command
+It answers as the page itself would be answered, for your account. It changes nothing. To run a connector, use connectors run.",
   "reslope data set": "Usage: reslope data set [options] <slug> <path> [json]
 
 Create or replace a document
@@ -2944,7 +2997,7 @@ Options:
   --read-only       sign in with a token that can only read, for example for an
                     agent that should change nothing
   -h, --help        display help for command
---allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members, and managing workspace templates); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers. --read-only replaces the sign-in you have on this computer and ends its extra powers. A plain login gives full access again.",
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members, and managing workspace templates); sign-ins (your own tokens and connected apps: reslope tokens list, approve and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers. --read-only replaces the sign-in you have on this computer and ends its extra powers. A plain login gives full access again.",
   "reslope logout": "Usage: reslope logout [options]
 
 Forget the stored tokens for this server, and end them there
@@ -2981,6 +3034,8 @@ Options:
 
 Commands:
   list [options]               Show my notifications, newest first
+  show <id>                    Show the artifact, version and discussion that a
+                               notification leads to
   mark-read [options] [id...]  Mark notifications as read
   help [command]               display help for command",
   "reslope notifications list": "Usage: reslope notifications list [options]
@@ -3003,6 +3058,16 @@ Arguments:
 Options:
   --all       all up to the newest one there is now
   -h, --help  display help for command",
+  "reslope notifications show": "Usage: reslope notifications show [options] <id>
+
+Show the artifact, version and discussion that a notification leads to
+
+Arguments:
+  id          ID from notifications list
+
+Options:
+  -h, --help  display help for command
+Showing it does not mark it as read.",
   "reslope official": "Usage: reslope official [options] [words...]
 
 Renamed: use versions official
@@ -3117,6 +3182,16 @@ Options:
   --for <what>                     with --save: the picture that chats show for
                                    a link to the artifact (choices: "link")
   -h, --help                       display help for command",
+  "reslope preview-url": "Usage: reslope preview-url [options] <slug>
+
+Get a temporary address that opens one version without signing in, for a web
+view or a screenshot
+
+Options:
+  --version-id <id>  open this version
+  --binding <id>     renew the address that came with this binding
+  -h, --help         display help for command
+The address is a secret: whoever has it can open that version until it ends, after at most 30 minutes. To share an artifact, use its normal address.",
   "reslope publish": "Usage: reslope publish [options] <path>
 
 Publish a file (.html / pdf / pptx / docx / .zip), a directory, or HTML from
@@ -3376,6 +3451,36 @@ Options:
   "reslope share": "Usage: reslope share [options] [words...]
 
 Renamed: use access links create
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts": "Usage: reslope shortcuts [options] [command]
+
+Personal shortcuts that open an artifact at its current version, for one account
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  prepare <slug>          Get the artifact ID and the account value to keep in a
+                          shortcut. Neither grants access
+  resolve <id> <account>  Show what a shortcut opens now, after checking your
+                          access again
+  help [command]          display help for command",
+  "reslope shortcuts prepare": "Usage: reslope shortcuts prepare [options] <slug>
+
+Get the artifact ID and the account value to keep in a shortcut. Neither grants
+access
+
+Options:
+  -h, --help  display help for command",
+  "reslope shortcuts resolve": "Usage: reslope shortcuts resolve [options] <id> <account>
+
+Show what a shortcut opens now, after checking your access again
+
+Arguments:
+  id          artifact ID from shortcuts prepare
+  account     account value from shortcuts prepare
 
 Options:
   -h, --help  display help for command",
@@ -4834,7 +4939,21 @@ Commands:
   create [options] <name>   Make a personal token for another program, and write
                             it to a new file. A person approves it in the
                             browser
+  approve [options] <code>  Approve a program that shows a sign-in code, and
+                            give it a token for my account
   help [command]            display help for command",
+  "reslope tokens approve": "Usage: reslope tokens approve [options] <code>
+
+Approve a program that shows a sign-in code, and give it a token for my account
+
+Arguments:
+  code        the eight letters that the program shows
+
+Options:
+  --dry-run   show what asks for access, and approve nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Needs the power sign-ins: reslope login --allow sign-ins. Approve only what you started yourself. --dry-run shows what asks. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The new token gets only powers that you have here, and ends no later than they do. For anything else approve in the browser.",
   "reslope tokens create": "Usage: reslope tokens create [options] <name>
 
 Make a personal token for another program, and write it to a new file. A person

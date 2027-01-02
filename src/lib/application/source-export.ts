@@ -15,8 +15,11 @@ import { canReadVersion, readAccess, shareTokenFromRequest } from "@/lib/share";
 import { resolveSession } from "@/lib/session";
 import { bearer } from "@/lib/sign-in/credentials";
 import { exportSiteZip, getSiteView } from "@/lib/sites";
+import { getStorage, safeRelativePath } from "@/lib/storage";
 import { auditor } from "@/lib/token-powers";
+import { CHUNK_BYTES } from "./staged-upload";
 import type { Session, Site, Version } from "@/lib/types";
+import { versionCapabilities } from "@/lib/version-capabilities";
 
 export const siteMissing = () => json({ error: "site not found" }, 404);
 export const versionMissing = () => json({ error: "version not accessible" }, 404);
@@ -59,7 +62,7 @@ export async function openExport(request: Request, slug: string, names: (query: 
 
 /**
  * The version an app shows to somebody who may read it only through a link they once wrote through. The app has no token of
- * that link, so its receipt alone decides, as in `authorizePreview`. The preview address takes no bearer either. Only for one file of it.
+ * that link, so its receipt alone decides, as in `authorizePreview`. The preview address refuses a bearer here too. Only for one file of it.
  */
 export async function openReturnVisit(request: Request, slug: string, versionId: string | null): Promise<ExportedVersion | null> {
   // A supplied link must stand on its own.
@@ -69,6 +72,22 @@ export async function openReturnVisit(request: Request, slug: string, versionId:
   const site = await publicationPolicy.readerSite(request, stored), session = await resolveSession(request);
   if (!await publicationPolicy.allowsRequestVersion(request, site, versionId) || !await sessionReceiptShare(site, versionId, session)) return null;
   return { site, session, version, audit: q => recordSourceTaken(request, site, session, q) };
+}
+
+export function chunk(versionId: string, offset: number, { bytes, total }: { bytes: Uint8Array; total: number }) {
+  const nextOffset = offset + bytes.length;
+  return { versionId, offset, total, base64: Buffer.from(bytes).toString("base64"), nextOffset, done: nextOffset >= total };
+}
+
+/** The files of a version for a client that cannot take an archive: their paths, or a range of bytes of one. */
+export async function versionFiles(site: Site, { id: versionId, packageMeta, capabilities }: Version, part: { path?: string; offset?: number; length?: number }) {
+  const { path, offset = 0, length = CHUNK_BYTES } = part;
+  if (path === undefined) {
+    const files = packageMeta?.files.map(entry => entry.path) ?? await getStorage().list(site.id, versionId);
+    return { slug: site.slug, versionId, files, ...versionCapabilities(capabilities) };
+  }
+  const kind = packageMeta ? "package" : "website";
+  return { path, ...chunk(versionId, offset, await getStorage(kind).readRange(site.id, versionId, safeRelativePath(path, kind), offset, offset + length - 1)) };
 }
 
 /** The archive a package was uploaded as, byte for byte. */

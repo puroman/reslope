@@ -224,6 +224,9 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
 | `GET /api/v1/me/adopt` | List this browser's unclaimed artifacts |
 | `POST /api/v1/me/adopt` | Claim the listed artifacts with `{tenantId, accountId, siteIds}`. Token clients can omit `accountId` and `siteIds`. |
 
+- Agents use the MCP tools `reslope_access_explain`, `reslope_access_managed`, `reslope_access_people`,
+  `reslope_access_roles`, `reslope_access_candidates`, `reslope_access_grant` and `reslope_access_revoke`
+  for everything under `/authorization/`, with the same rights.
 - `resource` is `{type, id}` with `site` or `tenant`. `subject` is `{type: "user" or "tenant", id}` or
   `{type: "everyone"}`. `roleId` is `viewer`, `commenter`, `editor` or `site-admin` for an artifact and
   `tenant-admin` for a workspace.

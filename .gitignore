@@ -27,3 +27,7 @@ tsconfig.tsbuildinfo
 # Made by website/build.mts.
 /website/dist/
 /website/dist.pictures/
+
+# Local DNS and Caddy snapshots from deploy/reslope-redirects.py
+/deploy/backup/
+reslope-redirect-backups/

@@ -5,12 +5,12 @@
 # who | ability | routes and live settings | how the command line covers it | agent tools
 #
 # "How" is one of: the commands (with the option that matters) · gap (listed in ability-gaps.txt) ·
-# exception E1 to E8 or E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
+# exception E3 to E8 or E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
 
 ## Signing in and accounts
 anyone | Sign in on this machine (a person approves in the browser) | POST /api/v1/device/start, POST /api/v1/device/poll | login | -
 anyone | Sign out, forget the stored token | - | logout | -
-signed-in person | End this sign-in on the server too | DELETE /api/v1/me/tokens/current | logout | -
+signed-in person | End this sign-in on the server too | DELETE /api/v1/me/tokens/current | logout | reslope_sign_out
 signed-in person | Add powers to a sign-in for 30 days, to administer from the command line | POST /api/v1/device/start | login --allow | -
 signed-in person | End only these powers | DELETE /api/v1/me/tokens/current | logout --powers | -
 anyone | See who is signed in | GET /api/v1/auth/me | whoami | reslope_connection
@@ -18,25 +18,25 @@ signed-in person | See my upload and data limits | GET /api/v1/auth/me | whoami 
 anyone | List connections on this machine | - | accounts list | -
 anyone | Switch the current connection | - | accounts use | -
 anyone | Remove a connection | - | accounts remove | -
-anyone | See the server's name, version, sign-in options | GET /api/v1/instance | server info | -
-signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | -
-signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | -
-signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
-signed-in person | Create a token that can only read, for another program | POST /api/v1/device/start | tokens create --read-only | -
+anyone | See the server's name, version, sign-in options | GET /api/v1/instance | server info | reslope_server_info
+signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | reslope_tokens
+signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | reslope_token_revoke
+signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll, POST /api/v1/me/tokens | tokens create --out | reslope_sign_in_start, reslope_sign_in_poll, reslope_token_create
+signed-in person | Create a token that can only read, for another program | POST /api/v1/device/start, POST /api/v1/me/tokens | tokens create --read-only | reslope_token_create
 signed-in person | Sign in on this machine so that it can only read | POST /api/v1/device/start | login --read-only | -
-signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | apps list | -
-signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | apps disconnect --yes --dry-run | -
-signed-in person | Approve a new device or command line | POST /api/v1/device/approve | exception E1 | -
+signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | apps list | reslope_connected_apps
+signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | apps disconnect --yes --dry-run | reslope_disconnect_app
+signed-in person | Approve a new device or command line | POST /api/v1/device/approve | tokens approve --yes --dry-run | reslope_sign_in_approve
 signed-in person | Sign in at the identity provider | GET /api/auth/login, GET /api/auth/callback, GET /v1/access/auth/oauth/callback | exception E3 | -
-signed-in person | Allow or refuse an app that asks for access | GET /api/v1/oauth/authorize, POST /oauth/decision | exception E2 | -
+signed-in person | Allow or refuse an app that asks for access | GET /api/v1/oauth/authorize, POST /oauth/decision | apps approve --yes --decline --dry-run | reslope_app_review, reslope_app_decide
 signed-in person | Claim artifacts that were made in a browser before signing in | GET /api/v1/me/adopt | exception E4 | -
 
 ## Publishing and editing
 author | Publish a file, folder, ZIP or HTML from stdin | POST /api/v1/artifacts, POST /api/v1/publications, POST /api/v1/uploads, PUT /api/v1/uploads/{versionId}/files/{relpath}, PUT /api/v1/uploads/{versionId}/chunks, POST /api/v1/uploads/{versionId}/commit | publish | reslope_publish, reslope_upload_start, reslope_upload_write
 author | Publish with tags and a card in the same call | POST /api/v1/publications | publish --tag --card --card-png --card-html | reslope_publish
 author | Publish straight into a folder | PUT /api/v1/me/folders/assignments | publish --folder | -
-anyone | Publish without an account, keep the proof, claim it after signing in | POST /api/v1/artifacts, POST /api/v1/me/adopt | publish --anonymous, claim | -
-anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | find --anonymous, edit --anonymous | -
+anyone | Publish without an account, keep the proof, claim it after signing in | POST /api/v1/artifacts, GET /api/v1/me/adopt, POST /api/v1/me/adopt | publish --anonymous, claim | reslope_claim_list, reslope_claim
+anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | find --anonymous, edit --anonymous | reslope_find
 author | Replace the content as a new version | POST /api/v1/artifacts/{slug}/versions, POST /api/v1/publications | update | reslope_update
 author | Edit one file (replacement or patch) | POST /api/v1/artifacts/{slug}/edit | edit | reslope_edit
 author | Edit on top of an earlier version | POST /api/v1/artifacts/{slug}/edit | edit --from-version | -
@@ -45,8 +45,8 @@ author | Publish into a chosen workspace | POST /api/v1/artifacts | --tenant | r
 author | Keep a folder linked: push, pull, status | GET /api/v1/artifacts/{slug}/export | push, pull, status | -
 author | Recover a publication by its operation key | GET /api/v1/operations/{key} | publish --operation-key | reslope_operation_status
 author | Look up the result of an operation key | GET /api/v1/operations/{key} | uploads operation KEY | reslope_operation_status
-author | List my open uploads | GET /api/v1/uploads | uploads list | -
-author | List my uploads and their failures | GET /api/v1/uploads/jobs | uploads list | -
+author | List my open uploads | GET /api/v1/uploads | uploads list | reslope_upload_list
+author | List my uploads and their failures | GET /api/v1/uploads/jobs | uploads list | reslope_upload_list
 author | See one upload | GET /api/v1/uploads/{versionId} | uploads status ID | reslope_upload_status
 author | Retry a failed upload without sending it again | POST /api/v1/uploads/{versionId}/retry | uploads retry ID | reslope_upload_retry
 author | Cancel an unfinished upload | DELETE /api/v1/uploads/{versionId} | uploads cancel ID | reslope_upload_cancel
@@ -57,9 +57,9 @@ author | Show, set and clear the feed card | GET /api/v1/artifacts/{slug}/previe
 owner | Delete an artifact | DELETE /api/v1/artifacts/{slug} | delete | reslope_delete
 reader | Save a copy as my own artifact | POST /api/v1/artifacts/{slug}/fork | fork | reslope_fork
 reader | Copy a chosen version, or copy including its shared data | POST /api/v1/artifacts/{slug}/fork | fork --version-id --with-data | reslope_fork
-reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{slug}/fork | fork --check | -
-owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | set --data-copy | -
-owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | transfer SLUG --to EMAIL | -
+reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{slug}/fork | fork --check | reslope_fork_options
+owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | set --data-copy | reslope_set_data_copy
+owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | transfer SLUG --to EMAIL | reslope_transfer_ownership
 author | Read the publishing guide | GET /for-agents.md | skill | reslope_guide
 author | Get the agent skill, editor rule or project instructions as files | GET /for-agents/skill.zip, GET /for-agents/AGENTS.md, GET /for-agents/cursor-rule.mdc, GET /for-agents/guide.md | setup agent --write --out --user --project --dry-run --force | -
 anyone | Get the set-up for connecting an agent | GET /api/v1/instance | setup mcp | -
@@ -94,17 +94,18 @@ reader | Show the outline | GET /api/v1/artifacts/{slug}/text | outline | -
 reader | Search inside one artifact | GET /api/v1/artifacts/{slug}/grep | grep | reslope_grep
 reader | Download a version as ZIP, or its manifest | GET /api/v1/artifacts/{slug}/export | export | reslope_export
 reader | Download a public artifact without signing in | GET /api/v1/artifacts/{slug}/export | export | -
-reader | Download the original file byte for byte | GET /api/v1/artifacts/{slug}/download | export --original | -
+reader | Download the original file byte for byte | GET /api/v1/artifacts/{slug}/download | export --original | reslope_export
 editor | Download a version together with its data | GET /api/v1/artifacts/{slug}/export | export --with-data | -
 reader | Save the picture of an artifact, to look at it without a browser | GET /api/thumbnails/{slug} | preview --save | -
 reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.png, GET /v/{token}/og-image.png, GET /api/slack/card/{slug} | preview --save --for | -
 reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | open --version-id --print | -
+reader | Get a temporary address that shows one version without signing in | GET /api/v1/artifacts/{slug}/preview-address | preview-url --version-id --binding | reslope_preview_address
 reader | Read through a share link | GET /api/v1/artifacts/{slug}/text | --share-token | reslope_read
-reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | info ADDRESS | -
-reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | -
-reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
-reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | -
-reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | -
+reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | info ADDRESS | reslope_open_share
+reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | reslope_unlock
+reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | reslope_collection
+reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | reslope_wait
+reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | reslope_access_explain
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -
 signed-in person | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | - | exception E10 | -
 
@@ -119,93 +120,96 @@ editor | Draft, retired, superseded, active again | PUT /api/v1/artifacts/{slug}
 ## Access to one artifact
 editor | See and set who can open the main link | GET /api/v1/artifacts/{slug}/sharing, PUT /api/v1/artifacts/{slug}/sharing | access | reslope_get_visibility, reslope_set_visibility
 editor | Let viewers edit, view only, or inherit | PUT /api/v1/artifacts/{slug}/sharing | access --viewers | reslope_set_visibility
-editor | Open to every signed-in person, not only the workspace | PUT /api/v1/artifacts/{slug}/main-sharing, POST /api/v1/me/sharing/batch | access set --audience | -
-editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access set --audience --out --show-passcode | -
-editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | access passcode --out --show-passcode | -
-editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access passcode --reset --yes --dry-run | -
-editor | Turn comments on or off for one artifact | PATCH /api/v1/artifacts/{slug}/comment-settings, PUT /api/v1/artifacts/{slug}/main-sharing | comments policy | -
-editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | comments policy | -
-editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | -
-editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | -
-owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | -
-editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | access people | -
-editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | access grant --to --role --yes --dry-run | -
-editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | access grant --to --role | -
-owner | Appoint an artifact administrator | POST /api/v1/authorization/bindings | access grant --role | -
-editor | Change a role | PATCH /api/v1/authorization/bindings/{id} | access grant --role | -
-editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | access revoke --from --yes --dry-run | -
-editor | List the roles I can give | GET /api/v1/authorization/roles | access roles | -
-editor | List what I can manage | GET /api/v1/authorization/resources | access managed | -
+editor | Open to every signed-in person, not only the workspace | PUT /api/v1/artifacts/{slug}/main-sharing, POST /api/v1/me/sharing/batch | access set --audience | reslope_set_main_sharing, reslope_sharing_batch
+editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access set --audience --out --show-passcode | reslope_set_main_sharing
+editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | access passcode --out --show-passcode | reslope_get_main_sharing
+editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access passcode --reset --yes --dry-run | reslope_set_main_sharing
+editor | Turn comments on or off for one artifact | PATCH /api/v1/artifacts/{slug}/comment-settings, PUT /api/v1/artifacts/{slug}/main-sharing | comments policy | reslope_set_comment_settings
+editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | comments policy | reslope_get_comment_settings, reslope_set_comment_settings
+editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | reslope_get_main_sharing, reslope_sharing_summary
+editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | reslope_set_main_sharing
+owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | reslope_set_main_sharing
+editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | access people | reslope_access_people
+editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | access grant --to --role --yes --dry-run | reslope_access_grant, reslope_access_candidates
+editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | access grant --to --role | reslope_access_grant
+owner | Appoint an artifact administrator | POST /api/v1/authorization/bindings | access grant --role | reslope_access_grant
+editor | Change a role | PATCH /api/v1/authorization/bindings/{id} | access grant --role | reslope_access_people, reslope_access_grant
+editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | access revoke --from --yes --dry-run | reslope_access_people, reslope_access_revoke
+editor | List the roles I can give | GET /api/v1/authorization/roles | access roles | reslope_access_roles
+editor | List what I can manage | GET /api/v1/authorization/resources | access managed | reslope_access_managed
 workspace admin | See and change who can open someone else's artifact, with a recorded reason | GET /api/v1/artifacts/{slug}/sharing | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
-signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | -
-editor | Invite someone to use one private app | POST /api/v1/artifacts/{slug}/app-access | access app invite | -
-editor | List invited people and revoke app access | GET /api/v1/artifacts/{slug}/sharing, DELETE /api/v1/artifacts/{slug}/app-access | access app list, access app revoke | -
-signed-in person | Accept an app invitation or leave the app | POST /api/v1/shares/{token}/join, DELETE /api/v1/artifacts/{slug}/app-access | access app join, access app leave | -
+signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | reslope_people_search
+editor | Invite someone to use one private app | POST /api/v1/artifacts/{slug}/app-access | access app invite | reslope_app_invite
+editor | List invited people and revoke app access | GET /api/v1/artifacts/{slug}/sharing, DELETE /api/v1/artifacts/{slug}/app-access | access app list, access app revoke | reslope_get_main_sharing, reslope_app_end
+signed-in person | Accept an app invitation or leave the app | POST /api/v1/shares/{token}/join, DELETE /api/v1/artifacts/{slug}/app-access | access app join, access app leave | reslope_app_join, reslope_app_end
 editor | List separate links | GET /api/v1/artifacts/{slug}/shares | access links list | reslope_get_artifact
 editor | Create a separate link (audience, mode, expiry, version, label) | POST /api/v1/artifacts/{slug}/shares | access links create | reslope_share
-editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links create --to | -
-editor | Rename a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --label | -
-editor | Change who can open a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --policy | -
-editor | Change view, comment or edit on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --mode | -
-editor | Change or remove the expiry of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --expires | -
-editor | Fix a link to one version, or let it follow the newest | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --version-id | -
-editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --new-passcode | -
-editor | Add or remove people on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId}, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | access links update --add --remove | -
+editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links create --to | reslope_share_invite
+editor | Rename a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --label | reslope_update_share
+editor | Change who can open a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --policy | reslope_update_share
+editor | Change view, comment or edit on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --mode | reslope_update_share
+editor | Change or remove the expiry of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --expires | reslope_update_share
+editor | Fix a link to one version, or let it follow the newest | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --version-id | reslope_update_share
+editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --new-passcode | reslope_update_share
+editor | Add or remove people on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId}, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | access links update --add --remove | reslope_share_invite, reslope_share_uninvite, reslope_update_share
 editor | Revoke a link | DELETE /api/v1/artifacts/{slug}/shares/{shareId} | access links revoke | reslope_revoke_share
-editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | -
-editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | audit | -
+editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | reslope_views
+editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | audit | reslope_admin_activity
 
 ## Folders, pins, sharing defaults
+signed-in person | Prepare a personal shortcut to an artifact | GET /api/v1/artifacts/{slug}/launch | shortcuts prepare | reslope_shortcut_prepare
+signed-in person | See what a personal shortcut opens now | GET /api/v1/launch/{id}/{account} | shortcuts resolve | reslope_shortcut_resolve
 signed-in person | List folders | GET /api/v1/me/folders | folders list | reslope_folders
 signed-in person | Move an artifact to a folder | PUT /api/v1/me/folders/assignments | set --folder | reslope_move
-signed-in person | Create a folder | POST /api/v1/me/folders | folders create | -
+signed-in person | Create a folder | POST /api/v1/me/folders | folders create | reslope_folder_create
 signed-in person | Rename a folder | PATCH /api/v1/me/folders/{id} | folders rename | -
 signed-in person | Show and replace the tags of a folder | GET /api/v1/me/folders, PATCH /api/v1/me/folders/{id} | folders tags --clear | reslope_tags
 signed-in person | Find folders by tag | GET /api/v1/me/folders | folders list --tag | reslope_folders
-signed-in person | Delete a folder | DELETE /api/v1/me/folders/{id} | folders delete --yes --dry-run | -
-signed-in person | Restore folders from a file | POST /api/v1/me/folders/import | folders import --dry-run | -
+signed-in person | Delete a folder | DELETE /api/v1/me/folders/{id} | folders delete --yes --dry-run | reslope_folder_delete
+signed-in person | Restore folders from a file | POST /api/v1/me/folders/import | folders import --dry-run | reslope_folder_import
 signed-in person | Save folders and what is in them to a file | GET /api/v1/me/folders | folders export --out | -
-signed-in person | List pinned artifacts | GET /api/v1/me/pins | pins list | -
-signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | pins add, pins remove | -
-signed-in person | See my sharing defaults and where they come from | GET /api/v1/me/sharing/preferences | defaults show | -
-signed-in person | Set or clear my default audience and comments | PUT /api/v1/me/sharing/preferences | defaults set --audience --comments --yes --dry-run, defaults clear | -
-signed-in person | See which folders are shared | GET /api/v1/me/sharing/summary | folders list | -
-signed-in person | See how a folder or the library is shared, and its link | GET /api/v1/me/sharing/scopes | folders sharing | -
-signed-in person | Share a folder or the library, with a preview first | POST /api/v1/me/sharing/scopes | folders share --audience --comments --yes --dry-run | -
-signed-in person | Stop sharing a folder or the library | POST /api/v1/me/sharing/scopes | folders unshare --yes --dry-run | -
-signed-in person | Delete a shared folder | POST /api/v1/me/sharing/scopes | folders delete --yes --dry-run | -
-signed-in person | Move artifacts when sharing changes with the move | POST /api/v1/me/sharing/move | set --folder --confirm --dry-run | -
-signed-in person | Change access or comments of several artifacts at once | POST /api/v1/me/sharing/batch | access set --audience --comments --yes --dry-run | -
-signed-in person | See how several artifacts are shared, in one call | GET /api/v1/me/sharing/summary | access show | -
-signed-in person | Show or hide several artifacts in Discover | POST /api/v1/me/sharing/batch | access set --discover --no-discover | -
+signed-in person | List pinned artifacts | GET /api/v1/me/pins | pins list | reslope_pins
+signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | pins add, pins remove | reslope_pin, reslope_unpin
+signed-in person | See my sharing defaults and where they come from | GET /api/v1/me/sharing/preferences | defaults show | reslope_sharing_defaults
+signed-in person | Set or clear my default audience and comments | PUT /api/v1/me/sharing/preferences | defaults set --audience --comments --yes --dry-run, defaults clear | reslope_set_sharing_defaults
+signed-in person | See which folders are shared | GET /api/v1/me/sharing/summary | folders list | reslope_sharing_summary
+signed-in person | See how a folder or the library is shared, and its link | GET /api/v1/me/sharing/scopes | folders sharing | reslope_sharing_scope
+signed-in person | Share a folder or the library, with a preview first | POST /api/v1/me/sharing/scopes | folders share --audience --comments --yes --dry-run | reslope_set_sharing_scope
+signed-in person | Stop sharing a folder or the library | POST /api/v1/me/sharing/scopes | folders unshare --yes --dry-run | reslope_set_sharing_scope
+signed-in person | Delete a shared folder | POST /api/v1/me/sharing/scopes | folders delete --yes --dry-run | reslope_set_sharing_scope
+signed-in person | Move artifacts when sharing changes with the move | POST /api/v1/me/sharing/move | set --folder --confirm --dry-run | reslope_sharing_move
+signed-in person | Change access or comments of several artifacts at once | POST /api/v1/me/sharing/batch | access set --audience --comments --yes --dry-run | reslope_sharing_batch
+signed-in person | See how several artifacts are shared, in one call | GET /api/v1/me/sharing/summary | access show | reslope_sharing_summary
+signed-in person | Show or hide several artifacts in Discover | POST /api/v1/me/sharing/batch | access set --discover --no-discover | reslope_sharing_batch
 signed-in person | Move or delete several artifacts at once | POST /api/v1/me/sharing/move, DELETE /api/v1/artifacts/{slug} | set SLUG... --folder, delete SLUG... --yes --dry-run | -
 
 ## Comments, likes, notifications
 reader | List comments | GET /api/v1/artifacts/{slug}/comments/agent-list | comments list | reslope_comments_list, reslope_feedback
 reader | Search comments, or only those I took part in | GET /api/v1/artifacts/{slug}/comments/agent-list | comments list --query --participated | reslope_comments_list
 reader | Filter comments: unread, mentions me, answered, by author, over all links | GET /api/v1/artifacts/{slug}/comments, GET /api/v1/artifacts/{slug}/comments/aggregate | comments list --unread --mentioned --answered --author | -
-reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | comments summary | -
-reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | access explain | -
+reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | comments summary | reslope_comments_summary
+reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | access explain | reslope_comments_summary
 author | Collect open comments as one request for an agent | GET /api/v1/artifacts/{slug}/comments/agent-list | comments handoff --limit | reslope_feedback
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
 reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | comments image --out --force | reslope_comment_image
-reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id --share-id | -
-reader | Comment on an exact place: a quote or a point in a picture | POST /api/v1/artifacts/{slug}/comments | comments add --quote --at | -
+reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id --share-id | reslope_comment_add
+reader | Comment on an exact place: a quote or a point in a picture | POST /api/v1/artifacts/{slug}/comments | comments add --quote --at | reslope_comment_add
 reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments reply --request-id | reslope_comment_result
-reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | -
-reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | -
+reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | reslope_comment_edit
+reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | reslope_comment_delete
 reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/status | comments resolve, comments reopen | reslope_comment_status
-editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | comments result --version-id --clear | reslope_comment_result
-reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | comments add --image, comments reply --image | -
-reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | -
-reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | comments follow, comments unfollow | -
-reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | comments unread, comments mark-read | -
-reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | -
-reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | -
+editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | comments result --version-id --clear | reslope_comment_result, reslope_comment_options
+reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | comments add --image, comments reply --image | reslope_comment_image_add, reslope_comment_image_discard
+reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | reslope_comment_react
+reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | comments follow, comments unfollow | reslope_comment_follow, reslope_comment_options
+reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | comments unread, comments mark-read | reslope_comments_unread, reslope_comments_mark_read
+reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | reslope_comment_people
+reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | reslope_likes, reslope_like
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
-signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | -
-signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -
+signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | reslope_notifications_list
+signed-in person | See where a notification leads | GET /api/v1/notifications/{id} | notifications show | reslope_notification_target
+signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | reslope_notifications_mark_read
 
 ## Shared data and live connectors
 signed-in person | Discover named artifact actions and their inputs | GET /api/v1/artifacts/{slug}/actions | actions ls | reslope_actions_list
@@ -213,15 +217,17 @@ signed-in person | Run a named artifact action | POST /api/v1/artifacts/{slug}/a
 reader | List collections, limits and rules | GET /api/v1/artifacts/{slug}/data | data ls | reslope_data_read
 reader | Get, list and query documents | POST /api/v1/artifacts/{slug}/data/read | data get, data query | reslope_data_read
 reader | Look up the people behind the data | POST /api/v1/artifacts/{slug}/data/read | data profiles | reslope_data_read
+reader | See what an app lets me do there, and who its people are | POST /api/v1/artifacts/{slug}/data/runtime | data runtime | reslope_data_runtime
+signed-in person | Review, export, share, withdraw or delete my own private records in an app | POST /api/v1/artifacts/{slug}/data/personal | data personal --export --share --withdraw --delete --delete-all --yes --dry-run | reslope_data_personal
 writer | Create or replace a document | POST /api/v1/artifacts/{slug}/data/write | data set | reslope_data_write
 writer | Update some fields, or replace text in a field | POST /api/v1/artifacts/{slug}/data/write | data update --field --old --new | reslope_data_write
 writer | Delete a document | POST /api/v1/artifacts/{slug}/data/write | data delete --yes --dry-run | reslope_data_write
 writer | Write several changes as one | POST /api/v1/artifacts/{slug}/data/write | data batch --yes --dry-run | reslope_data_write
 writer | Reserve a document for a time | POST /api/v1/artifacts/{slug}/data/write | data acquire --for | -
 writer | Import JSON or JSONL | POST /api/v1/artifacts/{slug}/data/write | data import | -
-editor | Export as SQLite or JSON | GET /api/v1/artifacts/{slug}/data/export | data export | -
-editor | List and restore earlier states | GET /api/v1/artifacts/{slug}/data/snapshots, POST /api/v1/artifacts/{slug}/data/restore | data snapshots, data restore | -
-reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/freshness | data ls | -
+editor | Export as SQLite or JSON | GET /api/v1/artifacts/{slug}/data/export | data export | reslope_data_export
+editor | List and restore earlier states | GET /api/v1/artifacts/{slug}/data/snapshots, POST /api/v1/artifacts/{slug}/data/restore | data snapshots, data restore | reslope_data_history, reslope_data_restore
+reader | See when the data last changed | GET /api/v1/artifacts/{slug}/data/freshness | data ls | reslope_data_history
 editor | See connector state | GET /api/v1/artifacts/{slug}/connectors | connectors status | reslope_connector_status
 editor | See the full connector declaration before approval | GET /api/v1/artifacts/{slug}/connectors | connectors show | -
 editor | Run an approved connector | POST /api/v1/artifacts/{slug}/connectors/{name}/run | connectors run | reslope_connector_run
@@ -231,50 +237,50 @@ owner | Approve a new or changed connector | POST /api/v1/artifacts/{slug}/conne
 owner | Connect Google Docs or Linear (consent at the provider) | POST /api/v1/artifacts/{slug}/connectors/{name}/google, POST /api/v1/artifacts/{slug}/connectors/{name}/linear, GET /api/connectors/google-docs/callback, GET /api/connectors/linear/callback | exception E7 | -
 
 ## Workspaces
-member | List my workspaces | GET /api/v1/workspaces | workspace list | -
-workspace admin | See a workspace: artifacts, latest records | GET /api/v1/workspaces/{workspaceId} | workspace show | -
-workspace admin | Find an artifact in the workspace | GET /api/v1/workspaces/{workspaceId}/artifacts | workspace artifacts --query --cursor | -
-workspace admin | Rename a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace rename, admin apply | -
-workspace admin | List members and what blocks their removal | GET /api/v1/workspaces/{workspaceId}/members | workspace members list, admin export, admin diff | -
-workspace admin | Add a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members add, admin apply | -
-workspace admin | Change a member's role | PUT /api/v1/workspaces/{workspaceId}/members, POST /api/v1/authorization/bindings | workspace members set --role, admin apply | -
-workspace admin | Remove a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members remove, admin apply --prune | -
-workspace admin | See the workspace's sharing defaults | GET /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults show | -
-workspace admin | Set the default audience and comments | PUT /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults set --audience --comments --yes --dry-run | -
-workspace admin | See and set whether viewers may edit, or follow the server | GET /api/v1/workspaces/{workspaceId}/viewer-access, PUT /api/v1/workspaces/{workspaceId}/viewer-access | workspace defaults show, workspace defaults set --viewers | -
-server admin | Check whether an identifier is free | GET /api/v1/admin/workspaces/availability | workspace create --dry-run | -
-server admin | Create a workspace with its first administrator | POST /api/v1/workspaces | workspace create --admin, admin apply | -
-server admin | Disable or enable a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace disable, workspace enable, admin apply | -
+member | List my workspaces | GET /api/v1/workspaces | workspace list | reslope_workspaces
+workspace admin | See a workspace: artifacts, latest records | GET /api/v1/workspaces/{workspaceId} | workspace show | reslope_workspace_get
+workspace admin | Find an artifact in the workspace | GET /api/v1/workspaces/{workspaceId}/artifacts | workspace artifacts --query --cursor | reslope_workspace_artifacts
+workspace admin | Rename a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace rename, admin apply | reslope_workspace_update
+workspace admin | List members and what blocks their removal | GET /api/v1/workspaces/{workspaceId}/members | workspace members list, admin export, admin diff | reslope_workspace_members
+workspace admin | Add a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members add, admin apply | reslope_workspace_member_set
+workspace admin | Change a member's role | PUT /api/v1/workspaces/{workspaceId}/members, POST /api/v1/authorization/bindings | workspace members set --role, admin apply | reslope_workspace_member_set
+workspace admin | Remove a member | PUT /api/v1/workspaces/{workspaceId}/members | workspace members remove, admin apply --prune | reslope_workspace_member_set
+workspace admin | See the workspace's sharing defaults | GET /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults show | reslope_workspace_defaults
+workspace admin | Set the default audience and comments | PUT /api/v1/workspaces/{workspaceId}/sharing-defaults | workspace defaults set --audience --comments --yes --dry-run | reslope_workspace_defaults_set
+workspace admin | See and set whether viewers may edit, or follow the server | GET /api/v1/workspaces/{workspaceId}/viewer-access, PUT /api/v1/workspaces/{workspaceId}/viewer-access | workspace defaults show, workspace defaults set --viewers | reslope_workspace_defaults, reslope_workspace_defaults_set
+server admin | Check whether an identifier is free | GET /api/v1/admin/workspaces/availability | workspace create --dry-run | reslope_admin_read
+server admin | Create a workspace with its first administrator | POST /api/v1/workspaces | workspace create --admin, admin apply | reslope_workspace_create
+server admin | Disable or enable a workspace | PATCH /api/v1/workspaces/{workspaceId} | workspace disable, workspace enable, admin apply | reslope_workspace_update
 
 ## Running the server
-server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | -
-server admin | Read the administrator log | GET /api/v1/admin/log | admin log | -
-server admin | Find accounts, with storage and workspaces | GET /api/v1/admin/users | admin users list | -
-server admin | Disable an account, with a reason | PATCH /api/v1/admin/users/{id} | admin users disable --reason | -
-server admin | Enable an account | PATCH /api/v1/admin/users/{id} | admin users enable | -
-server admin | Change an account's default workspace | PATCH /api/v1/admin/users/{id}/workspace | admin users set-workspace | -
-server admin | Find any artifact: live, taken down, deleted, anonymous | GET /api/v1/admin/artifacts | admin artifacts list --state --without-owner --owner | -
-server admin | Take an artifact down, with a reason | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts take-down --reason | -
-server admin | Bring a taken-down artifact back | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts restore | -
-server admin | Delete any artifact, with a reason | DELETE /api/v1/admin/artifacts/{slug} | admin artifacts delete --reason | -
-server admin | Recover a deleted artifact | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts undelete | -
-server admin | Give an ownerless artifact an owner | POST /api/v1/admin/artifacts/{slug}/owner | admin artifacts set-owner | -
-server admin | Download any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/download | admin artifacts export --reason --version-id --out | -
-server admin | List the versions of any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/versions | admin artifacts versions --reason | -
-server admin | See and change who can open any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/sharing, PUT /api/v1/admin/artifacts/{slug}/sharing, GET /api/v1/admin/artifacts/{slug}/main-sharing, PUT /api/v1/admin/artifacts/{slug}/main-sharing, GET /api/v1/admin/artifacts/{slug}/shares, POST /api/v1/admin/artifacts/{slug}/shares, PATCH /api/v1/admin/artifacts/{slug}/shares/{shareId}, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}, POST /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, GET /api/v1/admin/artifacts/{slug}/bindings, POST /api/v1/admin/artifacts/{slug}/bindings, PATCH /api/v1/admin/artifacts/{slug}/bindings/{id}, DELETE /api/v1/admin/artifacts/{slug}/bindings/{id} | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
-server admin | Read the live settings and where each value comes from | GET /api/v1/admin/settings | admin config get, admin export, admin diff | -
-server admin | Change live settings, or return one to the environment value | PUT /api/v1/admin/settings, setting createPolicy, setting anonymousSites, setting defaultVisibility, setting defaultViewerAccess, setting builtinTemplates, setting defaultComments, setting anonSiteTtlDays, setting notificationRetentionDays, setting auditRetentionDays, setting quotaSitesPerUser, setting quotaBytesPerUser, setting quotaSitesPerAnon, setting quotaBytesPerAnon, setting oauthClientHosts, setting oauthDcr, setting oauthAppSchemes, setting signInPolicy, setting signInDomains, setting signInEmails | admin config set, admin config unset, admin apply | -
-server admin | See the age of the preview key | GET /api/v1/admin/preview-key | admin preview-key status | -
-server admin | Replace the preview key | POST /api/v1/admin/preview-key | admin preview-key rotate | -
-server admin | List tag groups with their labels | GET /api/v1/admin/tag-groups | admin tag-groups list, admin export, admin diff | -
-server admin | Add a tag group | POST /api/v1/admin/tag-groups | admin tag-groups add, admin apply | -
-server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | admin tag-groups remove, admin apply --prune | -
-server admin | Run maintenance: purge deleted | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: expire unclaimed | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: prune the audit log | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: sweep uploads | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | admin maintenance run | -
-server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | admin maintenance run --dry-run | -
+server admin | Overview: accounts, artifacts, storage, warnings, runtime | GET /api/v1/admin/overview | admin status | reslope_admin_read
+server admin | Read the administrator log | GET /api/v1/admin/log | admin log | reslope_admin_read
+server admin | Find accounts, with storage and workspaces | GET /api/v1/admin/users | admin users list | reslope_admin_read
+server admin | Disable an account, with a reason | PATCH /api/v1/admin/users/{id} | admin users disable --reason | reslope_admin_user_update
+server admin | Enable an account | PATCH /api/v1/admin/users/{id} | admin users enable | reslope_admin_user_update
+server admin | Change an account's default workspace | PATCH /api/v1/admin/users/{id}/workspace | admin users set-workspace | reslope_admin_user_update
+server admin | Find any artifact: live, taken down, deleted, anonymous | GET /api/v1/admin/artifacts | admin artifacts list --state --without-owner --owner | reslope_admin_read
+server admin | Take an artifact down, with a reason | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts take-down --reason | reslope_admin_artifact_update
+server admin | Bring a taken-down artifact back | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts restore | reslope_admin_artifact_update
+server admin | Delete any artifact, with a reason | DELETE /api/v1/admin/artifacts/{slug} | admin artifacts delete --reason | reslope_admin_artifact_update
+server admin | Recover a deleted artifact | PATCH /api/v1/admin/artifacts/{slug} | admin artifacts undelete | reslope_admin_artifact_update
+server admin | Give an ownerless artifact an owner | POST /api/v1/admin/artifacts/{slug}/owner | admin artifacts set-owner | reslope_admin_artifact_update
+server admin | Download any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/download | admin artifacts export --reason --version-id --out | reslope_admin_artifact_read
+server admin | List the versions of any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/versions | admin artifacts versions --reason | reslope_admin_artifact_read
+server admin | See and change who can open any artifact with a recorded reason | GET /api/v1/admin/artifacts/{slug}/sharing, PUT /api/v1/admin/artifacts/{slug}/sharing, GET /api/v1/admin/artifacts/{slug}/main-sharing, PUT /api/v1/admin/artifacts/{slug}/main-sharing, GET /api/v1/admin/artifacts/{slug}/shares, POST /api/v1/admin/artifacts/{slug}/shares, PATCH /api/v1/admin/artifacts/{slug}/shares/{shareId}, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}, POST /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/admin/artifacts/{slug}/shares/{shareId}/grants, GET /api/v1/admin/artifacts/{slug}/bindings, POST /api/v1/admin/artifacts/{slug}/bindings, PATCH /api/v1/admin/artifacts/{slug}/bindings/{id}, DELETE /api/v1/admin/artifacts/{slug}/bindings/{id} | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access passcode --reset --out --show-passcode, admin artifacts access follow, admin artifacts access stop, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | reslope_admin_artifact_read, reslope_admin_artifact_access
+server admin | Read the live settings and where each value comes from | GET /api/v1/admin/settings | admin config get, admin export, admin diff | reslope_admin_read
+server admin | Change live settings, or return one to the environment value | PUT /api/v1/admin/settings, setting createPolicy, setting anonymousSites, setting defaultVisibility, setting defaultViewerAccess, setting builtinTemplates, setting defaultComments, setting anonSiteTtlDays, setting notificationRetentionDays, setting auditRetentionDays, setting quotaSitesPerUser, setting quotaBytesPerUser, setting quotaSitesPerAnon, setting quotaBytesPerAnon, setting oauthClientHosts, setting oauthDcr, setting oauthAppSchemes, setting signInPolicy, setting signInDomains, setting signInEmails | admin config set, admin config unset, admin apply | reslope_admin_settings_set
+server admin | See the age of the preview key | GET /api/v1/admin/preview-key | admin preview-key status | reslope_admin_read
+server admin | Replace the preview key | POST /api/v1/admin/preview-key | admin preview-key rotate | reslope_admin_preview_key_rotate
+server admin | List tag groups with their labels | GET /api/v1/admin/tag-groups | admin tag-groups list, admin export, admin diff | reslope_admin_read
+server admin | Add a tag group | POST /api/v1/admin/tag-groups | admin tag-groups add, admin apply | reslope_admin_tag_group
+server admin | Remove a tag group | DELETE /api/v1/admin/tag-groups | admin tag-groups remove, admin apply --prune | reslope_admin_tag_group
+server admin | Run maintenance: purge deleted | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: expire unclaimed | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: prune the audit log | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: sweep uploads | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Run maintenance: index text | POST /api/v1/admin/maintenance | admin maintenance run | reslope_admin_maintenance
+server admin | Find unused stored files, then remove them | POST /api/v1/admin/reconcile, POST /api/v1/admin/maintenance | admin maintenance run --dry-run | reslope_admin_maintenance
 server admin | Check that the server is up and ready | GET /healthz, GET /readyz | server info --check | -
 
 ## Sites on their own host names
@@ -405,10 +411,8 @@ site owner | End a link for good, here and on the share domain | DELETE /api/v1/
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Pages of the server ask for the token that proves a write signed with a session cookie | GET /api/v1/auth/csrf | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
-- | App protocol for preparing and reopening an OS shortcut in its reader account | GET /api/v1/artifacts/{slug}/launch, GET /api/v1/launch/{id}/{account} | not an ability | -
-- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
-- | Reader protocol for a signed-in person's own data and sharing confirmation | POST /api/v1/artifacts/{slug}/data/personal | not an ability | -
-- | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
+- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/artifacts/{slug}/permissions | not an ability | -
+- | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
 - | The pages behind the address that preview_create gives | GET /api/site-previews/open/{link}, GET /api/site-previews/{session}/{path} | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /api/icons/{slug} | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -

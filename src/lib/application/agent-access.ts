@@ -53,19 +53,21 @@ export async function admitAgent(request: Request) {
   const operator = isAdmin(identity), agent = await admitsSites(identity);
   const session = operator || agent ? null : await resolveSession(identity);
   if (!operator && !agent && !session) return challenge(request, 401, await refusal(identity));
-  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; operation_key?: unknown } } } | null;
+  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown; original?: unknown; offset?: unknown; operation_key?: unknown; action?: unknown } } } | null;
   return (body: Message | Message[]) => {
     const tools = [body].flat().map(message => message?.method === "tools/call" ? message.params : undefined); // A batch gets the same checks as separate calls.
     const scopes = session?.scopes;
     for (const tool of scopes ? tools : []) {
-      // An unkeyed action can only read. The handler independently requires a key and write access for create.
-      const scope = tool?.name === "reslope_action_run" && tool.arguments?.operation_key === undefined
+      // An unkeyed action and these two personal ones can only read. The handlers independently require write access for the rest.
+      const reads = tool?.name === "reslope_action_run" ? tool.arguments?.operation_key === undefined
+        : tool?.name === "reslope_data_personal" && ["review", "export"].includes(String(tool.arguments?.action));
+      const scope = reads
         ? SCOPE_READ : tool && requiredScopeForTool(String(tool.name ?? ""));
       if (scope && !scopes!.includes(scope)) return challenge(request, 403, {
         code: "insufficient_scope", scope, error: `This connection was authorized for reading only; authorize it again with ${scope} to use this tool`,
       }, scopes);
     }
-    const transfers = tools.filter(tool => tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && typeof tool.arguments?.path === "string")).length;
+    const transfers = tools.filter(tool => tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && (typeof tool.arguments?.path === "string" || (tool.arguments?.original === true && tool.arguments.offset !== undefined)))).length;
     const budgets = [["operation:", 1, tools.length - transfers, "messages"], ["transfer:", 12, transfers, "file parts"]] as const;
     for (const [, scale, places, what] of budgets) {
       // Such a batch would never pass, however long the client waits.

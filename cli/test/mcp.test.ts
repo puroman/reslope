@@ -87,11 +87,13 @@ function catalog(prompts: boolean) {
 async function deployment() {
   const seen: (string | undefined)[] = [];
   const tenants = new Set<string | string[] | undefined>();
+  const cookies: (string | undefined)[] = [];
   const { url } = await listen(async (request, response) => {
     if (request.method !== "POST") return response.writeHead(405).end();
     const header = request.headers.authorization;
     seen.push(header);
     tenants.add(request.headers["x-artifact-tenant"]);
+    cookies.push(request.headers.cookie);
     const body = await json(request) as { method: string };
     const reject = (status: number, data: object) =>
       response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(data));
@@ -106,7 +108,7 @@ async function deployment() {
     await server.connect(http);
     await http.handleRequest(request, response, body);
   });
-  return { url, seen, tenants };
+  return { url, seen, tenants, cookies };
 }
 
 it("advertises the complete offline catalog and its capability fields", async () => {
@@ -192,6 +194,18 @@ it("passes through a deployment's tools, prompt completions and resources under 
   expect(seen.length).toBeGreaterThan(3);
   expect(new Set(seen)).toEqual(new Set(["Bearer " + key]));
   expect(tenants).toEqual(new Set(["tenant_design"]));
+});
+
+it("sends this computer's anonymous proof beside the sign-in, also one that was stored later", async () => {
+  const { url, seen, cookies } = await deployment();
+  let stored: string | null = null;
+  const { client } = await local({ baseUrl: url, token: key, proof: () => stored });
+  await client.callTool(echo("ebb"));
+  expect(new Set(cookies)).toEqual(new Set([undefined]));
+  stored = "reslope_anon=anon_kept";
+  await client.callTool(echo("flow"));
+  expect(cookies.at(-1)).toBe(stored);
+  expect(new Set(seen)).toEqual(new Set(["Bearer " + key]));
 });
 
 it("retains the failure flag and exact text of a remote tool refusal", async () => {
