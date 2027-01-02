@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// Joins the files in changelog/ into a new section of CHANGELOG.md and deletes them. `--check` only reads.
-// Stopped half way? `git restore CHANGELOG.md changelog` and run it again.
+// Joins the files in changelog/ into a new section of CHANGELOG.md, deletes them and sets the version. `--check` only reads.
+// Stopped half way? `git restore .` and run it again.
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -41,10 +41,23 @@ export function release(root: string, version?: string, date?: string, summary?:
   return entries;
 }
 
+// Every place that names the version of this release, as "1.2.3" or in the name of a file.
+const PLACES = ["package.json", "cli/package.json", "scripts/migration/openapi.mjs", "src/lib/mcp/server.ts", "apps/desktop/README.md", "website/app/desktop/window.ts", "website/app/phone/shims/expo-native.tsx"];
+export function setVersion(root: string, version: string, places = PLACES) {
+  const old = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version as string;
+  const texts = places.map(place => {
+    const text = readFileSync(join(root, place), "utf8"), next = text.replaceAll(`"${old}"`, `"${version}"`).replaceAll(`_${old}_`, `_${version}_`);
+    if (next === text) throw new Error(`${place} does not name ${old}`);
+    return [join(root, place), next];
+  });
+  for (const [path, text] of texts) writeFileSync(path, text);
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dirname, ".."), args = process.argv.slice(2);
   try {
-    const count = (args[0] === "--check" ? check(root) : release(root, ...args)).length;
+    const only = args[0] === "--check", count = (only ? check(root) : release(root, ...args)).length;
+    if (!only) setVersion(root, args[0]);
     console.log(`${count} changelog ${count === 1 ? "entry" : "entries"}`);
   } catch (error) { console.error(error instanceof Error ? error.message : error); process.exit(1); }
 }

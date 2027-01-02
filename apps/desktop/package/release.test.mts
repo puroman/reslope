@@ -1,12 +1,13 @@
 /** The parts of the release workflow that can be tried without GitHub, and its rules. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, it } from "node:test";
-import { check, files, gather } from "./release.mjs";
-import { takeSecrets } from "./release-mac.mjs";
+import { makeImage } from "./mac.mjs";
+import { check, files, gather, notes } from "./release.mjs";
+import { notarize, takeSecrets } from "./release-mac.mjs";
 
 const work = mkdtempSync(join(tmpdir(), "reslope-")), root = resolve(import.meta.dirname, "../../..");
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -36,6 +37,50 @@ it("writes the sums and the list of versions only when every file is there and n
   assert.throws(() => gather("0.4.0", folder), /SHA256SUMS, .*releases\.json/);
 });
 
+it("takes the notes of a release from the changelog, with links that work there", () => {
+  const log = "# Changelog\n\n## 0.4.0 (2026-01-02)\n\nNew. ([how](docs/API.md), [why](https://example.com/a), [below](#b))\n\n### Added\n\n- A.\n\n## 0.3.0 (2026-01-01)\n\nOld.\n";
+  writeFileSync(join(work, "CHANGELOG.md"), log);
+  assert.equal(notes("0.4.0", work), "New. ([how](https://github.com/puroman/reslope/blob/v0.4.0/docs/API.md), [why](https://example.com/a), [below](#b))\n\n### Added\n\n- A.\n");
+  assert.equal(notes("0.3.0", work), "Old.\n");
+  assert.throws(() => notes("0.4.1", work), /has nothing about 0\.4\.1/);
+});
+
+it("makes the disk image again when the disk was busy, and stops with the reason on any other error", { skip: process.platform === "win32" }, async () => {
+  const program = join(work, "hdiutil"), count = join(work, "count"), calls = () => readFileSync(count, "utf8").length;
+  const says = (text: string, fails: number) => {
+    writeFileSync(count, "");
+    writeFileSync(program, `#!/bin/sh\nprintf x >> "${count}"\n[ "$(wc -c < "${count}")" -gt ${fails} ] && exit 0\necho "hdiutil: create failed - ${text}" >&2\nexit 1\n`);
+    chmodSync(program, 0o755);
+  };
+  says("Resource busy", 1);
+  await makeImage([], { program, wait: 1 });
+  assert.equal(calls(), 2);
+  says("Resource busy", 9);
+  await assert.rejects(makeImage([], { program, tries: 3, wait: 1 }), /Resource busy/);
+  assert.equal(calls(), 3);
+  says("No space left on device", 1);
+  await assert.rejects(makeImage([], { program, wait: 1 }), /No space left on device/);
+  assert.equal(calls(), 1);
+});
+
+it("asks Apple again when no answer comes, and takes a no for a no", async () => {
+  const ask = async (...answers: (string | number)[]) => {
+    const calls: string[] = [];
+    const call = (...values: string[]) => {
+      calls.push(values[0] === "stapler" ? "staple" : values[1]);
+      const answer = answers.shift();
+      return typeof answer === "number" ? { status: answer, stdout: "", stderr: "Could not find the ticket" } : { status: 0, stdout: answer, stderr: "" };
+    };
+    const error = await notarize("Reslope.dmg", ["--key", "k"], work, { call, wait: 1 }).then(() => "", ({ message }) => message);
+    return [calls.join(" "), error];
+  };
+  const yes = `{"status":"Accepted","id":"1"}`, late = `{"status":"In Progress","id":"1"}`;
+  assert.deepEqual(await ask(yes, 0), ["submit staple", ""]);
+  assert.deepEqual(await ask(late, "", yes, 65, 0), ["submit submit submit staple staple", ""]);
+  assert.deepEqual(await ask(late, late, late), ["submit submit submit", `No answer from Apple about Reslope.dmg: ${late}`]);
+  assert.deepEqual(await ask(`{"status":"Invalid","id":"1"}`, "the signature is missing"), ["submit log", "Apple refused Reslope.dmg: the signature is missing"]);
+});
+
 it("signs nothing without all five secrets, and hands them to no other program", () => {
   const env: Record<string, string | undefined> = { PATH: "/bin", DESKTOP_CERT_P12: "1", DESKTOP_CERT_PASSWORD: " ", NOTARY_KEY_P8: "3", NOTARY_KEY_ID: "4" };
   assert.throws(() => takeSecrets({ ...env }), /^Error: The environment desktop-release has no DESKTOP_CERT_PASSWORD, no NOTARY_ISSUER_ID\. /);
@@ -45,17 +90,15 @@ it("signs nothing without all five secrets, and hands them to no other program",
 });
 
 it("loads nothing from npm before the secrets are out of the environment", () => {
-  // A copy where npm has only the two packages that sign, and each of them says what it sees.
+  // A copy where npm has only the package that signs, and it says what it sees.
   const copy = join(work, "copy"), desktop = join(copy, "apps/desktop");
   for (const folder of ["package", "parts"]) cpSync(join(root, "apps/desktop", folder), join(desktop, folder), { recursive: true, filter: path => !/\/(dist|licenses)$/.test(path) });
-  for (const name of ["notarize", "osx-sign"]) {
-    mkdirSync(join(copy, "node_modules/@electron", name), { recursive: true });
-    writeFileSync(join(copy, "node_modules/@electron", name, "index.js"), `console.log("${name}", JSON.stringify(process.env).includes("a secret")); export const notarize = 0, sign = 0;`);
-  }
+  mkdirSync(join(copy, "node_modules/@electron/osx-sign"), { recursive: true });
+  writeFileSync(join(copy, "node_modules/@electron/osx-sign/index.js"), `console.log("osx-sign", JSON.stringify(process.env).includes("a secret")); export const sign = 0;`);
   const secrets = Object.fromEntries(["DESKTOP_CERT_P12", "DESKTOP_CERT_PASSWORD", "NOTARY_KEY_P8", "NOTARY_KEY_ID", "NOTARY_ISSUER_ID"].map(name => [name, "a secret"]));
   // It ends there, because the copy has no version.
   const { stdout, stderr } = spawnSync(process.execPath, ["--no-install", join(desktop, "package/release-mac.mjs"), "app.zip", "signed"], { cwd: copy, encoding: "utf8", env: { PATH: "/usr/bin:/bin", GITHUB_ACTIONS: "true", ...secrets } });
-  assert.deepEqual(stdout.trim().split("\n").sort(), ["notarize false", "osx-sign false"], stderr);
+  assert.equal(stdout.trim(), "osx-sign false", stderr);
 });
 
 type Step = { id?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: { name?: string; pattern?: string; ref?: string; path?: string; "retention-days"?: number } };
@@ -89,12 +132,12 @@ it("hands only encrypted files to readers of public workflow runs, even before s
     }
   }
   assert.deepEqual(uploads.sort(), ["build", "gather", "sign"]);
-  assert.deepEqual(downloads.sort(), ["draft", "gather", "sign"]);
+  assert.deepEqual(downloads.sort(), ["gather", "publish", "sign"]);
 });
 
 it("carries a file between two jobs with a disposable key and stops on missing input", { skip: !Bun.which("gpg") || !Bun.which("gpgconf") || !Bun.which("bash") }, () => {
   const { jobs } = Bun.YAML.parse(readFileSync(join(root, ".github/workflows/desktop-release.yml"), "utf8")) as Workflow;
-  const decrypt = jobs.draft.steps!.find(step => step.env?.TRANSFER_KEY)!.run!;
+  const decrypt = jobs.publish.steps!.find(step => step.env?.TRANSFER_KEY)!.run!;
   // GnuPG's agent on macOS needs a short path for its socket.
   const home = mkdtempSync("/tmp/reslope-test."), cwd = join(work, "transfer");
   mkdirSync(cwd);
@@ -168,14 +211,63 @@ it("rehearses only an explicit request on main and stops before uploading the si
   assert.equal(run("", true, { GITHUB_EVENT_NAME: "push" }), null);
   assert.deepEqual(run(tag, false), ["commit=tagged", "release=true"]);
   assert.deepEqual(run(tag, false, push), ["commit=tagged", "release=true"]);
-  assert.equal(run(tag, false, { PUBLISHED: tag }), null);
+  // Started again after it was published: nothing to build, and no failure.
+  assert.deepEqual(run(tag, false, { PUBLISHED: tag }), ["published=true"]);
+  assert.equal(jobs.build.if, "needs.check.outputs.published != 'true'");
 
-  assert.deepEqual(jobs.check.outputs, { commit: "${{ steps.source.outputs.commit }}", release: "${{ steps.source.outputs.release }}" });
+  assert.deepEqual(jobs.check.outputs, Object.fromEntries(["commit", "release", "published"].map(name => [name, `\${{ steps.source.outputs.${name} }}`])));
   assert.equal(jobs.build.with!.commit, "${{ needs.check.outputs.commit }}");
   assert.equal(jobs.build.with!.runners, `\${{ needs.check.outputs.release != 'true' && '["macos-15"]' || '' }}`);
   assert.equal(jobs.sign.steps![0].with!.ref, jobs.build.with!.commit);
   const upload = jobs.sign.steps!.find(step => step.uses?.includes("upload-artifact"))!;
-  for (const part of [upload, jobs.gather, jobs.draft]) assert.equal(part.if, "needs.check.outputs.release == 'true'");
+  for (const part of [upload, jobs.gather, jobs.publish]) assert.equal(part.if, "needs.check.outputs.release == 'true'");
+});
+
+it("publishes once, whatever a run before has left", { skip: !Bun.which("sha256sum") }, () => {
+  const { jobs } = Bun.YAML.parse(readFileSync(join(root, ".github/workflows/desktop-release.yml"), "utf8")) as Workflow;
+  const publish = jobs.publish.steps!.find(step => step.env?.GH_TOKEN)!.run!, cwd = join(work, "publish"), log = join(cwd, "log");
+  mkdirSync(join(cwd, "files"), { recursive: true });
+  writeFileSync(join(cwd, "files/a"), "abc");
+  // GitHub as a function: it notes what would change something, and answers the questions.
+  const script = `
+    gh() {
+      case "$*" in
+        "release create "*|"release edit "*|"api --method DELETE "*) echo "$*" >> log ;;
+        *commits/refs/tags/*) echo "$AT" ;;
+        *releases/latest*) [ -n "$LATEST" ] && echo "$LATEST" ;;
+        "api --paginate "*) [ "$RELEASES" != fails ] && printf '%b' "$RELEASES" ;;
+        "release view "*assets*) echo "$DIGEST  a" ;;
+        "release view "*) echo url ;;
+        *) return 1 ;;
+      esac
+    }
+    ${publish}
+  `;
+  const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  const run = (env: Record<string, string>) => {
+    writeFileSync(log, "");
+    const { status } = spawnSync("bash", ["-ec", script], { cwd, env: { PATH: process.env.PATH!, TAG: "v0.10.0", GH_REPO: "o/r", COMMIT: "c", AT: "c", LATEST: "v0.9.0", RELEASES: "", DIGEST: abc, GITHUB_STEP_SUMMARY: "/dev/null", ...env } });
+    return [status === 0, ...readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map(line => line.replace(/ --verify-tag.*/, ""))];
+  };
+  const create = "release create v0.10.0 --draft", latest = "release edit v0.10.0 --draft=false --latest=";
+  assert.deepEqual(run({}), [true, create, latest + "true"]);
+  assert.deepEqual(run({ LATEST: "" }), [true, create, latest + "true"]);
+  assert.deepEqual(run({ LATEST: "v0.11.0" }), [true, create, latest + "false"]);
+  assert.deepEqual(run({ RELEASES: "true 7\\ntrue 8\\n" }), [true, "api --method DELETE repos/o/r/releases/7", "api --method DELETE repos/o/r/releases/8", create, latest + "true"]);
+  assert.deepEqual(run({ RELEASES: "false 7\\n" }), [true]);
+  assert.deepEqual(run({ RELEASES: "false 7\\n", DIGEST: "other" }), [false]);
+  assert.deepEqual(run({ RELEASES: "fails" }), [false]);
+  assert.deepEqual(run({ AT: "moved" }), [false]);
+  assert.deepEqual(run({ DIGEST: "other" }), [false, create]);
+});
+
+it("starts only failed jobs again, and not for ever", () => {
+  const { on, permissions, jobs } = Bun.YAML.parse(readFileSync(join(root, ".github/workflows/release-retry.yml"), "utf8")) as Workflow;
+  const { name } = Bun.YAML.parse(readFileSync(join(root, ".github/workflows/desktop-release.yml"), "utf8")) as { name: string };
+  assert.deepEqual(on, { workflow_run: { workflows: [name], types: ["completed"] } });
+  assert.deepEqual(permissions, { actions: "write" });
+  assert.match(jobs.retry.if!, /"failure", "timed_out".* && github\.event\.workflow_run\.run_attempt < 3$/);
+  assert.deepEqual(jobs.retry.steps!.map(({ uses, run }) => uses ?? run), [`gh run rerun "$RUN" --failed`]);
 });
 
 it("builds with free computers and pinned actions, and gives Apple's credentials only to the step that signs", () => {
@@ -185,30 +277,33 @@ it("builds with free computers and pinned actions, and gives Apple's credentials
     if (release) {
       assert.deepEqual(Object.keys(on).sort(), ["push", "workflow_dispatch"]);
       assert.deepEqual(on.push, { tags: ["v*"] });
-      // What was tried and signed goes into the draft, and the app without a developer does not.
-      assert.deepEqual([jobs.gather.needs, jobs.draft.needs], [["check", "build", "sign"], ["check", "gather"]]);
+      // What was tried and signed is published, and the app without a developer does not.
+      assert.deepEqual([jobs.gather.needs, jobs.publish.needs], [["check", "build", "sign"], ["check", "gather"]]);
       assert.equal(jobs.gather.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.pattern, "installers-*");
       assert.equal(jobs.sign.steps!.find(({ uses }) => uses?.includes("download-artifact"))!.with!.name, "unsigned-macOS-ARM64");
       const lines = (title: string) => jobs[title].steps!.flatMap(({ run }) => run?.trim().split("\n").map(line => line.trim()) ?? []);
       const uses = (title: string) => jobs[title].steps!.flatMap(({ uses }) => uses ?? []);
       const decrypt = jobs.sign.steps!.find(step => step.env?.TRANSFER_KEY)!;
       assert.deepEqual(decrypt.env, { TRANSFER_KEY: "${{ secrets.DESKTOP_TRANSFER_KEY }}" });
-      for (const title of ["sign", "gather", "draft"]) {
+      for (const title of ["sign", "gather", "publish"]) {
         assert.deepEqual(jobs[title].steps!.filter(step => step.env?.TRANSFER_KEY), [decrypt]);
       }
-      assert.ok(!("env" in jobs.draft));
-      assert.deepEqual(jobs.draft.steps!.filter(step => step.env?.GH_TOKEN).map(step => step.run?.includes("gh release upload")), [true]);
-      assert.ok(lines("draft").includes("sha256sum --check --strict SHA256SUMS"));
+      assert.ok(!("env" in jobs.publish));
+      assert.deepEqual(jobs.publish.steps!.filter(step => step.env?.GH_TOKEN).map(step => step.run?.includes("gh release create")), [true]);
+      assert.ok(lines("publish").includes("sha256sum --check --strict SHA256SUMS"));
       assert.ok(lines("check").includes(`git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$TAG is not on main"; exit 1; }`));
-      // The only job that may write. None of this publishes the draft, and a new line or action has to be a decision.
-      assert.deepEqual(uses("draft"), ["actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"]);
-      assert.deepEqual(lines("draft").filter(line => /\b(gh|curl|wget)\b/.test(line)), [
+      // The only job that may write. A new line or action here has to be a decision.
+      assert.deepEqual(uses("publish"), ["actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"]);
+      assert.deepEqual(lines("publish").filter(line => /\b(gh|curl|wget)\b/.test(line)), [
         `[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }`,
-        `drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')`,
-        `"") gh release create "$TAG" --draft --verify-tag --title "Reslope \${TAG#v}" --notes "" --latest=false ;;`,
-        `gh release upload "$TAG" --clobber files/*`,
-        `gh release view "$TAG" --json assets --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | sort | diff built -`,
-        `echo "The draft: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"`,
+        `there() { gh release view "$TAG" --json assets --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | sort; }`,
+        `releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | "\\(.draft) \\(.id)"')`,
+        `while read -r _ id; do [ -z "$id" ] || gh api --method DELETE "repos/$GH_REPO/releases/$id"; done <<< "$releases"`,
+        `gh release create "$TAG" --draft --verify-tag --title "Reslope \${TAG#v}" --notes-file notes.md --latest=false files/*`,
+        `latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name) || latest=`,
+        `gh release edit "$TAG" --draft=false --latest="$latest"`,
+        `echo "Published: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"`,
+        `get() { curl --fail --silent --show-error --location --retry 8 --retry-delay 5 --retry-all-errors "$@"; }`,
       ]);
       // Everything that runs beside the secrets. A new line here has to be a decision.
       assert.deepEqual(uses("sign"), [
@@ -257,10 +352,10 @@ it("builds with free computers and pinned actions, and gives Apple's credentials
     for (const [runner] of text.matchAll(/(?<!\/)\b(ubuntu|macos|windows)-[\w.-]+/g)) assert.ok(["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "windows-2022"].includes(runner), `${name}: ${runner}`);
     for (const [title, job] of Object.entries(jobs)) {
       // Only the last job may write, and it runs nothing from the repository.
-      const writes = release && title === "draft", signs = release && title === "sign";
+      const writes = release && title === "publish", signs = release && title === "sign";
       assert.deepEqual(job.permissions, writes ? { contents: "write" } : undefined, title);
       if (writes) assert.ok(!job.steps!.some(({ uses, run }) => uses?.includes("checkout") || run?.includes("bun ")), title);
-      assert.equal(job.environment, release && ["sign", "gather", "draft"].includes(title) ? "desktop-release" : undefined, title);
+      assert.equal(job.environment, release && ["sign", "gather", "publish"].includes(title) ? "desktop-release" : undefined, title);
       if (signs) {
         const [decrypt, step, encrypt, ...others] = job.steps!.filter(({ env }) => env);
         assert.deepEqual([decrypt.env, encrypt.env, ...others], [{ TRANSFER_KEY: "${{ secrets.DESKTOP_TRANSFER_KEY }}" }, { RECIPIENT: "${{ vars.DESKTOP_TRANSFER_PUBLIC_KEY }}" }]);

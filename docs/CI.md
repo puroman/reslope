@@ -11,7 +11,8 @@ Everything else runs on the way into `main`. Pushes to `dev` start no CI.
 | Design rules on dev | PRs into `dev`. GitHub does not wait for it, so wait before you merge |
 | Local library of the desktop app | PRs into `main` matching [desktop paths](../.github/workflows/desktop-postgres.yml), dispatch and reusable calls |
 | Desktop app on macOS | PRs into `main` changing packaging or desktop workflows, and dispatch |
-| Desktop app for a release | Version tags (`v*`) and manual dispatch |
+| [Desktop app for a release](releasing.md) | Version tags (`v*`) and manual dispatch |
+| Retry a release | After a release run that failed, up to twice |
 | Test failure issues | Reports failed push runs on `main` |
 | Issue hygiene | Issue and comment events, weekly schedule and manual dispatch |
 | Promote dev | Every six hours at minute 17 UTC or manually from `main` |
@@ -98,10 +99,11 @@ The static job checks this section before installing dependencies.
 | [Design](../.github/workflows/design.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>`push` branches `main` | `rules` → `ubuntu-latest`<br>`components` → `ubuntu-latest`<br>`panels` → `ubuntu-latest`<br>`website` → `ubuntu-latest` | — |
 | [Desktop app on macOS](../.github/workflows/desktop-mac.yml) | `workflow_dispatch`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/package/**`, `.github/workflows/desktop-*.yml` | `build` → `./.github/workflows/desktop-postgres.yml` (runners `["macos-15"]`) | — |
 | [Local library of the desktop app](../.github/workflows/desktop-postgres.yml) | `workflow_dispatch`<br>`workflow_call`<br>`pull_request` branches `main`<br>types `opened`, `synchronize`, `reopened`, `edited`<br>paths `apps/desktop/postgres/**`, `apps/desktop/keeper/**`, `apps/desktop/parts/**`, `apps/desktop/package/**`, `apps/desktop/src/local/**`, `apps/desktop/src/agents/**`, `scripts/archive/**`, `scripts/local-server.mjs`, `scripts/agent-bridge.mjs`, `cli/src/mcp.ts`, `scripts/runtime-notices.mjs`, `src/content/**`, `public/**`, `skills/**`, `package.json`, `bun.lock`, `.github/workflows/desktop-*.yml` | `build` → `${{ matrix.runner }}` | `build` → runner `${{ fromJSON(inputs.runners \|\| inputs.commit && '["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2022", "macos-15"]' \|\| '["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2022"]') }}` |
-| [Desktop app for a release](../.github/workflows/desktop-release.yml) | `push` tags `v*`<br>`workflow_dispatch` | `check` → `ubuntu-24.04`<br>`build` → `./.github/workflows/desktop-postgres.yml` (runners `${{ needs.check.outputs.release != 'true' && '["macos-15"]' \|\| '' }}`)<br>`sign` → `macos-15`<br>`gather` → `ubuntu-24.04`<br>`draft` → `ubuntu-24.04` | — |
+| [Desktop app for a release](../.github/workflows/desktop-release.yml) | `push` tags `v*`<br>`workflow_dispatch` | `check` → `ubuntu-24.04`<br>`build` → `./.github/workflows/desktop-postgres.yml` (runners `${{ needs.check.outputs.release != 'true' && '["macos-15"]' \|\| '' }}`)<br>`sign` → `macos-15`<br>`gather` → `ubuntu-24.04`<br>`publish` → `ubuntu-24.04` | — |
 | [Design rules on dev](../.github/workflows/dev-rules.yml) | `pull_request` branches `dev` | `dev-rules` → `ubuntu-latest` | — |
 | [Issue hygiene](../.github/workflows/issue-hygiene.yml) | `issues` types `opened`, `reopened`, `transferred`, `edited`, `labeled`, `unlabeled`, `milestoned`, `demilestoned`, `closed`<br>`issue_comment` types `created`, `edited`<br>cron `0 6 * * 1`<br>`workflow_dispatch` | `hygiene` → `ubuntu-latest` | — |
 | [Promote dev](../.github/workflows/promote.yml) | cron `17 */6 * * *`<br>`workflow_dispatch` | `promote` → `ubuntu-24.04` | — |
+| [Retry a release](../.github/workflows/release-retry.yml) | `workflow_run` workflows `Desktop app for a release`<br>types `completed` | `retry` → `ubuntu-24.04` | — |
 | [Test failure issues](../.github/workflows/test-failure-issues.yml) | `workflow_run` workflows `Check`, `Desktop app on macOS`, `Local library of the desktop app`<br>types `completed`<br>branches `main` | `report` → `ubuntu-latest` | — |
 
 [Dependabot](../.github/dependabot.yml)

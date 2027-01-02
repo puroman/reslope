@@ -16,6 +16,14 @@ export function check(tag, root) {
   return version;
 }
 
+/** The section of the changelog, as the release shows it. A link from the top folder of the repository would lead nowhere there. */
+export function notes(version, root) {
+  const log = readFileSync(join(root, "CHANGELOG.md"), "utf8"), start = log.indexOf(`\n## ${version} (`);
+  const text = start < 0 ? "" : log.slice(log.indexOf("\n", start + 1)).split("\n## ")[0].trim();
+  if (!text) throw Error(`CHANGELOG.md has nothing about ${version}. Run: bun run changelog ${version} YYYY-MM-DD "What the release is about."`);
+  return text.replace(/\]\((?![a-z]+:|#)/g, `](https://github.com/puroman/reslope/blob/v${version}/`) + "\n";
+}
+
 /** Where an app finds the newest version. src/updates.ts reads the first field, and Squirrel, which replaces the app on macOS, reads the others. */
 const list = version => ({ currentRelease: version, releases: [{ version, updateTo: { version, url: `https://github.com/puroman/reslope/releases/download/v${version}/Reslope-${version}-mac-arm64.zip` } }] });
 
@@ -28,6 +36,11 @@ export function gather(version, folder) {
 }
 
 if (import.meta.main) {
-  const [what, tag, folder] = process.argv.slice(2), version = check(tag, resolve(import.meta.dirname, "../../.."));
-  if (what === "gather") gather(version, folder);
+  const [what, tag, folder] = process.argv.slice(2), root = resolve(import.meta.dirname, "../../.."), version = check(tag, root);
+  // Before the build, so that a release without notes stops in seconds.
+  const text = notes(version, root);
+  if (what === "gather") {
+    gather(version, folder);
+    writeFileSync(join(folder, "notes.md"), text);
+  }
 }

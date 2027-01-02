@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { check, release } from "../scripts/changelog.mjs";
+import { check, release, setVersion } from "../scripts/changelog.mjs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -11,6 +11,19 @@ it("describes the current version, and every place names the same one", () => {
   expect(read("CHANGELOG.md").match(/^## (\d\S*) \(\d{4}-\d{2}-\d{2}\)$/m)?.[1]).toBe(version);
   expect(JSON.parse(read("cli/package.json")).version).toBe(version);
   for (const path of ["scripts/migration/openapi.mjs", "src/lib/mcp/server.ts"]) expect(read(path), path).toContain(`version: "${version}"`);
+});
+
+it("sets the next version in every place, or in none", () => {
+  const root = mkdtempSync(join(tmpdir(), "version-"));
+  onTestFinished(() => rmSync(root, { recursive: true }));
+  writeFileSync(join(root, "package.json"), '{ "version": "0.1.0", "other": "10.1.0" }');
+  writeFileSync(join(root, "a.md"), "Install reslope_0.1.0_amd64.deb");
+  writeFileSync(join(root, "b.md"), "Nothing");
+  const both = () => ["package.json", "a.md"].map(name => readFileSync(join(root, name), "utf8")).join("\n"), before = both();
+  expect(() => setVersion(root, "0.2.0", ["package.json", "a.md", "b.md"])).toThrow("b.md does not name 0.1.0");
+  expect(both()).toBe(before);
+  setVersion(root, "0.2.0", ["package.json", "a.md"]);
+  expect(both()).toBe('{ "version": "0.2.0", "other": "10.1.0" }\nInstall reslope_0.2.0_amd64.deb');
 });
 
 describe("entries for the next release", () => {

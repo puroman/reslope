@@ -326,9 +326,9 @@ The tag of a release starts `.github/workflows/desktop-release.yml`. To run it a
 gh workflow run desktop-release.yml --ref main -f tag=vX.Y.Z
 ```
 
-It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs, Linux and Windows machines, tries it there, signs the one for macOS and has Apple check it. Then it leaves a draft of the release with the files, their SHA-256 and the list for [updates](#updates). The draft has no notes and is not marked as the latest release. If the final upload fails, the draft may have only some of the files. Run the workflow again before publishing. A second run replaces the files of the draft and keeps any notes. It never touches a release that is published.
+It takes only a tag on `main`. It builds the app from that tag on GitHub's own Macs, Linux and Windows machines, tries it there, signs the one for macOS and has Apple check it. Then it publishes the release with the files, their SHA-256, the list for [updates](#updates) and the section of the changelog, and looks for the files as people find them.
 
-Only a person can publish the draft, and [CONTRIBUTING.md](../../CONTRIBUTING.md#publish-a-release) says when.
+You can start it again at any time. A release that is published never changes. [Releasing](../../docs/releasing.md) says what is tried again by itself and what to do when a run fails.
 
 On macOS the workflow does not run `sign-in.test.mts` and `open.test.mts`, which need Docker. Run them on a Mac yourself, on the commit of the tag.
 
@@ -343,7 +343,7 @@ Before the first run, create a dedicated OpenPGP key pair for file transfer in a
 | `DESKTOP_TRANSFER_PUBLIC_KEY` | Repository variable | The public key from `gpg --armor --export "$fingerprint"` |
 | `DESKTOP_TRANSFER_KEY` | Secret in the `desktop-release` environment | The output of `gpg --export-secret-keys "$fingerprint"` in Base64 on one line |
 
-Restrict the environment to the branch `main` and tags `v*`. Only the decryption step of `sign`, `gather` and `draft` receives the transfer secret. Only `draft` can write to the repository. If you replace the keys or the artifacts expire, rerun the whole workflow so every job uses the same pair.
+Restrict the environment to the branch `main` and tags `v*`. Only the decryption step of `sign`, `gather` and `publish` receives the transfer secret. Only `publish` can write to the repository. If you replace the keys or the artifacts expire, rerun the whole workflow so every job uses the same pair.
 
 #### Rehearse signing before a release
 
@@ -355,7 +355,7 @@ gh workflow run desktop-release.yml --ref main -f rehearse=true
 
 This uses the commit on `main` when you start the run. It builds and tests only the Mac app on GitHub, uses the real certificate and sends the app and disk image to Apple. As in a release, the build passes the encrypted ZIP to the signing job.
 
-The rehearsal ends after **Try the signed app**. It uploads no signed files to GitHub and creates no tag or draft. Only a real release tests the packages for Linux and Windows, collects the files and update list (`gather`) and creates the draft (`draft`). An empty tag alone fails the check.
+The rehearsal ends after **Try the signed app**. It uploads no signed files to GitHub and creates no tag or release. Only a real release tests the packages for Linux and Windows, collects the files and update list (`gather`) and publishes them (`publish`). An empty tag alone fails the check.
 
 #### Signing for macOS
 
@@ -371,7 +371,7 @@ Only the signing step gets the five Apple secrets below, all in `desktop-release
 | `NOTARY_KEY_ID` | The ID of that key |
 | `NOTARY_ISSUER_ID` | The issuer ID above the list of the team keys |
 
-Apple mostly answers within minutes. For the first app of a developer it can take hours, and the job waits for three. After that, start the failed job again.
+Apple mostly answers within minutes. The job asks again after 15 minutes without an answer, three times for the app and three times for the disk image. For the first app of a developer it can take hours. Then start the failed job again later.
 
 ## The keeper of the database
 

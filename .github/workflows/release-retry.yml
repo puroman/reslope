@@ -1,0 +1,20 @@
+name: Retry a release
+# Runners, Apple and the network fail now and then. Only the failed jobs start again, so a tested build is not made twice.
+on:
+  workflow_run:
+    workflows: ["Desktop app for a release"]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  retry:
+    # Three attempts in all. Cancelled stays cancelled, because a person did that.
+    if: contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: gh run rerun "$RUN" --failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}

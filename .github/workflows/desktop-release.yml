@@ -1,5 +1,5 @@
 name: Desktop app for a release
-# A tag leaves a draft for a person to publish. A rehearsal stops after trying the signed app.
+# A tag publishes the release by itself, see docs/releasing.md. A rehearsal stops after trying the signed app.
 on:
   push:
     tags: ["v*"]
@@ -15,7 +15,8 @@ on:
         default: false
 permissions:
   contents: read
-concurrency: desktop-release
+# One run for each tag. The tag of another release does not wait for it.
+concurrency: desktop-release-${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'rehearsal' }}
 env:
   TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
 jobs:
@@ -25,6 +26,7 @@ jobs:
     outputs:
       commit: ${{ steps.source.outputs.commit }}
       release: ${{ steps.source.outputs.release }}
+      published: ${{ steps.source.outputs.published }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -50,15 +52,16 @@ jobs:
           [ -n "$TAG" ] || { echo "::error::Enter a release tag or select a rehearsal."; exit 1; }
           commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
           git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
-          # Without the right to write, this lists only what is public. Known now, it saves the build. Without an answer the job ends here.
+          # Without the right to write, this lists only what is public. Then there is nothing left to do, and a second start of the same release is no failure. Without an answer the job ends here.
           published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == env.TAG) | .tag_name')
-          if [ -n "$published" ]; then echo "::error::$TAG is published already, and people may have its files"; exit 1; fi
+          if [ -n "$published" ]; then echo "::notice::$TAG is published already"; echo "published=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git checkout --quiet "$commit"
           bun apps/desktop/package/release.mjs check "$TAG"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "release=true" >> "$GITHUB_OUTPUT"
-  # Builds the app for each computer, and tries the packed one there. If one of them fails, there is no draft.
+  # Builds the app for each computer, and tries the packed one there. If one of them fails, nothing is published.
   build:
+    if: needs.check.outputs.published != 'true'
     needs: check
     uses: ./.github/workflows/desktop-postgres.yml
     with:
@@ -69,8 +72,8 @@ jobs:
     needs: [check, build]
     runs-on: macos-15
     environment: desktop-release
-    # Apple mostly answers within minutes, but not always.
-    timeout-minutes: 180
+    # Apple mostly answers within minutes. If not, release-mac.mjs asks up to three times for each of two files.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -85,7 +88,7 @@ jobs:
         with:
           name: unsigned-macOS-ARM64
           path: incoming
-      # Use the same step in the job that writes the draft, without checking out any code there.
+      # Use the same step in the job that publishes, without checking out any code there.
       - &decrypt
         name: Decrypt this run's files
         shell: bash
@@ -172,12 +175,12 @@ jobs:
           if-no-files-found: error
           compression-level: 0
   # The only job that can change something here. It runs nothing from the repository.
-  draft:
+  publish:
     if: needs.check.outputs.release == 'true'
     needs: [check, gather]
     environment: desktop-release
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -188,12 +191,14 @@ jobs:
       - *decrypt
       - name: Check the installers against the release manifest
         run: |
+          mv files/notes.md .
+          test -s notes.md
           cd files
           test "$(wc -l < SHA256SUMS)" -eq 5
           test -s releases.json
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq 7
           sha256sum --check --strict SHA256SUMS
-      - name: Check the tag and the draft before and after upload
+      - name: Publish what was built, and nothing else
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -201,17 +206,34 @@ jobs:
         run: |
           # The full name also finds the commit of an annotated tag. The short one answers 422 for it.
           [ "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT" ] || { echo "::error::$TAG has moved since the build"; exit 1; }
-          # One line for each release of this tag. Without an answer the job ends here, because that is not the same as no release.
-          drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .draft')
-          case $drafts in
-            "") gh release create "$TAG" --draft --verify-tag --title "Reslope ${TAG#v}" --notes "" --latest=false ;;
-            # From an earlier run. A person may have worked on the notes.
-            true) ;;
-            *) echo "::error::$TAG is published already, and people may have its files, or it has several drafts"; exit 1 ;;
-          esac
-          trap 'echo "::error::The draft of $TAG can have files that are missing or from another build. Do not publish it, and start this again. A file that does not belong to it stays, so delete that one by hand."' ERR
-          gh release upload "$TAG" --clobber files/*
-          # What GitHub has now is what was built, and nothing else.
           (cd files && sha256sum -- *) | sort > built
-          gh release view "$TAG" --json assets --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | sort | diff built -
-          echo "The draft: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
+          there() { gh release view "$TAG" --json assets --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | sort; }
+          # Without an answer the job ends here, because that is not the same as no release.
+          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | "\(.draft) \(.id)"')
+          if grep -q '^false ' <<< "$releases"; then
+            # This job has published it before, and then something failed. People may have the files, so they never change.
+            there | diff built - || { echo "::error::$TAG is published already with other files"; exit 1; }
+            exit 0
+          fi
+          # Nobody has seen a draft. One from a run that stopped can have files of another build.
+          while read -r _ id; do [ -z "$id" ] || gh api --method DELETE "repos/$GH_REPO/releases/$id"; done <<< "$releases"
+          gh release create "$TAG" --draft --verify-tag --title "Reslope ${TAG#v}" --notes-file notes.md --latest=false files/*
+          there | diff built -
+          # The apps look in the latest release, and that is never an older one that was started again.
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name) || latest=
+          [ "$(printf '%s\n' "$TAG" "$latest" | sort -V | tail -n 1)" = "$TAG" ] && latest=true || latest=false
+          gh release edit "$TAG" --draft=false --latest="$latest"
+          echo "Published: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Find the release as people and their apps do
+        run: |
+          at="https://github.com/$GITHUB_REPOSITORY/releases"
+          get() { curl --fail --silent --show-error --location --retry 8 --retry-delay 5 --retry-all-errors "$@"; }
+          for file in files/*; do get --head --output /dev/null "$at/download/$TAG/${file##*/}"; done
+          # GitHub can need a moment to point to the new one.
+          for _ in {1..20}; do
+            now=$(get "$at/latest/download/releases.json" | jq -r .currentRelease)
+            [ "$(printf '%s\n' "${TAG#v}" "$now" | sort -V | tail -n 1)" != "$now" ] || { echo "The apps find $now" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+            sleep 15
+          done
+          echo "::error::The apps still find $now"
+          exit 1
