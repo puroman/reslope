@@ -6,7 +6,7 @@ import { createStage, lights, showLights, strip, type Form } from "../src/stage.
 interface View { name: string; bounds: { x: number; y: number; width: number; height: number }; webContents: { getZoomFactor(): number; isFocused(): boolean; focus(): void }; setBounds(bounds: View["bounds"]): void }
 /** A window with the app's own view and one page. `log` has what happens, each with the view that is in front at that moment. */
 function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "open" | "closed"; dialog?: boolean; full?: boolean; drawer?: boolean; away?: boolean; reloads?: boolean }, zoom = 1, clear = false) {
-  const log: string[] = [], alone: boolean[] = [];
+  const log: string[] = [], alone: boolean[] = [], bars: number[] = [];
   let stands = "", ready = 0;
   const view = (name: string): View => ({ name, bounds: { x: 0, y: 0, width: 0, height: 0 }, webContents: { getZoomFactor: () => zoom, isFocused: () => false, focus() {} }, setBounds(bounds) { this.bounds = bounds; } });
   const own = view("own"), server = view("page"), children = [server, own];
@@ -20,8 +20,8 @@ function draw(first: Form, says: { kind: "library" | "page" | ""; sidebar?: "ope
   const other = { ...page, sidebar: { ...page.sidebar, toggle: async () => { note("toggle of the other"); } } } as ServerView;
   const stage = createStage({ window: { isDestroyed: () => false, getContentBounds: () => ({ width: 1200, height: 800 }), contentView } as never,
     own: { view: own as never, paint: async () => { note("paint " + (stage.rail() ?? (stage.full() ? "full" : "below"))); if (says.reloads) stands = ""; return stage.rail() ? { width: stage.rail() === "open" ? 243 : 44, height: stage.rail() === "open" ? 84 : strip } : null; } },
-    page: () => says.away ? other : page, front: () => server as never, views: () => [server] as never, state: async () => ({}) as never, ready: () => { ready++; }, alone: on => { alone.push(on); }, clear }, first);
-  return { stage, log, says, alone, ready: () => ready, order: () => children.map(({ name }) => name), own: () => own.bounds, page: () => server.bounds };
+    page: () => says.away ? other : page, front: () => server as never, views: () => [server] as never, state: async () => ({}) as never, ready: () => { ready++; }, alone: on => { alone.push(on); }, bar: height => { bars.push(height); }, clear }, first);
+  return { stage, log, says, alone, bars, ready: () => ready, order: () => children.map(({ name }) => name), own: () => own.bounds, page: () => server.bounds };
 }
 const whole = { x: 0, y: 0, width: 1200, height: 800 };
 
@@ -88,6 +88,15 @@ it("puts an artifact under the strip, and lets it have the window for itself", a
   at.says.full = false;
   await at.stage.follow();
   assert.deepEqual([at.page().y, at.stage.full(), at.alone], [strip, false, [true, false]]);
+});
+
+it("makes the window's first row as high as the bar of a larger page, and only over the library", async () => {
+  const at = draw("open", { kind: "library", sidebar: "closed" }, 1.25);
+  await at.stage.follow();
+  assert.deepEqual(at.bars, [55]);
+  at.says.kind = "page";
+  await at.stage.follow();
+  assert.deepEqual(at.bars, [55, strip]);
 });
 
 it("goes behind the page while a dialog of the page darkens the window", async () => {
