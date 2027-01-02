@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { createComment } from "@/lib/comments/service";
-import { member, origin } from "../remote-mcp/session";
+import { member } from "../remote-mcp/session";
 
 async function publish() {
   const owner = await member("author");
@@ -36,18 +35,11 @@ it("updates the same address and keeps the previous version readable", async () 
   expect((await owner.ok("read", { slug, version_id: before.versionId })).text).toContain("Marsh orchids");
 });
 
-it("finds a reader's comment, resolves it and reopens it through MCP", async () => {
+it("starts a comment, resolves it and reopens it through MCP", async () => {
   const { owner, slug } = await publish();
-  const info = await owner.ok("get_artifact", { slug });
-  // Thread creation is still CLI/HTTP only (#1249). Seed the incoming review.
-  const request = new Request(origin + "/api/v1/artifacts/" + slug + "/comments", { method: "POST", headers: owner.headers });
-  const { detail } = await createComment(request, slug, {
-    scope: { siteId: info.site.id, versionId: info.version.id, entry: { kind: "main" } },
-    body: "Check the species name", clientRequestId: crypto.randomUUID(),
-    anchor: { schemaVersion: 1, filePath: "index.html", kind: "document" },
-  });
+  const { thread: { id } } = await owner.ok("comment_add", { slug, body: "Check the species name" });
   const { items } = await owner.ok("comments_list", { slug, aggregate: true });
-  expect(items).toMatchObject([{ threadId: detail.thread.id }]);
+  expect(items).toMatchObject([{ threadId: id }]);
   const thread = { slug, thread_id: items[0].threadId };
   for (const status of ["resolved", "open"]) {
     const before = await owner.ok("comment_read", thread);

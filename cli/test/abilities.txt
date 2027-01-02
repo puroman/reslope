@@ -184,24 +184,24 @@ signed-in person | Move or delete several artifacts at once | POST /api/v1/me/sh
 reader | List comments | GET /api/v1/artifacts/{slug}/comments/agent-list | comments list | reslope_comments_list, reslope_feedback
 reader | Search comments, or only those I took part in | GET /api/v1/artifacts/{slug}/comments/agent-list | comments list --query --participated | reslope_comments_list
 reader | Filter comments: unread, mentions me, answered, by author, over all links | GET /api/v1/artifacts/{slug}/comments, GET /api/v1/artifacts/{slug}/comments/aggregate | comments list --unread --mentioned --answered --author | -
-reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | comments summary | -
-reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | access explain | -
+reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | comments summary | reslope_comments_summary
+reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | access explain | reslope_comments_summary
 author | Collect open comments as one request for an agent | GET /api/v1/artifacts/{slug}/comments/agent-list | comments handoff --limit | reslope_feedback
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
 reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | comments image --out --force | reslope_comment_image
-reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id --share-id | -
-reader | Comment on an exact place: a quote or a point in a picture | POST /api/v1/artifacts/{slug}/comments | comments add --quote --at | -
+reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id --share-id | reslope_comment_add
+reader | Comment on an exact place: a quote or a point in a picture | POST /api/v1/artifacts/{slug}/comments | comments add --quote --at | reslope_comment_add
 reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments reply --request-id | reslope_comment_result
-reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | -
-reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | -
+reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | reslope_comment_edit
+reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | reslope_comment_delete
 reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/status | comments resolve, comments reopen | reslope_comment_status
-editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | comments result --version-id --clear | reslope_comment_result
-reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | comments add --image, comments reply --image | -
-reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | -
-reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | comments follow, comments unfollow | -
-reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | comments unread, comments mark-read | -
-reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | -
+editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | comments result --version-id --clear | reslope_comment_result, reslope_comment_options
+reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | comments add --image, comments reply --image | reslope_comment_image_add, reslope_comment_image_discard
+reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | reslope_comment_react
+reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | comments follow, comments unfollow | reslope_comment_follow, reslope_comment_options
+reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | comments unread, comments mark-read | reslope_comments_unread, reslope_comments_mark_read
+reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | reslope_comment_people
 reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | reslope_likes, reslope_like
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
 signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | -

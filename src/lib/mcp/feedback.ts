@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
 import type { Operation } from "./api";
+import { repeatableId } from "./comments";
 
 type Call = (op: Operation, args: { slug: string; threadId?: string; query?: Record<string, string>; body?: unknown }) => Promise<Record<string, unknown>>;
 type Message = { id: string; authorUserId: string; authorDisplayName: string | null; isRoot: boolean; content: { state: string; body?: string }; attachments: { id: string; name: string; mimeType: string }[]; createdAt: number };
@@ -88,8 +88,7 @@ export async function readFeedback(call: Call, slug: string, options: { versionI
 }
 
 export function replyRequestId(threadId: string, versionId: string | null, reply: string) {
-  const hex = createHash("sha256").update(JSON.stringify(["comment_result_reply", threadId, versionId, reply])).digest("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((parseInt(hex[16], 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  return repeatableId("comment_result_reply", threadId, versionId, reply);
 }
 
 export async function recordResult(call: Call, slug: string, args: { threadId: string; versionId: string | null; expectedRevision: number; reply?: string }) {
