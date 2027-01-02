@@ -54,15 +54,20 @@ export function entryFor(domains: Domain[], host: string): Domain | null {
   return fitting.sort((a, b) => rank(b) - rank(a))[0] ?? null;
 }
 
+/** `covers` with subdomains, for the host name of a binding b and the entry p. */
+const below = `(CASE WHEN p.pattern LIKE '*.%' THEN b.host LIKE '%'||SUBSTR(p.pattern,2) AND b.host NOT LIKE '%.%'||SUBSTR(p.pattern,2) ELSE b.host=p.pattern OR b.host LIKE '%.'||p.pattern END)`;
+/** The trust of a binding b with the entry d. What `entryFor` closes for a new binding is closed for the others too. */
+export const trustSql = `CASE WHEN EXISTS (SELECT 1 FROM hosted_sites_domains p WHERE p.trust='suspended' AND ${below}) THEN 'suspended' ELSE d.trust END`;
+
 /** The artifacts below a domain, whose cached pages end with a change of its trust. */
 async function refresh(q: RbacQuery, domainId: string, event: "host.suspended" | "host.restored" | "host.unbound", now: number) {
-  const rows = await q("SELECT site_id,host FROM hosted_sites_bindings WHERE domain_id=$1 ORDER BY site_id,host", [domainId]);
+  const rows = await q(`SELECT b.site_id,b.host FROM hosted_sites_bindings b JOIN hosted_sites_domains p ON p.id=$1 WHERE b.domain_id=p.id${event === "host.unbound" ? "" : ` OR ${below}`} ORDER BY b.site_id,b.host`, [domainId]);
   for (const site of new Set(rows.map(row => String(row.site_id)))) await bump(q, site);
   for (const { site_id, host } of rows) await emit(q, String(site_id), event, { hostname: String(host) }, now);
 }
 /** The state of each host name stays as it was, so a restored domain serves again what its owners had switched on. What a person suspended does not come back by itself. */
-export async function setTrust(q: RbacQuery, { id }: Pick<Domain, "id">, trust: Domain["trust"], now: number, mayReturn = true) {
-  if (!mayReturn) await q("UPDATE hosted_sites_domains SET auto_restore=0 WHERE id=$1", [id]);
+export async function setTrust(q: RbacQuery, { id }: Pick<Domain, "id">, trust: Domain["trust"], now: number, autoRestore?: boolean) {
+  if (autoRestore !== undefined) await q("UPDATE hosted_sites_domains SET auto_restore=$2 WHERE id=$1", [id, Number(autoRestore)]);
   await q("UPDATE hosted_sites_domains SET trust=$2,checked_at=$3,failures=0,verified_at=CASE WHEN $2='verified' THEN $3 ELSE verified_at END WHERE id=$1", [id, trust, now]);
   await refresh(q, id, trust === "verified" ? "host.restored" : "host.suspended", now);
 }

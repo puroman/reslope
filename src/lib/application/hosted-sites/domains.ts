@@ -160,14 +160,14 @@ export const domainHandlers = {
       const found = await existing({ q: rbacQuery, caller }, domain);
       return found.source === "local" ? true : proven(found);
     },
-    async run(context, { domain: name }, found) {
+    async run(context, { domain: name, autoRestore }, found) {
       const { q, now, record, caller } = context, domain = await existing(context, name, true);
       if (domain.source === "local") await requireOption(caller, "trustLocal");
       if (domain.trust !== "suspended") throw conflict("domain_not_suspended", `${domain.pattern} is not suspended.`);
       if (found === null) throw unknown();
       if (!found) throw conflict("record_not_found", `The TXT record ${proof(domain).name} does not hold the expected value.`, { record: proof(domain) });
-      await setTrust(q, domain, "verified", now);
-      await record({ target: domain.pattern, before: { state: "suspended" }, after: { state: "verified" } });
+      await setTrust(q, domain, "verified", now, autoRestore);
+      await record({ target: domain.pattern, before: { state: "suspended" }, after: { state: "verified", ...(autoRestore !== undefined && { autoRestore }) } });
       await tellAdministrators(context, domain, `The domain ${domain.pattern} is trusted again.`);
       return { domain: domainView((await findDomain(q, domain.pattern))!) };
     },

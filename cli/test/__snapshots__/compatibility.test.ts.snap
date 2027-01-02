@@ -1090,7 +1090,7 @@ Commands:
                                      domain if it is there.
   suspend [options] <domain>         Stop trusting a domain at once. Each of its
                                      host names goes offline.
-  restore <domain>                   Trust a suspended domain again after a
+  restore [options] <domain>         Trust a suspended domain again after a
                                      successful DNS check. One that a person
                                      suspended never comes back by itself. Its
                                      host names return to their earlier state.
@@ -1172,11 +1172,13 @@ suspended never comes back by itself. Its host names return to their earlier
 state.
 
 Arguments:
-  domain      A domain such as example.com, or a pattern such as
-              *.sites.example.com.
+  domain          A domain such as example.com, or a pattern such as
+                  *.sites.example.com.
 
 Options:
-  -h, --help  display help for command",
+  --auto-restore  Trust it again by itself after a later failed DNS check. A
+                  suspension by a person switched this off.
+  -h, --help      display help for command",
   "reslope admin domains suspend": "Usage: reslope admin domains suspend [options] <domain>
 
 Stop trusting a domain at once. Each of its host names goes offline.

@@ -1,7 +1,7 @@
 import { differences, look } from "../packages/sites/src/compare";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __setSafeFetchTransportForTests } from "@/lib/safe-fetch";
-import { account, call, grant, liveSite, manager, sitesOff, sitesOn } from "./fixtures/sites-api";
+import { account, artifact, call, grant, liveSite, manager, sitesOff, sitesOn } from "./fixtures/sites-api";
 
 const OLD = "https://old.example.dev", HOSTS = new Set(["old.example.dev", "www.example.dev"]);
 const seen = async (body: string | Uint8Array, { path = "/", type = "text/html", status = 200, from = OLD, location = null as string | null } = {}) =>
@@ -51,7 +51,7 @@ describe("the operation", () => {
     asked = [];
     __setSafeFetchTransportForTests({ lookup: async host => [{ address: host.startsWith("inner") ? "10.0.0.1" : "93.184.215.14" }], fetch: async address => {
       const { pathname } = new URL(address), number = Number(pathname.slice(1) || 0);
-      asked.push(pathname);
+      asked.push(pathname.startsWith("//") ? address : pathname);
       if (pathname === "/away") return new Response(null, { status: 302, headers: { Location: "/there" } });
       if (pathname === "/large") return new Response(new Uint8Array(17 * 1024 * 1024));
       return new Response([1, 2, 3].map(step => `<a href="/${number * 3 + step}">`).join(""), { headers: { "Content-Type": "text/html" } });
@@ -69,16 +69,30 @@ describe("the operation", () => {
     expect(some.failed).toMatchObject([{ path: "/large", message: expect.stringContaining("too large") }]);
     expect(asked).toEqual(["/away", "/large"]);
   });
+  it("has an end for every page and for every account", async () => {
+    const site = await liveSite(await account(), { "public/index.html": "<h1>Hi</h1>" }), person = await account(), theirs = await artifact(person), long = "a".repeat(1_000_000);
+    let go = () => {}; const gate = new Promise<void>(done => { go = done; });
+    __setSafeFetchTransportForTests({ lookup: async () => [{ address: "93.184.215.14" }], fetch: async () => { await gate; return new Response(`<title>${long}</title><meta name="description" content="${long}"><a href="/${long}">a</a><a href="${OLD}//two">b</a>`, { headers: { "Content-Type": "text/html" } }); } });
+    const ask = (token: string, slug: string) => call(token, "POST", `/api/v1/artifacts/${slug}/site/compare`, { source: OLD }), first = ask(site.token, site.slug);
+    const { token } = await grant(await manager(person), { scopes: ["sites:write"], artifacts: [theirs.slug] });
+    await vi.waitFor(async () => expect((await ask(site.token, site.slug)).json.code).toBe("compare_running"));
+    const second = ask(token, theirs.slug);
+    go();
+    const { status, text, json } = await first;
+    expect([status, text.length < 20_000, json.pages.map((one: { path: string }) => one.path)]).toEqual([200, true, ["/", "//two", "/robots.txt", "/sitemap.xml"]]);
+    expect((await second).status).toBe(200);
+  });
   it("asks only public websites, for host names of the site, with the right scope", async () => {
     const owner = await account(), site = await liveSite(owner, { "public/index.html": "<h1>Hi</h1>" }), at = site.at + "/site/compare";
     const code = async (body: object, token = site.token) => { const { status, json } = await call(token, "POST", at, body); return `${status} ${json.code}`; };
     for (const source of ["http://old.example.dev", OLD + "/path", "https://user:word@old.example.dev", "file:///etc/passwd"]) expect(await code({ source })).toBe("422 invalid_source");
-    expect(await code({ source: OLD, paths: ["//elsewhere.example/"] })).toBe("422 invalid_path");
     expect(await code({ source: OLD, paths: ["none"] })).toBe("400 invalid_input");
     expect(await code({ source: OLD, hostname: "other.example.dev" })).toBe("404 not_found");
     expect(await code({ source: OLD }, (await grant(site.managing, { scopes: ["sites:publish"], artifacts: [site.slug] })).token)).toBe("403 insufficient_scope");
     expect(await code({ source: OLD }, (await grant(await manager(await account()), { scopes: ["sites:write"] })).token)).toBe("404 not_found");
     expect(asked).toEqual([]);
+    await site.ask("POST", at, { source: OLD, paths: ["//elsewhere.example/"] });
+    expect(asked).toEqual([OLD + "//elsewhere.example/"]);
     expect((await site.ask("POST", at, { source: "https://inner.example.dev", paths: ["/"] })).failed).toMatchObject([{ path: "/", message: expect.stringContaining("public HTTPS") }]);
   });
 });

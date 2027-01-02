@@ -774,6 +774,10 @@
     "minLength": 1,
     "maxLength": 255,
     "description": "A domain such as example.com, or a pattern such as *.sites.example.com."
+   },
+   "autoRestore": {
+    "description": "Trust it again by itself after a later failed DNS check. A suspension by a person switched this off.",
+    "type": "boolean"
    }
   },
   "required": [

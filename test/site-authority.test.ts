@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { importDue } from "@/lib/application/hosted-sites/imports";
 import { recheckDomains } from "@/lib/application/hosted-sites/upkeep";
+import { sendDue } from "@/lib/application/hosted-sites/webhooks";
+import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
+import { insertOauthTokens } from "@/lib/db-accounts";
 import { __resetCertificatesForTests, hostedSiteReader } from "@/lib/hosted-site-reader";
+import { createId } from "@/lib/metadata-model";
 import { __setSafeFetchTransportForTests } from "@/lib/safe-fetch";
 import { __setSiteDnsForTests } from "@/lib/site-dns";
+import { runDue } from "@/lib/site-records";
 import { createSite } from "@/lib/sites";
-import { account, AGENT_SCOPES, artifact, audited, call, grant, liveSite, manager, sitesOff, sitesOn, verified } from "./fixtures/sites-api";
+import { account, AGENT_SCOPES, artifact, audited, call, grant, liveSite, manager, origin, sitesOff, sitesOn, verified } from "./fixtures/sites-api";
 
 // Ways around the rules that a security review found. Each of them has to stay closed.
 const txt = new Map<string, string[]>();
@@ -28,6 +34,23 @@ async function administrator(scopes = ["domains:admin"], adminOptions = {}) {
 }
 
 describe("a suspended domain", () => {
+  it("takes every name below it offline, also one with an entry of its own", async () => {
+    const owner = await account(), { token } = await administrator(["domains:admin"], { trustLocal: true }), site = await artifact(owner), at = `/api/v1/artifacts/${site.slug}/hosts`;
+    for (const domain of ["other.dev", "*.other.dev", "www.other.dev", "a.b.other.dev", "another.dev"]) expect(code(await call(token, "POST", POOL, { domain, trustLocal: true }))).toBe("200");
+    const hosts = ["www.other.dev", "a.b.other.dev", "another.dev"], bot = (await grant(await manager(owner), { scopes: ["sites:bind", "sites:unsandbox"], artifacts: [site.slug], hostnames: hosts })).token;
+    for (const hostname of hosts) expect(code(await call(bot, "POST", at, { hostname, enable: site.version }))).toBe("200");
+    const states = () => Promise.all(hosts.map(state));
+    await call(token, "POST", `${POOL}/*.other.dev/suspend`, { reason: "abuse" });
+    expect(await states()).toEqual(["missing", "site", "site"]);
+    await call(token, "POST", `${POOL}/*.other.dev/restore`);
+    await call(token, "POST", `${POOL}/other.dev/suspend`, { reason: "abuse" });
+    expect(await states()).toEqual(["missing", "missing", "site"]);
+    await call(bot, "POST", at + "/www.other.dev/disable", {});
+    expect(code(await call(bot, "POST", at + "/www.other.dev/enable", { version: site.version }))).toBe("409 domain_not_verified");
+    expect((await call(token, "POST", `${POOL}/other.dev/restore`, { autoRestore: true })).json.domain).toMatchObject({ state: "verified", autoRestore: true });
+    expect(code(await call(bot, "POST", at + "/www.other.dev/enable", { version: site.version }))).toBe("200");
+    expect(await states()).toEqual(["site", "redirect", "redirect"]);
+  });
   it("is not served through a wider or a narrower one", async () => {
     const owner = await account(), { token } = await administrator(["domains:admin"], { trustLocal: true }), site = await artifact(owner), at = `/api/v1/artifacts/${site.slug}/hosts`;
     for (const [domain, includeSubdomains] of [["other.dev", true], ["blog.other.dev", false]] as const) expect(code(await call(token, "POST", POOL, { domain, includeSubdomains, trustLocal: true }))).toBe("200");
@@ -83,6 +106,18 @@ describe("an approval", () => {
     await call(site.managing, "PUT", site.at + "/site-policy", { require_review: true });
     expect(code(await call(site.token, "PATCH", `${site.at}/site/media/${media.id}`, { alt: "Other words" }))).toBe("409 review_required");
   });
+  it("of a revision does not cover the translation that a later draft names", async () => {
+    const site = await liveSite(await account(), files()), at = site.at + "/records/posts";
+    for (const [id, more] of [["one", {}], ["two", {}], ["eins", { locale: "de", translationOf: "one" }]] as const) await site.ask("POST", at, { id, data: { slug: id, title: id }, publish: true, ...more });
+    const first = (await site.ask("GET", at + "/eins/revisions")).revisions[0].id;
+    await call(site.managing, "PUT", site.at + "/site-policy", { require_review: true });
+    await call(site.managing, "POST", site.at + "/site-reviews", { collection: "posts", record: "eins", revision: first, decision: "approve" });
+    await call(site.token, "PATCH", at + "/eins", { data: {}, translationOf: "two" });
+    expect(code(await call(site.token, "POST", at + "/eins/rollback", { revision: first }))).toBe("200");
+    expect((await site.ask("GET", at + "/two")).record.translations ?? []).toEqual([]);
+    const shown = (await hostedSiteReader.records(site.host, site.version, { collection: "posts", slug: "eins", locale: "de", limit: 1, offset: 0 }))!.items[0];
+    expect(shown.translations.map(one => one.slug)).toEqual(["one", "eins"]);
+  });
   it("is asked for by default when an older artifact goes online", async () => {
     const owner = await account(), { token } = await administrator(["domains:admin"], { configurePolicy: true }), site = await artifact(owner), at = `/api/v1/artifacts/${site.slug}`;
     await verified("www.other.dev");
@@ -127,6 +162,33 @@ it("a new owner gets no redirects of the earlier one", async () => {
   expect([await state(site.host), await state("old.other.dev")]).toEqual(["site", "missing"]);
 });
 
+describe("an app that is disconnected", () => {
+  async function app(owner: Awaited<ReturnType<typeof account>>, site: Awaited<ReturnType<typeof liveSite>>) {
+    const secret = "aho_" + createId("x"), refresh = "ahr_" + createId("x"), now = Date.now(), until = now + 3_600_000, connection = createId("grant");
+    const common = { grantId: connection, userId: owner.id, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope: "artifacts:read artifacts:write", resource: origin + "/mcp", grantCreatedAt: now, createdAt: now, expiresAt: until, absoluteExpiresAt: until, lastUsedAt: null, revokedAt: null };
+    await insertOauthTokens([{ ...common, id: sha256hex(secret), kind: "access" }, { ...common, id: sha256hex(refresh), kind: "refresh" }]);
+    expect(code(await call(site.managing, "PUT", `/api/v1/me/connections/${connection}/agent-grant`, { name: "Notes", scopes: [...AGENT_SCOPES], artifacts: [site.slug], hostnames: [site.host] }))).toBe("200");
+    const use = async (operation: string, args: object) => (await call(secret, "POST", "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "reslope_sites_write", arguments: { operation, arguments: { slug: site.slug, ...args } } } }, { accept: "application/json, text/event-stream" })).text;
+    return { connection, use };
+  }
+  it("leaves no work behind", async () => {
+    const sent: string[] = [], owner = await account(), site = await liveSite(owner, files()), now = Date.now();
+    __setSafeFetchTransportForTests({ lookup: async () => [{ address: "93.184.215.14" }], fetch: async url => { sent.push(url); return new Response("[]"); } });
+    const { connection, use } = await app(owner, site);
+    expect(await use("record_create", { collection: "posts", id: "p", data: { slug: "p", title: "Planned" }, publishAt: new Date(now + 60_000).toISOString() })).toContain("Planned");
+    await use("webhook_create", { url: "https://hooks.example/x" });
+    await use("import_set", { import: "blog", url: "https://cms.example/x", collection: "posts", fields: { title: "title" }, every: "5m" });
+    const active = async () => (await call(site.managing, "GET", "/api/v1/me/agent-grants")).json.grants.find((one: any) => one.connectionId === connection).active;
+    expect(await active()).toBe(true);
+    expect(code(await call(owner, "DELETE", "/api/v1/me/connections/" + connection))).toBe("200");
+    expect(await active()).toBe(false);
+    await rbacQuery("UPDATE hosted_sites_imports SET next_at=1");
+    await importDue(now + 1000); await sendDue(now + 1000); await runDue(now + 120_000);
+    expect(sent).toEqual([]);
+    expect((await hostedSiteReader.records(site.host, site.version, { collection: "posts", limit: 9, offset: 0 }))!.items).toEqual([]);
+  });
+});
+
 describe("the log", () => {
   it("holds no keys from addresses", async () => {
     __setSafeFetchTransportForTests({ lookup: async () => [{ address: "93.184.215.14" }], fetch: async () => new Response("[]") });
@@ -134,7 +196,7 @@ describe("the log", () => {
     await site.ask("PUT", site.at + "/site/imports/blog", { url: "https://cms.example/x?token=SECRETWORD&page=2", collection: "posts", fields: { title: "title" } });
     await site.ask("POST", site.at + "/site/webhooks", { url: "https://hooks.example/services/SECRETWORD?key=SECRETWORD" });
     expect(JSON.stringify([await rbacQuery("SELECT * FROM hosted_sites_audit"), await site.ask("GET", site.at + "/site/imports")])).not.toContain("SECRETWORD");
-    expect((await site.ask("GET", site.at + "/site/imports")).imports[0].url).toBe("https://cms.example/x?token=…&page=…");
+    expect((await site.ask("GET", site.at + "/site/imports")).imports[0].url).toBe("https://cms.example/…");
   });
   it("shows a token that reaches for another artifact of its person, and one that has ended", async () => {
     const owner = await account(), mine = await manager(owner), [a, b] = [await artifact(owner), await artifact(owner)], foreign = await artifact(await account()), bot = await grant(mine, { scopes: ["sites:publish"], artifacts: [a.slug] });

@@ -32,10 +32,12 @@ export const toGrant = (row: Row): Grant => ({
   createdAt: Number(row.created_at), expiresAt: Number(row.expires_at), lastUsedAt: number(row.last_used_at), revokedAt: number(row.revoked_at),
 });
 
-const alive = "g.revoked_at IS NULL AND g.expires_at>$2 AND EXISTS (SELECT 1 FROM users u WHERE u.id=g.user_id AND u.disabled_at IS NULL)";
+/** For a query on hosted_sites_grants g. The grant of an app ends with its connection, whichever way that ends. */
+export const alive = (now: string) => `g.revoked_at IS NULL AND g.expires_at>${now} AND EXISTS (SELECT 1 FROM users u WHERE u.id=g.user_id AND u.disabled_at IS NULL)
+  AND (g.connection_id IS NULL OR EXISTS (SELECT 1 FROM oauth_tokens o WHERE o.grant_id=g.connection_id AND o.revoked_at IS NULL AND o.expires_at>${now}))`;
 /** `lock` keeps a revocation waiting until the change that uses the grant is saved, or refuses the change after it. */
 async function find(q: RbacQuery, column: "id" | "secret_hash", value: string, now: number, lock: string) {
-  const [row] = await q(`SELECT g.* FROM hosted_sites_grants g WHERE g.${column}=$1 AND ${alive}${lock}`, [value, now]);
+  const [row] = await q(`SELECT g.* FROM hosted_sites_grants g WHERE g.${column}=$1 AND ${alive("$2")}${lock}`, [value, now]);
   return row ? toGrant(row) : null;
 }
 export const grantBySecret = (q: RbacQuery, hash: string, now: number) => find(q, "secret_hash", hash, now, "");
@@ -43,7 +45,7 @@ export const liveGrant = (q: RbacQuery, id: string, now: number, lock = "") => f
 
 /** The grant of a connected app. An app that is disconnected has no session that could ask here. */
 export async function grantOfConnection(q: RbacQuery, connectionId: string, userId: string, now: number) {
-  const [row] = await q(`SELECT g.* FROM hosted_sites_grants g WHERE g.connection_id=$1 AND ${alive} AND g.user_id=$3 ORDER BY g.created_at DESC LIMIT 1`, [connectionId, now, userId]);
+  const [row] = await q(`SELECT g.* FROM hosted_sites_grants g WHERE g.connection_id=$1 AND ${alive("$2")} AND g.user_id=$3 ORDER BY g.created_at DESC LIMIT 1`, [connectionId, now, userId]);
   return row ? toGrant(row) : null;
 }
 

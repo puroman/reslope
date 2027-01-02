@@ -16,8 +16,8 @@ export const toImport = (row: Row): Import => ({
   userId: String(row.user_id), credentialId: String(row.credential_id), createdAt: Number(row.created_at), stoppedReason: row.stopped_reason as string | null, failures: Number(row.failures), lastAt: number(row.last_at),
   lastResult: row.last_result == null ? null : JSON.parse(String(row.last_result)),
 });
-/** The values of a query can be keys, so only their names are told. */
-export const shownUrl = (address: string) => { const url = new URL(address); for (const name of new Set(url.searchParams.keys())) url.searchParams.set(name, "…"); return decodeURI(url.href); };
+/** The path and the query can hold a key, so only the server is told. */
+export const shownUrl = (address: string) => { const { origin, pathname, search } = new URL(address); return origin + (pathname === "/" && !search ? "/" : "/…"); };
 export const describeImport = ({ name, collection, origin, secret, every, nextAt, credentialId, createdAt, stoppedReason, lastAt, lastResult }: Import) =>
   ({ name, collection, ...origin, url: shownUrl(origin.url), hasKey: secret !== null, everyMinutes: every && every / 60_000, nextAt, stoppedReason, lastAt, lastResult, createdAt, credentialId });
 

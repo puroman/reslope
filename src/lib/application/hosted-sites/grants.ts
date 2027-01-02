@@ -6,7 +6,7 @@ import { config } from "@/lib/config";
 import { secret, sha256hex } from "@/lib/crypto";
 import { listOauthConnections } from "@/lib/db-accounts";
 import { forbidden, invalid, missing } from "@/lib/hosted-sites/errors";
-import { describeGrant, endGrantWork, insertGrant, revokeGrant, saveGrant, toGrant, type Grant } from "@/lib/hosted-sites/grants";
+import { alive, describeGrant, endGrantWork, insertGrant, revokeGrant, saveGrant, toGrant, type Grant } from "@/lib/hosted-sites/grants";
 import { readAudit } from "@/lib/hosted-sites/ledger";
 import { readState, setState } from "@/lib/hosted-sites/publishing";
 import { createId, toSite } from "@/lib/metadata-model";
@@ -94,8 +94,8 @@ export const grantHandlers = {
   grant_create: handle("grant_create", { run: (context, input) => create(context, input as NewTerms, null) }),
   grant_list: handle("grant_list", {
     async run({ q, caller, now }) {
-      const grants = (await q("SELECT * FROM hosted_sites_grants WHERE user_id=$1 ORDER BY created_at DESC,id LIMIT 500", [caller!.userId!])).map(toGrant), names = await slugs(q, grants);
-      return { grants: grants.map(grant => ({ ...describeGrant(grant, names), active: !grant.revokedAt && grant.expiresAt > now })) };
+      const rows = await q(`SELECT g.*,CASE WHEN ${alive("$2")} THEN 1 ELSE 0 END AS active FROM hosted_sites_grants g WHERE g.user_id=$1 ORDER BY g.created_at DESC,g.id LIMIT 500`, [caller!.userId!, now]), grants = rows.map(toGrant), names = await slugs(q, grants);
+      return { grants: grants.map((grant, index) => ({ ...describeGrant(grant, names), active: Number(rows[index].active) === 1 })) };
     },
   }),
   grant_update: handle("grant_update", {
@@ -133,7 +133,7 @@ export const grantHandlers = {
   }),
   admin_grant_list: handle("admin_grant_list", {
     async run({ q, now }) {
-      const rows = await q(`SELECT g.*,u.email FROM hosted_sites_grants g JOIN users u ON u.id=g.user_id WHERE g.revoked_at IS NULL AND g.expires_at>$1 ORDER BY g.created_at DESC,g.id LIMIT 500`, [now]);
+      const rows = await q(`SELECT g.*,u.email FROM hosted_sites_grants g JOIN users u ON u.id=g.user_id WHERE ${alive("$1")} ORDER BY g.created_at DESC,g.id LIMIT 500`, [now]);
       // An administrator sees who may do what, but not which private artifacts somebody else has.
       return { grants: rows.map(row => {
         const { id, userId, name, scopes, hostnames, artifacts, createdAt, expiresAt, lastUsedAt } = toGrant(row);

@@ -2,6 +2,7 @@
 import { createId, type Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { mainSharingActiveSql } from "@/lib/sharing-sql";
+import { trustSql } from "./domains";
 import { conflict, missing } from "./errors";
 import { bump, type By } from "./publishing";
 
@@ -110,7 +111,7 @@ export async function unlockHost(q: RbacQuery, { host, siteId, by, reason }: { h
 export const earlierSites = async (q: RbacQuery, host: string) => (await q("SELECT site_id FROM hosted_sites_host_history WHERE host=$1 ORDER BY last_at DESC", [host])).map(row => String(row.site_id));
 
 /** Every condition for one host name in one place. The reader of a visitor and the list for the owner use the same one. */
-export const hostStateSql = `SELECT b.*,d.trust,d.pattern,d.tenant_id AS domain_tenant,s.slug,s.title,s.owner_id,s.tenant_id,s.official_version_id,s.official_revision,s.draft,s.visibility,
+export const hostStateSql = `SELECT b.*,${trustSql} AS trust,d.pattern,d.tenant_id AS domain_tenant,s.slug,s.title,s.owner_id,s.tenant_id,s.official_version_id,s.official_revision,s.draft,s.visibility,
   COALESCE(st.generation,0) AS generation,COALESCE(st.held,0) AS held,COALESCE(st.require_review,0) AS require_review,
   CASE WHEN s.deleted_at IS NULL AND s.taken_down_at IS NULL AND s.purged_at IS NULL THEN 1 ELSE 0 END AS present,
   CASE WHEN t.disabled_at IS NULL AND u.id IS NOT NULL AND u.disabled_at IS NULL THEN 1 ELSE 0 END AS account_active,

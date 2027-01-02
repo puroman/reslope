@@ -234,7 +234,7 @@ export const recordHandlers = {
     async run(context, { slug, revision, expectedRevision, ...input }) {
       const { q, record } = context, site = await openArtifact(context, slug, "write", { lock: true }), key = keyOf(site, input), item = await recordOf(q, key, lock()), old = await revisionOf(q, key, revision);
       unchanged(item, expectedRevision);
-      const fresh = await write(context, site, await rulesOf(site), item, { collection: key.collection, id: key.id, data: old.data, note: `Revision ${old.number} again` });
+      const fresh = await write(context, site, await rulesOf(site), item, { collection: key.collection, id: key.id, data: old.data, translationOf: old.translationOf, note: `Revision ${old.number} again` });
       await record({ site, target: `${key.collection}/${key.id}`, before: { revision: item.workingId }, after: { revision: fresh.id, from: revision } });
       return answer(context, site, key, { data: fresh.data });
     },
@@ -244,7 +244,7 @@ export const recordHandlers = {
       const { q, now, record, notify } = context, site = await openPublic(context, slug), key = keyOf(site, input), item = await recordOf(q, key, lock()), old = await revisionOf(q, key, revision);
       if (!old.publishedAt) throw conflict("never_published", "Only a revision that was published before can come back this way.");
       const live = { version: liveVersion(site), rules: await versionRules(site.id, liveVersion(site)) }, working = item.workingId === item.publishedId ? null : item.workingId, state = item.state;
-      const fresh = await write(context, site, live, item, { collection: key.collection, id: key.id, data: old.data, note: `Rolled back to revision ${old.number}` }), changed = await recordOf(q, key);
+      const fresh = await write(context, site, live, item, { collection: key.collection, id: key.id, data: old.data, translationOf: old.translationOf, note: `Rolled back to revision ${old.number}` }), changed = await recordOf(q, key);
       await cancelPlans(q, item, "rolled back", now);
       await publishOne(q, site, changed, fresh, { rules: live.rules, by: byOf(context), now, sameAs: old.id });
       // A draft that somebody is writing stays the draft.

@@ -82,6 +82,7 @@ async function switchOn(context: Context, site: Site & { ownerId: string }, host
   requireScope(caller, "sites:unsandbox");
   requireHosts(caller, [host]);
   const warnings = await checkSameSite(q, host, acknowledged, now);
+  if (!entryFor(await listDomains(q), host)) throw conflict("domain_not_verified", `No verified domain of the pool covers ${host}, or one above it is suspended.`);
   if (!site.officialVersionId) throw conflict("no_official_version", "Publish a version first. Only the official version can be served.");
   if (site.officialVersionId !== version) throw conflict("version_mismatch", "The official version is another one now. Look at it and name it.", { officialVersion: site.officialVersionId });
   await pinReview(q, site.id);

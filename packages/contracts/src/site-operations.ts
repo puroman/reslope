@@ -200,7 +200,7 @@ export const siteOperations = define(
   { name: "domain_suspend", method: "POST", path: "/api/v1/admin/domains/{domain}/suspend", cli: "admin domains suspend",
     summary: "Stop trusting a domain at once. Each of its host names goes offline.", input: z.strictObject({ domain, reason }), scopes: ["domains:admin"], person: "admin", destructive: true },
   { name: "domain_restore", method: "POST", path: "/api/v1/admin/domains/{domain}/restore", cli: "admin domains restore",
-    summary: "Trust a suspended domain again after a successful DNS check. One that a person suspended never comes back by itself. Its host names return to their earlier state.", input: z.strictObject({ domain }), scopes: ["domains:admin"], person: "admin" },
+    summary: "Trust a suspended domain again after a successful DNS check. One that a person suspended never comes back by itself. Its host names return to their earlier state.", input: z.strictObject({ domain, autoRestore: z.boolean().optional().describe("Trust it again by itself after a later failed DNS check. A suspension by a person switched this off.") }), scopes: ["domains:admin"], person: "admin" },
   { name: "domain_remove", method: "DELETE", path: "/api/v1/admin/domains/{domain}", cli: "admin domains remove",
     summary: "Remove a domain from the pool. Each of its host names goes offline and is unbound. Only an administrator of the server removes a suspended one.", input: z.strictObject({ domain }), scopes: ["domains:admin"], person: "admin", workspace: true, destructive: true },
   { name: "hostname_unlock", method: "POST", path: "/api/v1/admin/domains/hostnames/{hostname}/unlock-reuse", cli: "admin domains unlock-reuse",

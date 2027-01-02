@@ -10,6 +10,8 @@ export interface Seen {
 }
 export interface Difference { field: string; source: string | number | boolean | null; site: string | number | boolean | null }
 
+/** What a page says about itself is kept and told, so it has an end. */
+const short = (value: string) => value.length > 1000 ? value.slice(0, 1000) + "…" : value;
 const hex = async (data: string | Uint8Array) => Array.from(await digest(data), byte => byte.toString(16).padStart(2, "0")).join("");
 const attribute = (element: Dom.Element, name: string) => element.attrs.find(one => one.name === name)?.value;
 const essence = (type: string) => type.split(";")[0].trim().toLowerCase().replace(/^(?:application|text)\/(?:x-)?javascript$/, "text/javascript").replace(/^application\/xml$/, "text/xml");
@@ -22,8 +24,8 @@ function within(address: string, base: URL, hosts: ReadonlySet<string>) {
 /** `hosts` are the names of both websites. Addresses on them are compared without the name. */
 export async function look(answer: Answer, address: URL, hosts: ReadonlySet<string>): Promise<{ seen: Seen; links: string[] }> {
   const type = essence(answer.type), links = new Set<string>(), title = null, description = null, canonical = null;
-  const link = (value: string | undefined) => { const url = value && URL.parse(value, address); if (url && url.origin === address.origin) links.add(url.pathname + url.search); };
-  const seen: Seen = { status: answer.status, type, location: answer.location && within(answer.location, address, hosts), noindex: answer.noindex, title, description, canonical, content: "", bytes: answer.body.length };
+  const link = (value: string | undefined) => { const url = value && URL.parse(value, address); if (url && url.origin === address.origin && url.href.length < 2000) links.add(url.pathname + url.search); };
+  const seen: Seen = { status: answer.status, type, location: answer.location && short(within(answer.location, address, hosts)), noindex: answer.noindex, title, description, canonical, content: "", bytes: answer.body.length };
   const text = () => new TextDecoder().decode(answer.body);
   if (answer.location) link(answer.location);
   if (type === "text/css") for (const [, , found] of text().matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) link(found);
@@ -44,10 +46,10 @@ export async function look(answer: Answer, address: URL, hosts: ReadonlySet<stri
     const { tagName } = element, rel = attribute(element, "rel")?.toLowerCase().split(/\s+/) ?? [], name = attribute(element, "name")?.toLowerCase();
     if (tagName === "body") inHead = false;
     if (inHead) {
-      if (tagName === "title") seen.title ??= textOf(element).trim();
-      if (tagName === "meta" && name === "description") seen.description ??= attribute(element, "content") ?? "";
+      if (tagName === "title") seen.title ??= short(textOf(element).trim());
+      if (tagName === "meta" && name === "description") seen.description ??= short(attribute(element, "content") ?? "");
       if (tagName === "meta" && name === "robots" && /noindex/i.test(attribute(element, "content") ?? "")) seen.noindex = true;
-      if (tagName === "link" && rel.includes("canonical")) seen.canonical ??= within(attribute(element, "href") ?? "", address, hosts);
+      if (tagName === "link" && rel.includes("canonical")) seen.canonical ??= short(within(attribute(element, "href") ?? "", address, hosts));
       if (["title", "meta"].includes(tagName) || rel.some(one => ["canonical", "alternate"].includes(one)) || attribute(element, "type") === "application/ld+json") changeable.push(element);
     }
     if (!rel.some(one => ["canonical", "alternate", "preconnect", "dns-prefetch"].includes(one))) link(attribute(element, "href"));

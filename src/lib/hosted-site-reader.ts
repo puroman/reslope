@@ -79,8 +79,9 @@ export const hostedSiteReader = {
         ? { kind: "redirect", to: String(main.host) } : { kind: "missing", clear: true };
     }
     if (row.state !== "on" || whyOffline(row).length) return { kind: "missing", clear: row.state === "off" };
-    const [main] = await rbacQuery("SELECT host FROM hosted_sites_bindings WHERE site_id=$1 AND canonical=1 AND state='on'", [id(row.site_id)]);
-    const canonical = main ? String(main.host) : null, staging = Number(row.staging) === 1;
+    // A main address that is offline itself, such as one below a suspended domain, gets no visitors from the others.
+    const main = Number(row.canonical) === 1 ? row : (await rbacQuery(`${hostStateSql} WHERE b.site_id=$1 AND b.canonical=1 AND b.state='on'`, [id(row.site_id)]))[0];
+    const canonical = main && !whyOffline(main).length ? String(main.host) : null, staging = Number(row.staging) === 1;
     if (canonical && canonical !== host && !staging) return { kind: "redirect", to: canonical };
     if (await overLimit(String(row.tenant_id), now)) return { kind: "limited", seconds: nextMonth(now) };
     return { kind: "site", site: String(row.site_id), version: String(row.official_version_id), generation: `${row.official_revision}.${row.generation}`, host, canonical, staging, clear: Number(row.clear_until ?? 0) > now };

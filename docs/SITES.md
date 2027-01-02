@@ -43,7 +43,7 @@ The agent uses that token with MCP (`Authorization: Bearer rsg_…`), with `RESL
 The last three need a person who administers the server. A grant names its artifacts and host names, ends after
 30 days unless you choose up to 90, and has limits on how often it may publish and bind. Revoking it
 (`reslope grants revoke <id>`) works from the next request. `reslope grants recover` shows what the grant
-published, and `--apply` takes it back.
+published, and `--apply` takes it back. The grant of a connected app also ends when you disconnect the app.
 
 ## Put a site online
 
@@ -66,6 +66,8 @@ shares a registrable domain with the app.
 - **Go back:** `reslope sites history <slug>` and `reslope sites rollback <slug> --version-id <version>`.
 - **Move the site to another name:** bind the new one with `--canonical`, then `reslope sites unbind <slug> <old> --redirect`.
   Only the owner or a credential of theirs can leave a redirect. A new owner of the artifact gets none of the earlier ones.
+- **Suspending a domain** with `reslope admin domains suspend` takes every host name that it covers offline, also names with an entry
+  of their own. It stays suspended until somebody restores it.
 - A host name that served one artifact is never given to another one. An administrator can allow it
   with `reslope admin domains unlock-reuse`.
 
@@ -227,7 +229,7 @@ An agent can do all of this, with a token for the host names of the website. Not
 3. **Bind every name.** Switch on a staging name first: `reslope sites bind <slug> --hostname staging.example.com --staging --enable <version>`.
 4. **Compare:** `reslope sites compare <slug> --source https://www.example.com --hostname staging.example.com --paths /,/about`.
    It compares the status, type, redirect, title, description, canonical address and content of up to 500 addresses at once.
-   Repeat it with the addresses in `left`.
+   Repeat it with the addresses in `left`. An account compares one site at a time.
 5. **Prepare the real names:** `reslope sites enable`, then `reslope admin domains issue-certificate <host>`. Compare again with
    the real name. This asks the web server in front directly, so it works while visitors still reach the old website.
 6. **Move the DNS** once nothing differs. `reslope sites list` shows `live` when visitors arrive here.
