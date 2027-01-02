@@ -384,6 +384,9 @@ before declaring collections. Keep the app URL and existing sign-in callbacks un
 Use other registrable domains than the app's for these three domains. Previews
 stay off when theirs is the same as another one.
 
+**Stored credentials.** Configure `RESLOPE_SECRET_KEYS` before adding webhooks or CMS imports.
+Without it, Reslope stores their secrets in plain text. Keep the keys separate from backups.
+
 **Certificates.** The bundled Caddy gets a certificate for a host name of a site at
 its first visit, and asks the API first. Share and preview names need wildcard
 certificates, and a name in `RESLOPE_SITES_PREISSUE` gets its certificate before its DNS points here.

@@ -16,8 +16,8 @@ pictures of the last build.
 
 ## As a site of Reslope
 
-reslope.dev can also be a [site](../docs/SITES.md) on an instance of Reslope, next to its app. Nothing moves the instance:
-the domain is bound to an artifact on it.
+Bind reslope.dev and www.reslope.dev to one [Site](../docs/SITES.md) on the existing origin.reslope.space instance.
+The app, API and MCP keep their current URLs.
 
 ```sh
 git archive --prefix=published/ origin/gh-pages | tar -x -C /tmp
@@ -30,8 +30,8 @@ Then follow [the steps for an existing website](../docs/SITES.md#move-an-existin
 and a staging name. Compare the addresses of all files in `/tmp/published`, because scripts open most of those below `/app/`.
 
 - **For a first move without any other change,** put `SITE=/tmp/published` in front of the second command. The site then has exactly the published pages.
-- **These differences are right:** pages below `/app/` and `traffic.html` are hidden from search engines, and `/app/` redirects to `/app` before it
-  answers `404`. The sitemap and `robots.txt` are written by the server.
+- **These differences are right:** pages below `/app/` and `traffic.html` are hidden from search engines, and the directory paths
+  `/app/` and `/img/` keep their original `404` without a redirect. The sitemap and `robots.txt` are written by the server.
 - **The visit counter** runs only on `https://reslope.dev`, so look at it after the DNS has moved.
 - Articles are records of the collection `posts`. The pages of the blog are in [blog](blog).
 - Keep the `gh-pages` branch. Pointing the DNS back at it is the way back.

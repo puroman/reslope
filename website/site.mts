@@ -29,7 +29,7 @@ for (const path of filesOf(join(made, "public")).filter(path => path.endsWith(".
 const text = (maxLength: number) => ({ type: "string", maxLength }), COUNTER = "https://clear.reslope.dev";
 writeFileSync(join(made, "reslope.site.json"), JSON.stringify({
   $schema: "https://reslope.dev/schemas/reslope.site.v1.json", schemaVersion: 1,
-  site: { name: "Reslope", canonicalHost: "reslope.dev", language: "en", image: "/social.png" },
+  site: { name: "Reslope", canonicalHost: "reslope.dev", preserveTrailingSlash: ["/app", "/img"], language: "en", image: "/social.png" },
   collections: { posts: {
     public: true, publicFields: ["slug", "title", "description", "body", "image", "tags", "author", "publishedAt"],
     fields: {
